@@ -436,12 +436,12 @@ internal static class Program
             }
 
             if (parsedArgs.Action is System.CommandLine.Invocation.ParseErrorAction parseError
-                && (IsUiDescendant(parsedArgs) && parsedArgs.CommandResult.Command is not UiCommand
-                    || !effectiveJson && IsDescendantOf(parsedArgs, "devtools") && parsedArgs.CommandResult.Command.Subcommands.Count == 0))
+                && parsedArgs.CommandResult.Command is not System.CommandLine.RootCommand
+                && parsedArgs.CommandResult.Command.Subcommands.Count == 0)
             {
                 // The error names the mistake; the full command help after it would bury that
-                // error, so point at --help instead. A bare "winapp ui" or command group keeps its
-                // help: that is how people discover the commands.
+                // error, so point at --help instead. A bare command group keeps its help:
+                // that is how people discover the commands.
                 parseError.ShowHelp = false;
                 return InvokeWithHelpPointerAsync(parsedArgs);
             }
@@ -492,6 +492,12 @@ internal static class Program
     private static async Task<int> InvokeWithHelpPointerAsync(System.CommandLine.ParseResult parsedArgs)
     {
         var exitCode = await parsedArgs.InvokeAsync();
+        WriteHelpPointer(parsedArgs);
+        return exitCode;
+    }
+
+    private static void WriteHelpPointer(System.CommandLine.ParseResult parsedArgs)
+    {
         var names = new List<string>();
         for (var command = parsedArgs.CommandResult.Command; command is not null and not System.CommandLine.RootCommand;
             command = command.Parents.OfType<System.CommandLine.Command>().FirstOrDefault())
@@ -500,7 +506,6 @@ internal static class Program
         }
         var path = string.Join(" ", names);
         parsedArgs.InvocationConfiguration.Error.WriteLine($"Run 'winapp {path} --help' for usage.");
-        return exitCode;
     }
 
     /// <summary>
@@ -607,9 +612,14 @@ internal static class Program
             }
 
             bool effectiveJson = ResolveEffectiveJson(parsedArgs);
-            if (effectiveJson && parsedArgs.Errors.Count > 0 && RunCommand.IsProfileInvocation(parsedArgs))
+            bool hasParseError = parsedArgs.Errors.Count > 0
+                && parsedArgs.Action is System.CommandLine.Invocation.ParseErrorAction;
+            if (effectiveJson && hasParseError && parsedArgs.CommandResult.Command is RunCommand)
             {
-                RunCommand.EmitProfileParseError(string.Join("; ", parsedArgs.Errors.Select(e => e.Message)));
+                var errorMsg = EnumOption.TryFormatMissingValueError(parsedArgs)
+                    ?? string.Join("; ", parsedArgs.Errors.Select(e => e.Message));
+                Console.Out.WriteLine(System.Text.Json.JsonSerializer.Serialize(new RunCommandResult { Error = errorMsg },
+                    RunCommandJsonContext.Output.RunCommandResult));
                 if (!isCompleteMode)
                 {
                     logCommandCompleted(parsedArgs.CommandResult, 1);
@@ -626,7 +636,7 @@ internal static class Program
                 return 1;
             }
 
-            // `run --devtools` needs a mode, and `config` a known setting and value. Name what's allowed in one line
+            // `config` needs a known setting and value; name what's allowed in one line
             // instead of printing the whole help.
             if (parsedArgs.Errors.Count > 0 && ConfigCommand.ParseError(parsedArgs) is { } configError)
             {
@@ -644,17 +654,10 @@ internal static class Program
                 }
                 return 1;
             }
-            if (parsedArgs.Errors.Count > 0 && RunCommand.DevToolsValueError(parsedArgs) is { } devToolsError)
+            if (hasParseError && !effectiveJson && EnumOption.TryFormatMissingValueError(parsedArgs) is { } missingEnumError)
             {
-                if (effectiveJson)
-                {
-                    Console.Out.WriteLine(System.Text.Json.JsonSerializer.Serialize(new RunCommandResult { Error = devToolsError },
-                        RunCommandJsonContext.Output.RunCommandResult));
-                }
-                else
-                {
-                    Console.Error.WriteLine($"{UiSymbols.Error} {devToolsError}");
-                }
+                parsedArgs.InvocationConfiguration.Error.WriteLine(missingEnumError);
+                WriteHelpPointer(parsedArgs);
                 if (!isCompleteMode)
                 {
                     logCommandCompleted(parsedArgs.CommandResult, 1);
@@ -711,9 +714,10 @@ internal static class Program
             // type/parser error such as `--max abc` fails before the handler runs, so
             // System.CommandLine would otherwise print human help text. Emit the same flat
             // {"error":"..."} object here so every --json path stays machine-readable (#719).
-            if (effectiveJson && parsedArgs.Errors.Count > 0 && IsFlatJsonErrorCommand(parsedArgs))
+            if (effectiveJson && hasParseError && IsFlatJsonErrorCommand(parsedArgs))
             {
-                var errorMsg = string.Join("; ", parsedArgs.Errors.Select(e => e.Message));
+                var errorMsg = EnumOption.TryFormatMissingValueError(parsedArgs)
+                    ?? string.Join("; ", parsedArgs.Errors.Select(e => e.Message));
                 EmitFlatJsonError(errorMsg);
                 if (!isCompleteMode)
                 {
@@ -857,7 +861,7 @@ internal static class Program
         var cmd = parseResult.CommandResult.Command;
         while (cmd is not null)
         {
-            if (cmd.Name is "ask" or "find-ui" or "find-api")
+            if (cmd is CertGenerateCommand || cmd.Name is "ask" or "find-ui" or "find-api")
             {
                 return true;
             }

@@ -534,6 +534,7 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
             bool readable = false;
             prop.value  = ResolveDisplayValue(name, prop.type, rawValue, isHandle, &prop.type, &readable);
             prop.source = ValueSourceLabel(v[i], s, sc);
+            prop.isBinding = isBinding;
             // These framework properties inherit while retaining the Default slot. A matching parent value
             // cannot prove inheritance, and a custom property named FontSize need not inherit at all.
             const std::wstring owner = v[i].DeclaringType ? v[i].DeclaringType : L"";
@@ -675,13 +676,28 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
                 if (sourcesKnown && !hasLocalValue)
                     DevToolsBindingRow_ForgetLiveWrite(wire, name);
             }
+            if (DevToolsBindingRow_HasLiveBinding(wire, name)) {
+                bool hasLocalBinding = false, sourcesKnown = true;
+                for (unsigned int j = 0; j < pc; ++j) {
+                    if (v[j].Index != v[i].Index) continue;
+                    const unsigned int sourceIndex = v[j].PropertyChainIndex;
+                    if (!s || sourceIndex >= sc) sourcesKnown = false;
+                    else if (s[sourceIndex].Source == 4 /*Local*/ && (v[j].MetadataBits & 0x10 /*binding*/))
+                        hasLocalBinding = true;
+                }
+                if (sourcesKnown && !hasLocalBinding)
+                    DevToolsBindingRow_ForgetLiveBinding(wire, name);
+            }
             std::wstring liveKind, liveKey;
             const bool liveResource = prop.source == L"Local" && !isBinding &&
                                       DevToolsBindingRow_LiveResource(wire, name, &liveKind, &liveKey);
             // A resource brush can change color without replacing the shared object.
             const std::wstring observed = liveResource && isHandle ? rawValue
                 : rawValue + L'\x1F' + prop.valueState + L'\x1F' + prop.value;
-            if (prop.source == L"Local" && !isBinding &&
+            if (isBinding && DevToolsBindingRow_LiveBindingHolds(wire, name, rawValue)) {
+                prop.source = kDevToolsReadLiveEditSource;
+                liveNames.insert(name);
+            } else if (prop.source == L"Local" && !isBinding &&
                 DevToolsBindingRow_LiveWriteHolds(wire, name, observed, liveResource ? ElementActualTheme(h) : -1, [&] {
                     winrt::Windows::Foundation::IInspectable expected{nullptr};
                     return FindResourceInScope_ui(h, liveKey, nullptr, &expected) == ResourceLookup::Found &&
@@ -747,14 +763,16 @@ static HRESULT ReadCuratedProps(InstanceHandle h, std::vector<DevToolsReadProp>*
                 // A Local entry's source position is the element's opening tag, which proves nothing about this
                 // property. When that XAML can be read, keep the position only if the tag or the element's body
                 // sets the property.
+                const unsigned int si = v[i].PropertyChainIndex;
                 const bool local = e.source == L"Local";
-                if (local && liveNames.count(name)) e.source = kDevToolsReadLiveEditSource;
+                const bool liveBindingEntry = e.source == L"Binding" && (!s || si >= sc || s[si].Source == 4 /*Local*/) &&
+                                              DevToolsBindingRow_LiveBindingHolds(wire, name, raw);
+                if ((local && liveNames.count(name)) || liveBindingEntry) e.source = kDevToolsReadLiveEditSource;
                 else if (local && unsetNames.count(name)) e.source = L"Default";
                 const bool xamlChecked = authoredState == DevToolsAuthoredState::Available && authoredLocation.bodyRead;
-                const bool placeable = !local || (!liveNames.count(name) && !unsetNames.count(name) &&
+                const bool placeable = !liveBindingEntry && (!local || (!liveNames.count(name) && !unsetNames.count(name) &&
                                                   (!xamlChecked || authoredNames.count(name) ||
-                                                   BodySetsProperty(authoredLocation, name)));
-                unsigned int si = v[i].PropertyChainIndex;
+                                                   BodySetsProperty(authoredLocation, name))));
                 if (s && si < sc) {
                     if (s[si].TargetType) e.targetType = s[si].TargetType;
                     if (placeable && s[si].SrcInfo.FileName) e.file = DevToolsSourcePath_AppUri(s[si].SrcInfo.FileName);

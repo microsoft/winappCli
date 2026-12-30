@@ -132,10 +132,12 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 var uiTarget = await targetResolver.ResolveAsync(app, window, cancellationToken);
                 var selector = UiQueryOptions.Parse(parseResult, selectorParser, selectorArg);
                 var sw = Stopwatch.StartNew();
+                string? incomplete = null;
 
                 while (sw.ElapsedMilliseconds < timeout)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
+                    incomplete = null;
 
                     UiElement? element;
                     try
@@ -152,7 +154,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                     }
                     catch (Exception ex) when (Services.DevTools.DevToolsSelectorUiAutomation.IsIncomplete(ex))
                     {
-                        // Not every window answered DevTools, so the element may or may not be there: look again.
+                        // DevTools could not look at the whole app, so the element may or may not be there: look again.
+                        incomplete = ex.Message;
                         await pollDelay.DelayAsync(100, cancellationToken);
                         continue;
                     }
@@ -279,6 +282,11 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                     };
                     ansiConsole.Profile.Out.Writer.WriteLine(
                         JsonSerializer.Serialize(result, UiJsonContext.Default.UiWaitForResult));
+                }
+                else if (incomplete is not null)
+                {
+                    logger.LogError("Could not tell whether '{Selector}' is {State} after {Timeout}ms: {Reason}",
+                        selectorStr, gone ? "gone" : "there", timeout, incomplete);
                 }
                 else
                 {

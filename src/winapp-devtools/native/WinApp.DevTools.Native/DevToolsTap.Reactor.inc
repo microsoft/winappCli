@@ -1902,7 +1902,7 @@ static bool TapReactorAskWire(unsigned long long wire, const std::wstring& opera
     if (operation == L"reactorcomponent") *out = CmdReactorComponent(wire);
     else if (operation == L"reactorelement") *out = CmdReactorElement(wire);
     else if (operation == L"reactorsetstate") *out = CmdReactorSetState(wire, arg, value);
-    else if (operation == L"reactorinvoke") *out = CmdReactorAgent(wire, op, arg, value);
+    else if (operation == L"reactorinvoke" || operation == L"reactorrenders") *out = CmdReactorAgent(wire, op, arg, value);
     else { *out = DevToolsBindingRelay_UnavailableJson(L"unsupported Reactor operation"); return false; }
     if (out->rfind(L"ERR ", 0) == 0) {
         *out = DevToolsBindingRelay_UnavailableJson(L"this element is no longer in the visual tree");
@@ -2020,6 +2020,7 @@ static unsigned int g_reactorWarnings = 0;   // keyed-list bailouts, counted onc
 static int g_reactorPumpMaskSent = 0;
 static std::set<uint64_t> g_reactorRenderConns;       // protocol connections that asked for renders
 static std::atomic<bool> g_reactorHighlight{false};   // the overlay's "Highlight updates" toggle
+static std::atomic<bool> g_reactorInspectorShown{false}; // the inspector window is on screen: count component renders
 static std::atomic<bool> g_reactorRereadPosted{false};
 static const size_t kReactorLogCapacity = 500;
 
@@ -2028,15 +2029,15 @@ static int ReactorSeverity(const std::wstring& level)
     return level == L"error" ? 3 : level == L"warning" ? 2 : level == L"info" ? 1 : 0;
 }
 
-// Component renders are asked for only while someone shows or receives them: they are the one costly event.
-// Caller holds g_reactorPumpLock.
+// Component renders are asked for only while someone shows or receives them (mask 1), and counted only while the
+// inspector window is on screen (mask 2): they are the one costly event. Caller holds g_reactorPumpLock.
 static int TapReactorWantedMask_locked()
 {
     for (auto it = g_reactorRenderConns.begin(); it != g_reactorRenderConns.end();) {
         if (DevToolsEvents_IsOwnerLive(*it)) ++it;
         else it = g_reactorRenderConns.erase(it);
     }
-    return (g_reactorHighlight.load() || !g_reactorRenderConns.empty()) ? 1 : 0;
+    return ((g_reactorHighlight.load() || !g_reactorRenderConns.empty()) ? 1 : 0) | (g_reactorInspectorShown.load() ? 2 : 0);
 }
 
 static void TapReactorPumpSyncMask()
@@ -2226,6 +2227,17 @@ static void OverlayHighlightUpdatesBridge(bool on)
     try { std::thread([]() { if (TapReactorPumpEnsure(nullptr)) TapReactorPumpSyncMask(); }).detach(); } catch (...) {}
     // Renders are flashed on the elements a description maps; tree changes keep it current while this is on.
     if (on) TapReactorRefreshInspectorAsync();
+}
+
+// The inspector window was shown or hidden (UI thread): its Reactor component section counts renders while it is shown.
+static void TapReactorInspectorShown(bool shown)
+{
+    if (g_reactorInspectorShown.exchange(shown) == shown || (shown && !TapReactorMaybePresent())) return;
+    try {
+        std::thread([shown]() {
+            if (!shown || TapReactorPumpEnsure(nullptr)) TapReactorPumpSyncMask();
+        }).detach();
+    } catch (...) {}
 }
 
 // Reactor.enable / Reactor.disable: delivery opt-in plus, with `renders`, component render events.
