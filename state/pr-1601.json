@@ -3,9 +3,9 @@
   "title": "Add the issue validator: label a bug report `auto-validate` to have it reproduced and triaged",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1601",
-  "headSha": "18514753bb57ecbe4ca7868d9aa389540ec5f4c1",
+  "headSha": "c28b036f47c7fcdd24ad3f8526f7c1f6e7fa8fe6",
   "ciMode": "full",
-  "ciReason": "run 52827220832 completed/success - CI green",
+  "ciReason": "run 52843274730 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -180,8 +180,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "⏳ **New push `c28b036`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "code": [
       {
