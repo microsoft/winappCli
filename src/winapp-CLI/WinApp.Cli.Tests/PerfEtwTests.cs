@@ -412,6 +412,8 @@ public sealed class PerfEtwTests
             Assert.Contains("Microsoft-Windows-XAML-Diagnostics", warning);
             Assert.Contains("--max-size-mib", warning);
             Assert.IsFalse(warning!.Contains("DotNETRuntime"));
+            Assert.IsFalse(warning.Contains('\n'));
+            Assert.IsFalse(warning.StartsWith("Note:", StringComparison.Ordinal));
 
             capture.ProviderStates = [new(PerfProviders.Diagnostics, "enabled", true)];
             Assert.IsNull(PerfCaptureWorker.UnfilteredProvidersWarning(capture));
