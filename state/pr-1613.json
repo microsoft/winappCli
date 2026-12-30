@@ -103,7 +103,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **`814e723`:** the review run failed; retrying.",
+  "statusShown": "🔁 **Re-checking `814e723`** (changes since `3305b39`), started 20:51 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "cappedSha": "4233ae8f17fbfc66a2c08e747123c128dcc81f55",
   "carry": {
