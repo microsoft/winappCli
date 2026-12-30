@@ -344,46 +344,7 @@ internal sealed partial class UiAutomationService
             var windowRoot = GetRootElement(uiTarget);
             if (windowRoot is null) { return Task.FromResult<UiScrollableContainer[]>([]); }
 
-            var results = new List<UiScrollableContainer>();
-            var seenIdentities = new HashSet<string>(StringComparer.Ordinal);
-
-            if (rootSelector is not null)
-            {
-                var roots = QueryWindow(windowRoot, rootSelector, 2, ct, out var hasExactRoot, includeRoot: true)
-                    .Select(el => (Scope: el, Window: windowRoot)).ToList();
-                if (!uiTarget.IsExplicitWindow)
-                {
-                    foreach (var window in GetAllAppWindows(uiTarget))
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        if (window.Hwnd == (nint)uiTarget.WindowHandle) { continue; }
-                        var otherRoot = GetRootElementForHwnd(window.Hwnd);
-                        if (otherRoot is null) { continue; }
-                        var windowRoots = QueryWindow(otherRoot, rootSelector, 2, ct, out var hasExactWindowRoot, includeRoot: true);
-                        if (hasExactRoot && !hasExactWindowRoot) { continue; }
-                        if (hasExactWindowRoot && !hasExactRoot) { roots.Clear(); }
-                        hasExactRoot |= hasExactWindowRoot;
-                        foreach (var el in windowRoots)
-                        {
-                            if (roots.Count < 2 && !roots.Any(r => _automation.CompareElements(r.Scope, el)))
-                            {
-                                roots.Add((el, otherRoot));
-                            }
-                        }
-                        if (roots.Count > 1 && (hasExactRoot || rootSelector.Query is null)) { break; }
-                    }
-                }
-
-                if (roots.Count == 1)
-                {
-                    CollectScrollableContainers(roots[0].Scope, roots[0].Window, seenIdentities, results, ct);
-                }
-
-                return Task.FromResult(results.ToArray());
-            }
-
-            CollectScrollableContainers(windowRoot, windowRoot, seenIdentities, results, ct);
-
+            var allWindowRoots = new List<IUIAutomationElement> { windowRoot };
             if (!uiTarget.IsExplicitWindow)
             {
                 var mainHwnd = (nint)uiTarget.WindowHandle;
@@ -396,7 +357,7 @@ internal sealed partial class UiAutomationService
                         var otherRoot = GetRootElementForHwnd(hwnd);
                         if (otherRoot is not null)
                         {
-                            CollectScrollableContainers(otherRoot, otherRoot, seenIdentities, results, ct);
+                            allWindowRoots.Add(otherRoot);
                         }
                     }
                     catch (System.Runtime.InteropServices.COMException ex)
@@ -404,6 +365,45 @@ internal sealed partial class UiAutomationService
                         _logger.LogDebug("COM error inspecting scrollable containers on HWND {Hwnd}: {Message}", hwnd, ex.Message);
                     }
                 }
+            }
+
+            var results = new List<UiScrollableContainer>();
+            var seenIdentities = new HashSet<string>(StringComparer.Ordinal);
+
+            if (rootSelector is not null)
+            {
+                var roots = QueryWindow(windowRoot, rootSelector, 2, ct, out var hasExactRoot, includeRoot: true)
+                    .Select(el => (Scope: el, Window: windowRoot)).ToList();
+                for (var w = 1; w < allWindowRoots.Count; w++)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    var otherRoot = allWindowRoots[w];
+                    var windowRoots = QueryWindow(otherRoot, rootSelector, 2, ct, out var hasExactWindowRoot, includeRoot: true);
+                    if (hasExactRoot && !hasExactWindowRoot) { continue; }
+                    if (hasExactWindowRoot && !hasExactRoot) { roots.Clear(); }
+                    hasExactRoot |= hasExactWindowRoot;
+                    foreach (var el in windowRoots)
+                    {
+                        if (roots.Count < 2 && !roots.Any(r => _automation.CompareElements(r.Scope, el)))
+                        {
+                            roots.Add((el, otherRoot));
+                        }
+                    }
+                    if (roots.Count > 1 && (hasExactRoot || rootSelector.Query is null)) { break; }
+                }
+
+                if (roots.Count == 1)
+                {
+                    CollectScrollableContainers(roots[0].Scope, roots[0].Window, allWindowRoots, seenIdentities, results, ct);
+                }
+
+                return Task.FromResult(results.ToArray());
+            }
+
+            foreach (var root in allWindowRoots)
+            {
+                ct.ThrowIfCancellationRequested();
+                CollectScrollableContainers(root, root, allWindowRoots, seenIdentities, results, ct);
             }
 
             return Task.FromResult(results.ToArray());
@@ -422,6 +422,7 @@ internal sealed partial class UiAutomationService
     private void CollectScrollableContainers(
         IUIAutomationElement scopeRoot,
         IUIAutomationElement windowRoot,
+        IReadOnlyList<IUIAutomationElement> allWindowRoots,
         HashSet<string> seenIdentities,
         List<UiScrollableContainer> results,
         CancellationToken ct)
@@ -447,19 +448,13 @@ internal sealed partial class UiAutomationService
         var count = found.get_Length();
         if (count == 0) { return; }
 
-        var chrome = DevToolsChromeIdentities(windowRoot);
+        HashSet<string>? chrome = null;
         for (var i = 0; i < count; i++)
         {
             ct.ThrowIfCancellationRequested();
             try
             {
                 var el = found.GetElement(i);
-                var identity = TryGetElementIdentity(el);
-                if (identity is not null && (!seenIdentities.Add(identity) || chrome.Contains(identity)))
-                {
-                    continue;
-                }
-
                 var controlType = el.get_CurrentControlType();
                 // Textboxes (Edit) scroll their own text, not virtualized child UI elements.
                 if (controlType == UIA_CONTROLTYPE_ID.UIA_EditControlTypeId)
@@ -475,30 +470,52 @@ internal sealed partial class UiAutomationService
                     continue;
                 }
 
+                var identity = TryGetElementIdentity(el);
+                if (identity is not null)
+                {
+                    chrome ??= DevToolsChromeIdentities(windowRoot);
+                    if (chrome.Contains(identity) || !seenIdentities.Add(identity))
+                    {
+                        continue;
+                    }
+                }
+
                 var type = GetControlTypeName(controlType);
                 var name = SafeGetBstr(() => el.get_CurrentName());
                 var automationId = SafeGetBstr(() => el.get_CurrentAutomationId());
 
-                string? selector = null;
-                if (!string.IsNullOrEmpty(automationId) && IsUniqueAutomationId(windowRoot, automationId))
+                string? selector;
+                if (!string.IsNullOrEmpty(automationId) && IsUniqueAutomationId(allWindowRoots, automationId))
                 {
                     selector = automationId;
                 }
                 else
                 {
-                    try
+                    unsafe
                     {
-                        unsafe
+                        var runtimeId = el.GetRuntimeId();
+                        try
                         {
-                            selector = SlugGenerator.GenerateSlugFromSafeArray(type, automationId, name, el.GetRuntimeId());
+                            selector = SlugGenerator.GenerateSlugFromSafeArray(type, automationId, name, runtimeId);
+                        }
+                        finally
+                        {
+                            if (runtimeId != null)
+                            {
+                                _ = SafeArrayDestroy(runtimeId);
+                            }
                         }
                     }
-                    catch { }
+                }
+
+                if (string.IsNullOrEmpty(selector))
+                {
+                    continue;
                 }
 
                 results.Add(new UiScrollableContainer
                 {
-                    Selector = selector ?? automationId ?? name ?? type,
+                    Selector = selector,
                     Type = type,
                     Name = string.IsNullOrEmpty(name) ? null : name,
                     ScrollDir = v && h ? "vh" : v ? "v" : "h",
@@ -515,16 +532,24 @@ internal sealed partial class UiAutomationService
         }
     }
 
-    private bool IsUniqueAutomationId(IUIAutomationElement windowRoot, string automationId)
+    private bool IsUniqueAutomationId(IReadOnlyList<IUIAutomationElement> windowRoots, string automationId)
     {
         try
         {
-            var matches = windowRoot.FindAll(
-                TreeScope.TreeScope_Subtree,
-                _automation.CreatePropertyCondition(
-                    UIA_PROPERTY_ID.UIA_AutomationIdPropertyId,
-                    ComVariant.Create(automationId)));
-            return matches is not null && matches.get_Length() == 1;
+            var condition = _automation.CreatePropertyCondition(
+                UIA_PROPERTY_ID.UIA_AutomationIdPropertyId,
+                ComVariant.Create(automationId));
+            var total = 0;
+            foreach (var windowRoot in windowRoots)
+            {
+                var matches = windowRoot.FindAll(TreeScope.TreeScope_Subtree, condition);
+                if (matches is not null)
+                {
+                    total += matches.get_Length();
+                    if (total > 1) { return false; }
+                }
+            }
+            return total == 1;
         }
         catch
         {

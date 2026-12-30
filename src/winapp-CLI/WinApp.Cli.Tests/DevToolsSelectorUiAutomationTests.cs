@@ -719,6 +719,45 @@ public class DevToolsSelectorUiAutomationTests
         Assert.IsNull(seen?.Slug);
     }
 
+    [TestMethod]
+    public async Task FindScrollableContainers_TranslatesDevToolsRootSelector()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", """{"matches":[{"handle":"42","name":"","type":"Microsoft.UI.Xaml.Controls.ListView","reactor":{"element":"ListView","name":"ordersList"}}]}""")
+            .Answer("Layout.get", """{"handle":"42","render":{"w":400,"h":300},"offset":{"x":0,"y":0},"screen":{"x":100,"y":100,"w":400,"h":300}}""")
+            .Answer("Property.get", """{"handle":"42","props":[{"name":"AutomationProperties.AutomationId","value":"OrdersList","valueType":"String"}]}""");
+        UiSelector? seenRoot = null;
+        var expected = new[] { new UiScrollableContainer { Selector = "OrdersList", Type = "List", ScrollDir = "v" } };
+        var inner = Proxy((method, args) => method.Name switch
+        {
+            nameof(IUiAutomation.FindWindowsByPid) => new List<(nint, int, string)> { (4242, Environment.ProcessId, "Form") },
+            nameof(IUiAutomation.SearchAsync) => Task.FromResult(new[] { new UiElement { Selector = "OrdersList", AutomationId = "OrdersList", X = 100, Y = 100, Width = 400, Height = 300 } }),
+            nameof(IUiAutomation.FindScrollableContainersAsync) => Task.FromResult((seenRoot = (UiSelector?)args![1]) is not null ? expected : []),
+            _ => throw new NotSupportedException(method.Name),
+        });
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+
+        var containers = await bridge.FindScrollableContainersAsync(target, new UiSelector { Query = "ordersList" }, CancellationToken.None);
+
+        Assert.AreEqual("OrdersList", seenRoot?.Query);
+        Assert.AreSame(expected, containers);
+    }
+
+    [TestMethod]
+    public async Task FindScrollableContainers_ReturnsEmptyWhenDevToolsRootTranslationFails()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", """{"state":"ok","nodes":[{"handle":"42","element":"ListView","key":"orders","file":0,"line":9},{"handle":"43","element":"ListView","key":"orders","file":0,"line":12}],"files":["C:\\src\\App.cs"],"unmapped":0,"truncated":false}""");
+        var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+
+        var containers = await bridge.FindScrollableContainersAsync(target, new UiSelector { Query = "key=orders" }, CancellationToken.None);
+
+        Assert.IsEmpty(containers);
+    }
+
     private static IUiAutomation Proxy(Func<MethodInfo, object?[]?, object?> handler)
     {
         var proxy = DispatchProxy.Create<IUiAutomation, Dispatch>();

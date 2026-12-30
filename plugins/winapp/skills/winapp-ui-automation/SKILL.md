@@ -206,6 +206,7 @@ winapp ui search Close -a myapp               # finds elements with "Close" in n
 winapp ui search Button -a myapp              # finds elements with "Button" in name (also matches type names)
 winapp ui search image -a myapp               # case-insensitive substring match
 ```
+When the search scope includes a scrollable container with off-screen content (such as a virtualized WinUI 3 `ListView`), `search` prints a note with the `winapp ui scroll` command and emits `scrollableContainers` under `--json`.
 
 ### Screenshot
 ```powershell

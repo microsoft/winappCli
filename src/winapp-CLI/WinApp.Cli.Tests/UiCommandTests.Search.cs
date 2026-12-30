@@ -228,8 +228,71 @@ public partial class UiCommandTests
         Assert.Contains("Results may be incomplete", normalized);
         Assert.Contains("OrdersList", normalized);
         Assert.Contains("0% scrolled, ~13% visible", normalized);
-        Assert.Contains("scroll OrdersList --direction down", normalized);
+        Assert.Contains("scroll OrdersList --direction down -a TestApp", normalized);
         Assert.Contains("BottomList", normalized);
-        Assert.Contains("scroll BottomList --direction up", normalized);
+        Assert.Contains("scroll BottomList --direction up -a TestApp", normalized);
+    }
+
+    [TestMethod]
+    public async Task Search_NonJson_QuotesSelectorsWithSpaces_AndSuggestsHorizontalDirections()
+    {
+        _fakeUia.SearchResult =
+        [
+            new UiElement { Id = "e0", Type = "DataItem", Name = "Col 1", Selector = "itm-col1-a1b2" },
+        ];
+        _fakeUia.ScrollableContainersResult =
+        [
+            new UiScrollableContainer
+            {
+                Selector = "Orders List",
+                Type = "List",
+                ScrollDir = "h",
+                HorizontalScrollPercent = 0,
+                HorizontalViewSize = 25,
+            },
+            new UiScrollableContainer
+            {
+                Selector = "EndGrid",
+                Type = "DataGrid",
+                ScrollDir = "h",
+                HorizontalScrollPercent = 100,
+                HorizontalViewSize = 50,
+            },
+        ];
+
+        var command = GetRequiredService<UiSearchCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--type", "DataItem", "-a", "My App"]);
+
+        Assert.AreEqual(0, exitCode);
+        var normalized = System.Text.RegularExpressions.Regex.Replace(TestAnsiConsole.Output, @"\s+", " ");
+        Assert.Contains("scroll 'Orders List' --direction right -a 'My App'", normalized);
+        Assert.Contains("scroll EndGrid --direction left -a 'My App'", normalized);
+    }
+
+    [TestMethod]
+    public async Task Search_NonJson_UsesWindowTargetInScrollHintWhenSpecified()
+    {
+        _fakeUia.SearchResult =
+        [
+            new UiElement { Id = "e0", Type = "DataItem", Name = "Row 1", Selector = "itm-row1-a1b2" },
+        ];
+        _fakeUia.ScrollableContainersResult =
+        [
+            new UiScrollableContainer
+            {
+                Selector = "Orders List",
+                Type = "List",
+                ScrollDir = "v",
+                VerticalScrollPercent = 0,
+                VerticalViewSize = 25,
+            },
+        ];
+
+        var command = GetRequiredService<UiSearchCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command, ["--type", "DataItem", "-w", "12345"]);
+
+        Assert.AreEqual(0, exitCode);
+        var normalized = System.Text.RegularExpressions.Regex.Replace(TestAnsiConsole.Output, @"\s+", " ");
+        Assert.Contains("scroll 'Orders List' --direction down -w 12345", normalized);
     }
 }

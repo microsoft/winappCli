@@ -4,6 +4,7 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
+using System.Globalization;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -140,12 +141,16 @@ internal class UiSearchCommand : Command, IShortDescription, IHelpExamples
                     if (scrollableContainers.Length > 0)
                     {
                         ansiConsole.MarkupLine("[yellow]Note:[/] Results may be incomplete — scrollable container(s) in scope may hide off-screen items:");
-                        var targetArg = window is not null ? $"-w {window}" : "-a <app>";
+                        var targetArg = window is not null
+                            ? $"-w {window.Value.ToString(CultureInfo.InvariantCulture)}"
+                            : !string.IsNullOrWhiteSpace(app)
+                                ? $"-a {UiCommandAdvice.QuoteSelector(app)}"
+                                : "-a <app>";
                         foreach (var container in scrollableContainers)
                         {
                             var details = FormatScrollDetails(container);
                             var direction = SuggestScrollDirection(container);
-                            var scrollCmd = UiCommandAdvice.Command($"scroll {container.Selector} --direction {direction} {targetArg}");
+                            var scrollCmd = UiCommandAdvice.Command($"scroll {UiCommandAdvice.QuoteSelector(container.Selector)} --direction {direction} {targetArg}");
                             ansiConsole.MarkupLine(
                                 $"  [bold cyan]{EscapeMarkup(container.Selector)}[/] {EscapeMarkup(container.Type)} [grey]{EscapeMarkup(details)}[/] — run [grey]{EscapeMarkup(scrollCmd)}[/]");
                         }
@@ -198,8 +203,8 @@ internal class UiSearchCommand : Command, IShortDescription, IHelpExamples
             var view = isVertical ? container.VerticalViewSize : container.HorizontalViewSize;
 
             var parts = new List<string>(2);
-            if (pct is not null) { parts.Add($"{pct.Value:0.#}% scrolled"); }
-            if (view is not null) { parts.Add($"~{Math.Round(view.Value)}% visible"); }
+            if (pct is not null) { parts.Add(string.Create(CultureInfo.InvariantCulture, $"{pct.Value:0.#}% scrolled")); }
+            if (view is not null) { parts.Add(string.Create(CultureInfo.InvariantCulture, $"~{Math.Round(view.Value)}% visible")); }
 
             return parts.Count > 0
                 ? $"[scroll:{container.ScrollDir}] ({string.Join(", ", parts)})"

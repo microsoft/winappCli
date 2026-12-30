@@ -64,8 +64,15 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             return await inner.FindScrollableContainersAsync(uiTarget, null, ct);
         }
 
-        var (translated, _) = await TranslateAsync(uiTarget, rootSelector, ct);
-        return await inner.FindScrollableContainersAsync(uiTarget, translated, ct);
+        try
+        {
+            var (translated, _) = await TranslateAsync(uiTarget, rootSelector, ct);
+            return await inner.FindScrollableContainersAsync(uiTarget, translated, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [];
+        }
     }
 
     // A selector DevTools can't place in the app keeps its `winapp ui` meaning, so `ui wait-for` keeps polling for an
