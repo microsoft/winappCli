@@ -1,0 +1,115 @@
+{
+  "kind": "delta",
+  "previous_sha": "8a0e975795da6b50efd639195813a2cb869a1a0c",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "`wait-for` can report success after `-t` has passed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/bf5737b36b84211084e04ac541b0c870f2239ee7/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L137",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 1
+    }
+  ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "UiWaitForCommand.cs is unchanged; the deadline is still checked only before each lookup."
+    },
+    {
+      "id": "F2",
+      "status": "fixed",
+      "note": "Code merged from main treats any remote DevTools error as incomplete and shows its message (DevToolsSelectorUiAutomation.cs:250-258)."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's merge of main didn't change what users see."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The merge kept the same components and flow; only main's code moved underneath."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Added an AFTER-only smoke clip of -w on the merged build; the earlier before/after recording stays folded."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-ran the -w invoke/search/wait-for checks on the merged build."
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "surfaces": "skipped (delta is a merge of main; the PR's own changes to native DevTools code and the selector are the same as before, and no docs, commands or packaging change in this PR)",
+    "cross_round": "not run (all families agreed: no blocking findings)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "type": "code-review",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "gpt-delta",
+      "type": "code-review",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "gemini-delta",
+      "type": "code-review",
+      "model": "gemini-4-neon"
+    }
+  ],
+  "live_test": "done",
+  "reason": "The merge touched the -w query path (conflict in DevToolsTap.Query.inc), so I smoke-tested -w invoke/search/wait-for on the AFTER portable exe. BEFORE wasn't re-run (main hasn't changed for this review). The MSIX wasn't tested because the merge doesn't change packaging.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 32.7,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "PR build at bf5737b, sample WinUI app: ui invoke CounterButton -w (count 2 -> 3), ui search Counter -w (2 matches), wait-for a DevTools selector -w (found), wait-for --gone -w (times out, so a visible element isn't reported gone)"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 6,
+    "writing": 3
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "The sample app ran unpackaged and self-contained, because a secondary-logon side user can't deploy the Windows App Runtime packages. winapp run supports unpackaged WinUI apps with DevTools.",
+    "The sample app is small, so the live check confirms -w still works after the merge. It doesn't exercise the >20,000-element path; CI native tests cover that.",
+    "F2 is marked fixed from code reading, confirmed by all three families. It wasn't reproduced live because it needs a window capture longer than 2 s in a very large app.",
+    "The annotated image wasn't regenerated: nothing a user sees changed in this merge, and no earlier finding was verified fixed live."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

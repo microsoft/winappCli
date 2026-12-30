@@ -1,0 +1,6 @@
+[
+  { "check": "Merged build: `winapp ui invoke CounterButton -w <hwnd>` clicks the button in the chosen window (count 2 -> 3)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4" },
+  { "check": "Merged build: `winapp ui search Counter -w <hwnd>` lists the window's 2 matching elements", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4" },
+  { "check": "Merged build: `winapp ui wait-for <DevTools selector> -w <hwnd>` finds an element that is on screen", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4 (Element found after 106ms)" },
+  { "check": "Merged build: `winapp ui wait-for <DevTools selector> --gone -w <hwnd>` does not report a visible element as gone", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4 (times out after 3000ms, exit 1)" }
+]

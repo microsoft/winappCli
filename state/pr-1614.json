@@ -60,17 +60,36 @@
       "commentId": "8209305962",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52674289668",
       "blocking": 0
+    },
+    {
+      "runId": "gh-52855193568",
+      "sha": "bf5737b36b84211084e04ac541b0c870f2239ee7",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:42:06.7701345Z",
+      "finishedAt": "2026-12-30T22:53:48.3046570Z",
+      "runDir": null,
+      "prevSha": "8a0e975795da6b50efd639195813a2cb869a1a0c",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8237212441",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52855193568",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
     "8195616065",
     "8207643210",
-    "8209305962"
+    "8209305962",
+    "8237212441"
   ],
   "hidden": [
     "8195616065",
-    "8207643210"
+    "8207643210",
+    "8209305962"
   ],
   "findings": [
     {
@@ -98,8 +117,8 @@
       "runId": "gh-52581106458",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "bf5737b36b84211084e04ac541b0c870f2239ee7"
     },
     {
       "n": 3.0,
@@ -118,17 +137,27 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `bf5737b`** (changes since `8a0e975`), started 22:41 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "code": [
+    "tested": [
+      {
+        "sha": "bf5737b36b84211084e04ac541b0c870f2239ee7",
+        "kind": "delta",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp ui invoke CounterButton -w <hwnd>` clicks the button (count 2 → 3) | ✅ | – |\n| `winapp ui search Counter -w <hwnd>` lists the window's 2 matches | ✅ | – |\n| `winapp ui wait-for <DevTools selector> -w <hwnd>` finds the visible button | ✅ | – |\n| `wait-for <DevTools selector> --gone -w <hwnd>` doesn't call the visible button gone (times out, exit 1) | ✅ | – |"
+      },
       {
         "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
         "kind": "full",
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp ui / devtools<br/>-w, --root, slugs\"] --> b_sel[\"DevTools selector resolver\"]\n    b_sel --> b_tap[\"VisualTreeTap<br/>find timeout 8–12 s\"]\n    b_tap --> b_rpc[\"DevTools engine RPC<br/>(inside the app)\"]\n    b_rpc --> b_cap[\"Window-scope capture<br/>🗑️ refuses apps over 20,000 elements\"]:::del\n    b_rpc --> b_chk[\"Per-request window re-check<br/>re-reads every member\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"winapp ui / devtools<br/>-w, --root, slugs\"] --> a_sel[\"✏️ DevTools selector resolver<br/>truncated find → 'can't tell'\"]:::chg\n    a_sel --> a_tap[\"✏️ VisualTreeTap<br/>find timeout 30 s\"]:::chg\n    a_tap --> a_rpc[\"✏️ DevTools engine RPC<br/>new too-many-elements message\"]:::chg\n    a_rpc --> a_cap[\"✏️ Window-scope capture<br/>reads all elements, 2 s budget\"]:::chg\n    a_rpc --> a_chk[\"🆕 Fast re-check<br/>one element per root while tree unchanged\"]:::new\n    a_rpc --> a_gain[\"🆕 New-root detector<br/>marks exact queries tree-changed\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ window capture reads every element (2 s budget) instead of stopping at 20,000 · 🆕 later requests re-check one element per root · ✏️ an incomplete find says \"could not tell\"</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  U->>C: winapp devtools search Start -w <window>\n  C->>E: find, scoped to window (timeout 8–12 s)\n  E->>E: walk the window's XAML tree\n  E-->>E: stop at 20,000 elements\n  E-->>C: window scope unavailable\n  C-->>U: Error: Could not establish the selected window/root's live XAML scope\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  U->>C: winapp devtools search Start -w <window>\n  C->>E: ✏️ find, scoped to window (timeout 30 s)\n  E->>E: ✏️ read every element, look up each root's window once (2 s budget)\n  E->>E: 🆕 later requests: re-check one element per root while the tree is unchanged\n  E-->>C: matches in that window only\n  C-->>U: Found 4 match(es)\n  Note over E,C: 🆕 over 2 s → \"too many elements\" message; ✏️ truncated selector find → \"could not tell\" instead of stale/gone\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`-w <window>` tells winapp to look only inside one window of an app. To do that, the DevTools engine inside the app has to work out which window each UI element belongs to. On main it gave up once the app had more than 20,000 elements. In a big app, `winapp devtools … -w` then failed with a \"could not establish … XAML scope\" error, and `winapp ui invoke <element-id> -w` said the element didn't exist. This PR replaces the element count limit with a 2-second time limit and makes the work fast enough to read every element. Repeat requests re-check only a few elements while nothing has changed. If an app is so big that 2 seconds isn't enough, winapp now says the app has too many elements and what to pass instead.\n</details>"
+        "md": "#### Tested live (things CI doesn't check)\n<sub>Test app: the WinUI sample with 21,000 extra elements and a second window with a Start button and a counter</sub>\n\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp devtools search Start -w <window>` finds the window's Start button (main: XAML scope error) | ✅ | ✅ |\n| `winapp ui invoke <element-id> -w <window>` clicks it and the counter shows 1 (main: \"No element found\") | ✅ | ✅ |\n| `-w` returns only the chosen window's elements (main window vs second window) | – | ✅ |\n| `-w` invoke presses only the chosen window's button, not the main window's | ✅ | – |\n| `winapp devtools inspect --root <panel>` lists the 21,000-child panel (main: scope error) | ✅ | – |\n| `wait-for <element-id> --gone` on a visible element past the old limit says \"could not tell\" (main: wrongly said \"stale\") | ✅ | ✅ |\n| Plain-name `winapp ui search` with `-w` and `-a` still work | ✅ | – |\n| MSIX `winapp` alias runs the PR build | – | ✅ |"
       }
     ],
     "videos": [
+      {
+        "sha": "bf5737b36b84211084e04ac541b0c870f2239ee7",
+        "kind": "delta",
+        "md": "#### Before → after · recorded live\n<sub>`bf5737b`, PR build only (portable exe), sample WinUI app: `-w` with `invoke`, `search` and `wait-for` after the merge</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR build at bf5737b, sample WinUI app: ui invoke CounterButton -w (count 2 - 3), ui search Counter -w (2 matches), wait-for a DevTools selector -w (found), wait-for --gone -w (times out, so a visible element isn't reported gone)](https://github.com/microsoft/winappCli/blob/df04a5c78d39d0a48f88d1ee6c1749d27258f00d/pr-1614/bf5737b-52855193568/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/df04a5c78d39d0a48f88d1ee6c1749d27258f00d/pr-1614/bf5737b-52855193568/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/df04a5c78d39d0a48f88d1ee6c1749d27258f00d/pr-1614/bf5737b-52855193568/r1-after.mp4?raw=true)</sub>"
+      },
       {
         "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
         "kind": "full",
@@ -142,11 +171,11 @@
         "md": "#### What changed, for the user\n![In an app with 21,000 elements, devtools search -w and ui invoke &lt;slug> -w now work instead of failing](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: devtools search -w fails with a XAML scope error, ui invoke slug -w says no element found](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: devtools search -w finds the Start button, ui invoke slug -w clicks it, the counter reads side starts 1](https://github.com/microsoft/winappCli/blob/7f4b01fcd51a16e8db68e40fac1235e205ba2040/pr-1614/91fd193-52581106458/r1-after-term.png?raw=true)\n</details>"
       }
     ],
-    "tested": [
+    "code": [
       {
         "sha": "91fd193e8b16cb866294a69de2b379148a25c0c9",
         "kind": "full",
-        "md": "#### Tested live (things CI doesn't check)\n<sub>Test app: the WinUI sample with 21,000 extra elements and a second window with a Start button and a counter</sub>\n\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp devtools search Start -w <window>` finds the window's Start button (main: XAML scope error) | ✅ | ✅ |\n| `winapp ui invoke <element-id> -w <window>` clicks it and the counter shows 1 (main: \"No element found\") | ✅ | ✅ |\n| `-w` returns only the chosen window's elements (main window vs second window) | – | ✅ |\n| `-w` invoke presses only the chosen window's button, not the main window's | ✅ | – |\n| `winapp devtools inspect --root <panel>` lists the 21,000-child panel (main: scope error) | ✅ | – |\n| `wait-for <element-id> --gone` on a visible element past the old limit says \"could not tell\" (main: wrongly said \"stale\") | ✅ | ✅ |\n| Plain-name `winapp ui search` with `-w` and `-a` still work | ✅ | – |\n| MSIX `winapp` alias runs the PR build | – | ✅ |"
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp ui / devtools<br/>-w, --root, slugs\"] --> b_sel[\"DevTools selector resolver\"]\n    b_sel --> b_tap[\"VisualTreeTap<br/>find timeout 8–12 s\"]\n    b_tap --> b_rpc[\"DevTools engine RPC<br/>(inside the app)\"]\n    b_rpc --> b_cap[\"Window-scope capture<br/>🗑️ refuses apps over 20,000 elements\"]:::del\n    b_rpc --> b_chk[\"Per-request window re-check<br/>re-reads every member\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"winapp ui / devtools<br/>-w, --root, slugs\"] --> a_sel[\"✏️ DevTools selector resolver<br/>truncated find → 'can't tell'\"]:::chg\n    a_sel --> a_tap[\"✏️ VisualTreeTap<br/>find timeout 30 s\"]:::chg\n    a_tap --> a_rpc[\"✏️ DevTools engine RPC<br/>new too-many-elements message\"]:::chg\n    a_rpc --> a_cap[\"✏️ Window-scope capture<br/>reads all elements, 2 s budget\"]:::chg\n    a_rpc --> a_chk[\"🆕 Fast re-check<br/>one element per root while tree unchanged\"]:::new\n    a_rpc --> a_gain[\"🆕 New-root detector<br/>marks exact queries tree-changed\"]:::new\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ window capture reads every element (2 s budget) instead of stopping at 20,000 · 🆕 later requests re-check one element per root · ✏️ an incomplete find says \"could not tell\"</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  U->>C: winapp devtools search Start -w <window>\n  C->>E: find, scoped to window (timeout 8–12 s)\n  E->>E: walk the window's XAML tree\n  E-->>E: stop at 20,000 elements\n  E-->>C: window scope unavailable\n  C-->>U: Error: Could not establish the selected window/root's live XAML scope\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  U->>C: winapp devtools search Start -w <window>\n  C->>E: ✏️ find, scoped to window (timeout 30 s)\n  E->>E: ✏️ read every element, look up each root's window once (2 s budget)\n  E->>E: 🆕 later requests: re-check one element per root while the tree is unchanged\n  E-->>C: matches in that window only\n  C-->>U: Found 4 match(es)\n  Note over E,C: 🆕 over 2 s → \"too many elements\" message; ✏️ truncated selector find → \"could not tell\" instead of stale/gone\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`-w <window>` tells winapp to look only inside one window of an app. To do that, the DevTools engine inside the app has to work out which window each UI element belongs to. On main it gave up once the app had more than 20,000 elements. In a big app, `winapp devtools … -w` then failed with a \"could not establish … XAML scope\" error, and `winapp ui invoke <element-id> -w` said the element didn't exist. This PR replaces the element count limit with a 2-second time limit and makes the work fast enough to read every element. Repeat requests re-check only a few elements while nothing has changed. If an app is so big that 2 seconds isn't enough, winapp now says the app has too many elements and what to pass instead.\n</details>"
       }
     ]
   },
