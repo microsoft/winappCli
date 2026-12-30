@@ -7,8 +7,17 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { formatWingetCommand } from '../src/dependency-utils';
-import { findDotnet, findOnPath, findWinget, ToolLookup } from '../src/windows-tools';
+import { spawnSync } from 'child_process';
+
+import { formatWingetCommand, hasDotnetSdk, pythonVersionProbe } from '../src/dependency-utils';
+import {
+  findCmd,
+  findDotnetCandidates,
+  findOnPath,
+  findPythonLaunchers,
+  findWinget,
+  ToolLookup,
+} from '../src/windows-tools';
 
 function lookup(env: NodeJS.ProcessEnv, files: string[], cwd = 'C:\\work'): ToolLookup {
   const present = new Set(files.map((f) => f.toLowerCase()));
@@ -32,14 +41,91 @@ test('findWinget prefers the WindowsApps alias and falls back to PATH', () => {
   assert.equal(findWinget(lookup(env, ['C:\\work\\winget.exe'])), null);
 });
 
-test('findDotnet falls back to Program Files when dotnet is not on PATH', () => {
-  const env = { PATH: 'C:\\work', ProgramFiles: 'C:\\Program Files' };
+test('findDotnetCandidates lists every PATH host, then Program Files, without duplicates', () => {
+  const programFiles = 'C:\\Program Files\\dotnet\\dotnet.exe';
+  const env = { PATH: 'C:\\work;C:\\x86\\dotnet;C:\\Program Files\\dotnet', ProgramFiles: 'C:\\Program Files' };
 
-  assert.equal(
-    findDotnet(lookup(env, ['C:\\work\\dotnet.exe', 'C:\\Program Files\\dotnet\\dotnet.exe'])),
-    'C:\\Program Files\\dotnet\\dotnet.exe'
+  assert.deepEqual(
+    findDotnetCandidates(lookup(env, ['C:\\work\\dotnet.exe', 'C:\\x86\\dotnet\\dotnet.exe', programFiles])),
+    ['C:\\x86\\dotnet\\dotnet.exe', programFiles]
+  );
+  assert.deepEqual(
+    findDotnetCandidates(lookup({ PATH: 'C:\\work', ProgramFiles: 'C:\\Program Files' }, [programFiles])),
+    [programFiles]
   );
 });
+
+test('hasDotnetSdk keeps checking hosts after one without the SDK', () => {
+  const sdks: Record<string, string> = {
+    'C:\\x86\\dotnet\\dotnet.exe': '',
+    'C:\\Program Files\\dotnet\\dotnet.exe':
+      '9.0.300 [C:\\Program Files\\dotnet\\sdk]\r\n10.0.101 [C:\\Program Files\\dotnet\\sdk]\r\n',
+  };
+  const listSdks = (dotnet: string): string => {
+    if (dotnet === 'C:\\broken\\dotnet.exe') {
+      throw new Error('failed to start');
+    }
+    return sdks[dotnet];
+  };
+
+  assert.equal(hasDotnetSdk('10', ['C:\\broken\\dotnet.exe', ...Object.keys(sdks)], listSdks), true);
+  assert.equal(hasDotnetSdk('11', Object.keys(sdks), listSdks), false);
+  assert.equal(hasDotnetSdk('10', ['C:\\x86\\dotnet\\dotnet.exe'], listSdks), false);
+});
+
+test('findPythonLaunchers includes batch launchers from trusted PATH folders only', () => {
+  const env = { PATH: 'C:\\work;C:\\pyenv\\shims;C:\\Python313' };
+  const files = [
+    'C:\\work\\python.bat',
+    'C:\\pyenv\\shims\\python.bat',
+    'C:\\Python313\\python.exe',
+    'C:\\Python313\\py.cmd',
+  ];
+
+  assert.deepEqual(findPythonLaunchers(lookup(env, files)), [
+    'C:\\pyenv\\shims\\python.bat',
+    'C:\\Python313\\python.exe',
+    'C:\\Python313\\py.cmd',
+  ]);
+});
+
+test('pythonVersionProbe runs a batch launcher through System32 cmd.exe with its quoted full path', () => {
+  const cmd = 'C:\\Windows\\System32\\cmd.exe';
+
+  assert.deepEqual(pythonVersionProbe('C:\\Python313\\python.exe', cmd), {
+    file: 'C:\\Python313\\python.exe',
+    args: ['--version'],
+    verbatim: false,
+  });
+  assert.deepEqual(pythonVersionProbe('C:\\Users\\me\\.pyenv\\shims\\python.bat', cmd), {
+    file: cmd,
+    args: ['/d', '/s', '/c', '""C:\\Users\\me\\.pyenv\\shims\\python.bat" --version"'],
+    verbatim: true,
+  });
+  assert.equal(pythonVersionProbe('C:\\shims\\python.cmd', null), null);
+});
+
+test(
+  'a batch Python launcher on PATH answers through the cmd.exe probe',
+  { skip: process.platform !== 'win32' },
+  () => {
+    const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'winapp tools '));
+    try {
+      const launcher = path.join(folder, 'python.bat');
+      fs.writeFileSync(launcher, '@echo Python 3.13.1\r\n@exit /b 0\r\n');
+      const probe = pythonVersionProbe(launcher, findCmd());
+      assert.ok(probe);
+      const result = spawnSync(probe.file, probe.args, {
+        encoding: 'utf8',
+        windowsVerbatimArguments: probe.verbatim,
+      });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /Python 3\.13\.1/);
+    } finally {
+      fs.rmSync(folder, { recursive: true, force: true });
+    }
+  }
+);
 
 test(
   'findOnPath ignores a program in the current folder on a real file system',

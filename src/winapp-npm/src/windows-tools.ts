@@ -47,20 +47,32 @@ function existing(lookup: ToolLookup, file: string | null): string | null {
   return file && lookup.exists(file) ? file : null;
 }
 
+/** The absolute PATH folders, in order, without empty, relative or current-folder entries. */
+function searchDirectories(lookup: ToolLookup): string[] {
+  const cwd = absoluteDir(lookup.cwd);
+  return (lookup.env.PATH ?? lookup.env.Path ?? '')
+    .split(';')
+    .map(absoluteDir)
+    .filter((dir): dir is string => dir !== null && !(cwd && samePath(dir, cwd)));
+}
+
+/**
+ * Every existing file named `baseName` plus one of `extensions` in the trusted PATH folders. Within each
+ * folder, extensions are tried in the given order, as Windows does with PATHEXT.
+ */
+export function findAllOnPath(
+  baseName: string,
+  extensions: string[] = [''],
+  lookup: ToolLookup = defaultLookup()
+): string[] {
+  return searchDirectories(lookup).flatMap((dir) =>
+    extensions.map((ext) => path.win32.join(dir, baseName + ext)).filter((file) => lookup.exists(file))
+  );
+}
+
 /** Finds `fileName` in the absolute PATH folders, skipping empty, relative and current-folder entries. */
 export function findOnPath(fileName: string, lookup: ToolLookup = defaultLookup()): string | null {
-  const cwd = absoluteDir(lookup.cwd);
-  for (const entry of (lookup.env.PATH ?? lookup.env.Path ?? '').split(';')) {
-    const dir = absoluteDir(entry);
-    if (!dir || (cwd && samePath(dir, cwd))) {
-      continue;
-    }
-    const candidate = existing(lookup, path.win32.join(dir, fileName));
-    if (candidate) {
-      return candidate;
-    }
-  }
-  return null;
+  return findAllOnPath(fileName, [''], lookup)[0] ?? null;
 }
 
 function under(envValue: string | undefined, ...parts: string[]): string | null {
@@ -76,8 +88,27 @@ export function findWinget(lookup: ToolLookup = defaultLookup()): string | null 
   );
 }
 
-export function findDotnet(lookup: ToolLookup = defaultLookup()): string | null {
-  return findOnPath('dotnet.exe', lookup) ?? existing(lookup, under(lookup.env.ProgramFiles, 'dotnet', 'dotnet.exe'));
+/** Every installed dotnet.exe: the trusted PATH matches in order, then the default Program Files install. */
+export function findDotnetCandidates(lookup: ToolLookup = defaultLookup()): string[] {
+  const candidates = findAllOnPath('dotnet', ['.exe'], lookup);
+  const programFiles = existing(lookup, under(lookup.env.ProgramFiles, 'dotnet', 'dotnet.exe'));
+  if (programFiles && !candidates.some((candidate) => samePath(candidate, programFiles))) {
+    candidates.push(programFiles);
+  }
+  return candidates;
+}
+
+/** Python launchers on the trusted PATH, including batch launchers such as pyenv-win's python.bat. */
+export function findPythonLaunchers(lookup: ToolLookup = defaultLookup()): string[] {
+  return ['python', 'python3', 'py'].flatMap((name) => findAllOnPath(name, ['.exe', '.bat', '.cmd'], lookup));
+}
+
+export function findCmd(lookup: ToolLookup = defaultLookup()): string | null {
+  return existing(lookup, under(lookup.env.SystemRoot ?? lookup.env.windir, 'System32', 'cmd.exe'));
+}
+
+export function isBatchFile(file: string): boolean {
+  return /\.(bat|cmd)$/i.test(file);
 }
 
 export function findPowerShell(lookup: ToolLookup = defaultLookup()): string | null {

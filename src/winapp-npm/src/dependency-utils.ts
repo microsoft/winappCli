@@ -1,6 +1,15 @@
 import * as path from 'path';
 import { execFile, execFileSync, spawn } from 'child_process';
-import { findDotnet, findOnPath, findPowerShell, findVswhere, findWinget } from './windows-tools';
+import { buildWindowsCmdLine } from './jsbindings/runtime-installer';
+import {
+  findCmd,
+  findDotnetCandidates,
+  findPowerShell,
+  findPythonLaunchers,
+  findVswhere,
+  findWinget,
+  isBatchFile,
+} from './windows-tools';
 
 /**
  * Refresh the PATH environment variable from the system
@@ -40,6 +49,25 @@ function refreshPath(): void {
 }
 
 /**
+ * Whether any of the given dotnet hosts lists an SDK of the requested major version. Hosts are tried in
+ * order, so a runtime-only host earlier on PATH doesn't hide an SDK installed elsewhere.
+ * @param version - Major version of the .NET SDK to check for
+ * @param candidates - dotnet.exe paths to try, in order
+ * @param listSdks - Returns the `dotnet --list-sdks` output of a host; throws if it can't run
+ */
+export function hasDotnetSdk(version: string, candidates: string[], listSdks: (dotnet: string) => string): boolean {
+  return candidates.some((dotnet) => {
+    try {
+      return listSdks(dotnet)
+        .split('\n')
+        .some((line) => line.trim().startsWith(`${version}.0`));
+    } catch {
+      return false;
+    }
+  });
+}
+
+/**
  * Checks if dotnet SDK is installed and available
  * @param version - Version of the .NET SDK to check for
  * @param verbose - Enable verbose logging
@@ -48,24 +76,12 @@ async function checkDotnetSdk(version: string, verbose: boolean): Promise<boolea
   // Refresh PATH to pick up any newly installed tools
   refreshPath();
 
-  const dotnetPath = findDotnet();
-  if (!dotnetPath) {
-    return false;
-  }
-
-  try {
-    const output = execFileSync(dotnetPath, ['--list-sdks'], {
+  return hasDotnetSdk(version, findDotnetCandidates(), (dotnet) =>
+    execFileSync(dotnet, ['--list-sdks'], {
       encoding: 'utf8',
       stdio: verbose ? ['pipe', 'pipe', 'inherit'] : 'pipe',
-    }).trim();
-
-    // Look for a line in output that starts with "${version}.0"
-    const sdkLines = output.split('\n');
-    const hasDotnet = sdkLines.some((line) => line.startsWith(`${version}.0`));
-    return hasDotnet;
-  } catch {
-    return false;
-  }
+    })
+  );
 }
 
 /**
@@ -308,6 +324,23 @@ export async function checkAndInstallVisualStudio(_verbose: boolean = false): Pr
 }
 
 /**
+ * The command that asks a Python launcher for its version. A .bat or .cmd launcher runs through
+ * System32's cmd.exe with its full, quoted path; anything else runs directly.
+ * @returns The program, its arguments and whether they're passed verbatim, or null if cmd.exe is missing
+ */
+export function pythonVersionProbe(
+  launcher: string,
+  cmdPath: string | null
+): { file: string; args: string[]; verbatim: boolean } | null {
+  if (!isBatchFile(launcher)) {
+    return { file: launcher, args: ['--version'], verbatim: false };
+  }
+  return cmdPath
+    ? { file: cmdPath, args: ['/d', '/s', '/c', buildWindowsCmdLine(launcher, ['--version'])], verbatim: true }
+    : null;
+}
+
+/**
  * Check if Python is installed and available
  * @returns true if Python is found, false otherwise
  */
@@ -315,19 +348,21 @@ async function checkPython(): Promise<boolean> {
   // Refresh PATH to pick up any newly installed tools
   refreshPath();
 
-  const programs = ['python.exe', 'python3.exe', 'py.exe']
-    .map((name) => findOnPath(name))
-    .filter((program): program is string => program !== null);
+  const cmdPath = findCmd();
+  const probes = findPythonLaunchers()
+    .map((launcher) => pythonVersionProbe(launcher, cmdPath))
+    .filter((probe) => probe !== null);
 
   return new Promise((resolve) => {
     let index = 0;
 
     function tryNext(): void {
-      if (index >= programs.length) {
+      if (index >= probes.length) {
         return resolve(false);
       }
 
-      execFile(programs[index], ['--version'], (err) => {
+      const { file, args, verbatim } = probes[index];
+      execFile(file, args, { windowsHide: true, windowsVerbatimArguments: verbatim }, (err) => {
         if (!err) {
           return resolve(true);
         }
