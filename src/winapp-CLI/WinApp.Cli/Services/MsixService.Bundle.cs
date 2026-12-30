@@ -66,7 +66,7 @@ internal partial class MsixService
 
             // --- Step 2: Resolve manifest per folder and finalize ---
             var finalizedManifests = new List<(string Content, AppxManifestDocument Doc, FileInfo ResolvedManifestPath)>();
-            var dotNetPackageList = await FetchDotNetPackageListAsync(cancellationToken);
+            var dotNetPackageList = await ResolveFolderPackageListAsync(inputFolders, manifestPath, cancellationToken);
 
             for (int i = 0; i < sliceInfos.Count; i++)
             {
@@ -114,6 +114,11 @@ internal partial class MsixService
                 doc = AppxManifestDocument.Parse(manifestContent);
 
                 finalizedManifests.Add((manifestContent, doc, resolvedManifestPath));
+            }
+
+            if (!selfContained)
+            {
+                await WarnIfRuntimeDependencyMissingAsync(inputFolders, finalizedManifests[0].Content, dotNetPackageList, taskContext, cancellationToken);
             }
 
             // --- Step 3: Cross-slice validation (BEFORE packing) ---

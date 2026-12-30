@@ -26,6 +26,9 @@ internal class FakeDotNetService : IDotNetService
     /// </summary>
     public DotNetPackageListJson? PackageListResult { get; set; }
 
+    /// <summary>Returns a different list per project. Takes priority over <see cref="PackageListResult"/>.</summary>
+    public Func<FileInfo, DotNetPackageListJson?>? PackageListHandler { get; set; }
+
     /// <summary>
     /// When true, <see cref="GetPackageListAsync"/> throws, simulating a failure of
     /// <c>dotnet list package --format json</c> (e.g. a project that fails to restore).
@@ -270,7 +273,7 @@ internal class FakeDotNetService : IDotNetService
             throw new InvalidOperationException("Simulated dotnet list package failure.");
         }
 
-        return Task.FromResult(PackageListResult);
+        return Task.FromResult(PackageListHandler is not null ? PackageListHandler(csprojFile) : PackageListResult);
     }
 
     // Delegate file-based csproj modifications to real implementation

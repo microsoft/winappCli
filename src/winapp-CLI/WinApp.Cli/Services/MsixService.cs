@@ -416,7 +416,7 @@ internal partial class MsixService(
         // projectFile drives this (with framework/no-restore), and packageGraph — the build's evaluated
         // project.assets.json — makes discovery read the graph that was actually built (correct
         // configuration/RID/TFM) instead of re-evaluating with defaults; folder mode falls back to the cwd probe.
-        var dotNetPackageList = await ResolveDotNetPackageListAsync(projectFile, framework, noRestore, packageGraph, cancellationToken);
+        var dotNetPackageList = await ResolveDotNetPackageListAsync(projectFile, framework, noRestore, packageGraph, cancellationToken, inputFolder, resolvedManifestPath);
 
         // Determine executable path for ProcessorArchitecture auto-detection, and detect whether
         // this is a sparse (AllowExternalContent) manifest so the rewrite applies sparse
@@ -435,6 +435,10 @@ internal partial class MsixService(
 
         (manifestContent, var packageArch) = await UpdateAppxManifestContentAsync(manifestContent, null, null, resolvedExePath, sparse: isSparseManifest, selfContained: selfContained, dotNetPackageList, taskContext, cancellationToken, targetArch, windowsAppSdkPackageDirectory);
         manifestContent = ApplyPackageVersion(manifestContent, version, taskContext);
+        if (projectFile is null && !selfContained)
+        {
+            await WarnIfRuntimeDependencyMissingAsync([inputFolder], manifestContent, dotNetPackageList, taskContext, cancellationToken);
+        }
 
         // Parse the manifest to extract identity, executable, and architecture info
         var manifestDoc = AppxManifestDocument.Parse(manifestContent);
