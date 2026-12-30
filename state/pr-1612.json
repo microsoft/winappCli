@@ -58,13 +58,33 @@
       "detail": "no review run produced a comment in the required format",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52848951720"
+    },
+    {
+      "runId": "gh-52853254932",
+      "sha": "d8bdf848e746f08695d888ab2491a9c5721a58dd",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T22:29:29.7049383Z",
+      "finishedAt": "2026-12-30T22:36:08.9443355Z",
+      "runDir": null,
+      "prevSha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8236811336",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52853254932",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8203808927",
+    "8236811336"
+  ],
+  "hidden": [
     "8203808927"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -77,8 +97,8 @@
       "runId": "gh-52637516589",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "d8bdf848e746f08695d888ab2491a9c5721a58dd"
     },
     {
       "n": 2.0,
@@ -97,22 +117,27 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `d8bdf84`** (changes since `beeb130`), started 22:29 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "cappedSha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
   "carry": {
+    "user": [
+      {
+        "kind": "full",
+        "sha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
+        "md": "#### What changed, for the user\n![winapp perf start now says the recording runs in the background, shows where it writes, and lists unfiltered providers one per line](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![winapp perf start on main: Capture ID, Stop, and a one-sentence warning](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![winapp perf start on this PR: started in the background, stop command, Recording to, and a Note block](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after-term.png?raw=true)\n</details>"
+      }
+    ],
     "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>This PR's portable exe at `d8bdf84`: `winapp perf start -a notepad --output capture` in a console window. `main` didn't change, so the earlier BEFORE recording still applies.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: winapp perf start -a notepad --output capture on the PR's portable exe; the Note ends with 'raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.'](https://github.com/microsoft/winappCli/blob/6d9bbcb4fe973fea3bfab48b0739b50641c8eb70/pr-1612/d8bdf84-52853254932/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d9bbcb4fe973fea3bfab48b0739b50641c8eb70/pr-1612/d8bdf84-52853254932/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/6d9bbcb4fe973fea3bfab48b0739b50641c8eb70/pr-1612/d8bdf84-52853254932/r1-after.mp4?raw=true)</sub>",
+        "sha": "d8bdf848e746f08695d888ab2491a9c5721a58dd",
+        "kind": "delta"
+      },
       {
         "kind": "full",
         "sha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp perf start -a notepad --output capture --duration-sec 30 with the main portable exe: Capture ID / Stop lines and a one-sentence warning](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 40 s)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same command with the PR portable exe: 'started in the background', stop command, Recording to, Note with one provider per line](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same command through the main MSIX winapp alias](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 19 s)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same command through the PR MSIX winapp alias](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
-      }
-    ],
-    "tested": [
-      {
-        "kind": "full",
-        "sha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `perf start` on main prints `Capture ID:` / `Stop:` and one long warning | ✅ | ✅ |\n| `perf start` says it runs in the background and shows the stop command and output folder | ✅ | ✅ |\n| Unfiltered providers listed one per line in a Note (start, status, stop; indent missing in a console window) | ✅ | ✅ |\n| `capture.json` warning stays one line and unchanged | ✅ | – |\n| `perf start --json` keeps the single-line warning | ✅ | – |\n| MSIX alias runs the installed build | – | ✅ |\n| `perf stop` exit code with Notepad as target (same as main) | ✅ | – |\n| Size-limit tip works for `winapp run --profile` users | – | ❌ |"
       }
     ],
     "code": [
@@ -122,16 +147,18 @@
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp perf start / status / stop\"] --> b_print[\"PrintCapture<br/>console text\"]\n    b_worker[\"PerfCaptureWorker<br/>unfiltered-providers warning\"] --> b_json[\"capture.json warnings\"]\n    b_json --> b_print\n    b_print --> b_out[\"Console: Capture ID, Stop,<br/>one-sentence warning\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp perf start / status / stop\"] --> a_print[\"✏️ PrintCapture<br/>summary, stop command, folder\"]\n    a_worker[\"✏️ PerfCaptureWorker<br/>warning + provider-name list\"] --> a_json[\"capture.json warnings<br/>(unchanged one line)\"]\n    a_json --> a_print\n    a_worker --> a_note[\"🆕 Note writer<br/>one provider per line\"]\n    a_print --> a_note\n    a_note --> a_out[\"✏️ Console: started in background,<br/>Recording to, Note block\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_print,a_worker,a_out chg\n  class a_note new\n```\n\n<details><summary><b>How it flows</b> · ✏️ start says it runs in the background and how to stop it · 🆕 prints the output folder · ✏️ warning becomes a Note with one provider per line</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp perf start\n  participant W as Capture worker\n  participant F as capture.json\n  U->>C: winapp perf start -a app --output dir\n  C->>W: start private ETW recording\n  W->>F: save warnings (one sentence)\n  C-->>U: Capture ID: id\n  C-->>U: Stop: winapp perf stop id\n  C-->>U: stored warning, one long sentence\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp perf start\n  participant W as Capture worker\n  participant F as capture.json\n  U->>C: winapp perf start -a app --output dir\n  C->>W: start private ETW recording\n  W->>F: save warnings (one sentence, unchanged)\n  C-->>U: ✏️ Recording started in the background (capture ID id)\n  C-->>U: ✏️ To stop it, run: winapp perf stop id\n  C-->>U: 🆕 Recording to: dir\n  C->>C: 🆕 stored warning matches? rebuild as Note\n  C-->>U: ✏️ Note: one provider per line + size-limit tip\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp perf start` starts a performance recording that keeps running in the background after the command returns. Before, it printed only an ID and a stop command, followed by one long sentence of provider names. It didn't say that a recording was running or where the files were going. Now it says the recording is running in the background, shows the exact stop command and the output folder, and lists the providers Windows couldn't filter one per line. The saved `capture.json` and the `--json` output keep the original one-line warning, so scripts that read them see no change.\n</details>"
       }
     ],
-    "user": [
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| The size-limit tip names `--profile-max-size-mib` again (`perf start`) | ✅ | – |\n| The same tip printed by `winapp perf stop <id>` | ✅ | – |\n| Provider names keep their indent in a real console window (minor) | ❌ | – |",
+        "sha": "d8bdf848e746f08695d888ab2491a9c5721a58dd",
+        "kind": "delta"
+      },
       {
         "kind": "full",
         "sha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
-        "md": "#### What changed, for the user\n![winapp perf start now says the recording runs in the background, shows where it writes, and lists unfiltered providers one per line](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![winapp perf start on main: Capture ID, Stop, and a one-sentence warning](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![winapp perf start on this PR: started in the background, stop command, Recording to, and a Note block](https://github.com/microsoft/winappCli/blob/d2a5a0205c2943d74454a6166257539b51262b12/pr-1612/beeb130-52637516589/r1-after-term.png?raw=true)\n</details>"
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `perf start` on main prints `Capture ID:` / `Stop:` and one long warning | ✅ | ✅ |\n| `perf start` says it runs in the background and shows the stop command and output folder | ✅ | ✅ |\n| Unfiltered providers listed one per line in a Note (start, status, stop; indent missing in a console window) | ✅ | ✅ |\n| `capture.json` warning stays one line and unchanged | ✅ | – |\n| `perf start --json` keeps the single-line warning | ✅ | – |\n| MSIX alias runs the installed build | – | ✅ |\n| `perf stop` exit code with Notepad as target (same as main) | ✅ | – |\n| Size-limit tip works for `winapp run --profile` users | – | ❌ |"
       }
     ]
   },
-  "statusNote": {
-    "line": "⛔ **Couldn't re-check `d8bdf84`** (no review run produced a comment in the required format). The review below is for an earlier push.",
-    "sha": "d8bdf848e746f08695d888ab2491a9c5721a58dd"
-  }
+  "statusNote": null
 }

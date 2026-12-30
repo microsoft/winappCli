@@ -1,0 +1,20 @@
+[
+  {
+    "check": "F1: size-limit tip in the perf Note names --profile-max-size-mib again (winapp perf start -a notepad --output capture)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png: last Note line reads 'raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.'"
+  },
+  {
+    "check": "Same tip printed by winapp perf stop <id>",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "perf stop output on the PR's portable exe ends with the same two-flag line (exit 1 with Notepad, unchanged from the earlier review)"
+  },
+  {
+    "check": "F2: provider names keep their two-space indent in a real console window",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "media/r1-after-term.png: provider names start in column 0 in the 112-column console (unchanged by this push; minor)"
+  }
+]

@@ -1,0 +1,120 @@
+{
+  "kind": "delta",
+  "previous_sha": "beeb1305dd44dcb0d5a8312e08f1bf8a9b45e75d",
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "PerfCommand.cs:566 now names --max-size-mib (or --profile-max-size-mib); seen live on the PR portable exe"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "PerfCommand.cs:564 unchanged; live console still shows provider names at column 0"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "Provider names in the Note lose their two-space indent in a real console window",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/d8bdf848e746f08695d888ab2491a9c5721a58dd/src/winapp-CLI/WinApp.Cli/Commands/PerfCommand.cs#L564",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's user-visible change is the same; only the tip's last line changed, shown in the Since the last review table"
+    },
+    "code": {
+      "action": "carry",
+      "why": "This push didn't change any components or flow"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Re-recorded AFTER to show the fixed tip"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-tested the fixed tip live"
+    }
+  },
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "cross_round": "not run (all families agreed, no blocking finding)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon"
+    }
+  ],
+  "surfaces": "skipped (delta changes one console string and its tests; no security, CLI-surface or shipping change)",
+  "live_test": "done",
+  "reason": "Re-ran the F1 steps on the PR's portable exe (AFTER only, per delta rules)",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 25.8,
+      "strip_check": "pass",
+      "key_moment": 3,
+      "what": "winapp perf start -a notepad --output capture on the PR's portable exe; the Note ends with 'raise --max-size-mib (or --profile-max-size-mib) or shorten the scenario.'"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 2,
+    "live_test": 4,
+    "writing": 3
+  },
+  "problems_hit": [
+    "render_evidence labels the 'before' slot 'BEFORE · main'; re-rendered with the still in the 'after' slot",
+    "winapp perf stop exits 1 with Notepad (non-WinUI target); same as the earlier review, not related to this push"
+  ],
+  "assumptions": [
+    "MSIX not re-tested: the push changes no packaging, manifest or alias",
+    "BEFORE not re-run: main is unchanged and the earlier review recorded it",
+    "The carried 'What changed, for the user' image shows the earlier tip wording; the fixed line is shown in the Since the last review table"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
