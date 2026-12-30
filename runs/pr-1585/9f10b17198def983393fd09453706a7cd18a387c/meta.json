@@ -1,0 +1,132 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A password box in a parent component can hide a child's unrelated state",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/9f10b17198def983393fd09453706a7cd18a387c/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsCSharpSource.h#L679",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "A file saved with old Mac (CR-only) line endings can report the wrong line with no warning",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/9f10b17198def983393fd09453706a7cd18a387c/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsAuthored.cpp#L227",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5 (security, cli-ux, ship-surfaces)",
+    "gpt-family-pass": "gpt-6.2-sol",
+    "gemini-family-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 8,
+  "live_test": "done",
+  "reason": "Main and PR builds ran the same Hot Reload edit + get-state flow on a Reactor app, with the portable exe and the MSIX.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 47.5,
+      "strip_check": "pass",
+      "key_moment": 20,
+      "what": "Running Reactor app; edit Counter.cs (2 comment lines added, Count -> Clicks), Hot Reload applies it; get-state shows old line 8, the stale warning, and an unnamed hook"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 49.5,
+      "strip_check": "pass",
+      "key_moment": 22,
+      "what": "Same edit; get-state shows line 10, no warning, and the hook named count"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 44.3,
+      "strip_check": "pass",
+      "key_moment": 17,
+      "what": "Same steps with the MSIX winapp alias on main: old line 8 and the stale warning"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 44.4,
+      "strip_check": "pass",
+      "key_moment": 20,
+      "what": "Same steps with the MSIX winapp alias on the PR: line 10, no warning, hook named count"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 45,
+    "writing": 15
+  },
+  "problems_hit": [
+    "rvtools exec hung on commands printing non-ASCII (get-state prints a middle dot); redirected output to files and read them back",
+    "A stray System Properties / Performance Options dialog was on the desktop; closed it (it shows in the first BEFORE clip)",
+    "First annotation render failed on OCR text (OCR read '[0]' as '[O]' and 'Counter.cs' as 'Counter. cs'); fixed the regexes"
+  ],
+  "assumptions": [
+    "Used a fresh 'winapp new -t reactor' app with a Counter component instead of the XAML sample, because the PR only changes Reactor component state",
+    "Ran the app unpackaged (WindowsPackageType=None, self-contained Windows App SDK) because the test account can't deploy the Windows App Runtime",
+    "Checked the CLI get-state output only, not the in-app inspector panel",
+    "Kept the GPT finding as minor: the Claude cross check rated it medium, and it needs three uncommon conditions and fails toward hiding more (AGENTS.md likelihood bar)"
+  ],
+  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 1,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

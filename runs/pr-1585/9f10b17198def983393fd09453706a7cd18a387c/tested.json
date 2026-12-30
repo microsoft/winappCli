@@ -1,0 +1,38 @@
+[
+  {
+    "check": "After a Hot Reload edit that moves the component down 2 lines, get-state shows the new line (Counter.cs:10) and no 'changed since the app was built' warning",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after.mp4, media/r1-after-msix.mp4, media/r1-after-term.png; main shows Counter.cs:8 plus the warning (media/r1-before.mp4, media/r1-before-msix.mp4). Run 2: media/r2-after.mp4, media/r2-after-msix.mp4 (pass on both)"
+  },
+  {
+    "check": "After the same edit, hooks keep their source names ([0] count) and the set-state hint offers <name|index>",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-whatchanged.png mark 2 and media/r2-whatchanged.png mark 2. On main the hook shows as '[0] state int' with no name"
+  },
+  {
+    "check": "After an edit that doesn't compile (Hot Reload can't apply it), the stale warning still appears",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Both runs, off camera on the PR exe: get-state printed 'Counter.cs changed since the app was built; lines may have moved.' and the hook lost its name"
+  },
+  {
+    "check": "Before any edit, get-state shows the definition line and hook names as on main",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1, unrecorded run on the PR exe: 'defined Counter.cs:8 (Counter.Render)', hook '[0] count state int = 0 settable'"
+  },
+  {
+    "check": "get-property on a handler omits 'line' once the file changed since the build",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2, off camera on the PR exe: get-property \"<Counter>/Button\" --json listed the handler with file and no line"
+  },
+  {
+    "check": "PR MSIX installs and runs winapp run --watch --devtools on",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 2: winapp --version 0.10.0-alzollin-microsoft-hot-reload-stale-warn.10; media/r2-after-msix.mp4"
+  }
+]
