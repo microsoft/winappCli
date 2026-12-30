@@ -11,16 +11,80 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8233805352"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52858229275",
+      "sha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T23:02:29.6917445Z",
+      "finishedAt": "2026-12-30T23:28:24.8166337Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8238003103",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52858229275",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8238003103"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "A ReadyToRun or trimmed build folder can still pick up non-code files (XAML, images, strings, resources.pri) from a later build",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L790",
+      "sha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+      "runId": "gh-52858229275",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `fd5a5eb` (code review plus a live before → after test on a throwaway VM), started 23:02 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "videos": [
+      {
+        "sha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Portable exe: winapp run out\\ReleaseA --no-launch registers the package. Then winapp run out\\DebugA --devtools off --with-alias opens the app, which shows 'Code: build B' (the newer build).](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 24 s)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Portable exe: winapp run out\\ReleaseA --no-launch stops with \"is older than the project's latest build … Rebuild it\". Then winapp run out\\DebugA --devtools off --with-alias opens the app, which shows 'Code: build A'.](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: MSIX alias: winapp --version (0.10.0-prerelease.35), then winapp package out\\ReleaseA --output pkgs succeeds and packages build B's code. Uses winapp package, which reads the same recipe, because registering from the MSIX alias fails on this runner.](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: MSIX alias: winapp --version (0.10.0-nmetulev-run-folders-own-build.37), then winapp package out\\ReleaseA --output pkgs stops with \"is older than the project's latest build … Rebuild it\".](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 31 s)](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "sha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+        "kind": "full",
+        "md": "#### What changed, for the user\n![An older build folder no longer runs or packages the project's newest build](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: winapp run out\\ReleaseA --no-launch registers the package with build B's code](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before-term.png?raw=true)\n\n![main: winapp run out\\DebugA opens the app showing \"Code: build B\"](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-before-app.png?raw=true)\n\n**After · this PR**\n\n![PR: winapp run out\\ReleaseA --no-launch stops with \"is older than the project's latest build … Rebuild it\"](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after-term.png?raw=true)\n\n![PR: winapp run out\\DebugA opens the app showing \"Code: build A\"](https://github.com/microsoft/winappCli/blob/c14465df470921b28dcf7240beca78ea70854002/pr-1650/fd5a5eb-52858229275/r2-after-app.png?raw=true)\n</details>"
+      }
+    ],
+    "code": [
+      {
+        "sha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp run / winapp package<br/>&lt;build folder&gt;\"] --> b_recipe[\"*.build.appxrecipe<br/>in the build folder\"]\n    b_recipe --> b_read[\"ReadAndValidateRecipe\"]\n    b_read --> b_obj[\"Files listed in obj<br/>(always the latest build)\"]\n    b_obj --> b_layout[\"AppX layout / .msix\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp run / winapp package<br/>&lt;build folder&gt;\"] --> a_recipe[\"*.build.appxrecipe<br/>in the build folder\"]\n    a_recipe --> a_read[\"✏️ ReadAndValidateRecipe<br/>compares file times to the recipe\"]:::chg\n    a_read --> a_remap[\"🆕 Copied-folder remap\"]:::new\n    a_read --> a_own[\"🆕 Build folder's own copy<br/>for newer or missing files\"]:::new\n    a_read --> a_err[\"🆕 'older than the latest build'<br/>error for trimmed / R2R\"]:::new\n    a_own --> a_layout[\"AppX layout / .msix\"]\n    a_remap --> a_layout\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 checks whether each listed file is newer than the recipe · 🆕 uses the build folder's own copy · 🆕 stops with \"Rebuild it\" for an outdated trimmed / R2R folder</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor User\n  participant CLI as winapp run / package\n  participant Recipe as build.appxrecipe\n  participant Obj as obj (latest build)\n  participant Layout as AppX layout\n  User->>CLI: winapp run out\\DebugA\n  CLI->>Recipe: read the listed files\n  Recipe-->>CLI: app exe and DLL paths in obj\n  CLI->>Obj: copy the listed files\n  Obj-->>Layout: build B's files\n  CLI-->>User: app shows build B\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor User\n  participant CLI as winapp run / package\n  participant Recipe as build.appxrecipe\n  participant Folder as build folder\n  participant Layout as AppX layout\n  User->>CLI: winapp run out\\DebugA\n  CLI->>Recipe: read the listed files\n  Recipe-->>CLI: app exe and DLL paths in obj\n  CLI->>CLI: 🆕 is the obj file newer than the recipe?\n  CLI->>Folder: 🆕 yes: use the folder's own copy\n  Folder-->>Layout: build A's files\n  CLI-->>User: app shows build A\n  CLI-->>User: 🆕 trimmed / R2R folder: \"older than the project's latest build. Rebuild it\"\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen you build a project, the build writes a list of files to package (the `.build.appxrecipe`) next to its output. That list points at the app's own exe and DLL in the shared `obj` folder. If you built to `out\\A` and then to `out\\B`, `obj` held B's files. So `winapp run out\\A` or `winapp package out\\A` quietly used B's code. Now winapp notices that a listed file is newer than the list. It uses the copy in the folder you named instead. For optimized (trimmed or ReadyToRun) builds, the folder doesn't have a usable copy, so winapp stops and asks you to rebuild that folder.\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| main reproduces the bug: an older Debug folder runs or packages the newer build | ✅ | ✅ |\n| An older Debug folder (`out\\DebugA`, after a later build to `out\\DebugB`) runs its own build A | ✅ | ✅ |\n| `winapp package out\\DebugA` puts build A in the MSIX | ✅ | ✅ |\n| An outdated ReadyToRun Release folder stops with \"Rebuild it\" (`run` and `package`) | ✅ | ✅ |\n| Up-to-date `out\\DebugB` / `out\\ReleaseB` still run, with no false stop | ✅ | – |\n| An up-to-date ReadyToRun folder isn't refused (the recipe is rewritten on every build) | ✅ | – |\n| PR MSIX installs and the `winapp` alias runs the PR version | – | ✅ |"
+      }
+    ]
+  },
+  "statusNote": null
 }

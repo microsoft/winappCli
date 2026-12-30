@@ -1,0 +1,56 @@
+[
+  {
+    "check": "main reproduces the bug: older Debug folder runs/packages the newer build B",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "main exe: winapp run out\\DebugA --with-alias opened 'Code: build B' (media/r2-before.mp4, media/r2-before-app.png). main MSIX: winapp package out\\DebugA put build B's BuildApp.dll in the .msix (hash matched DebugB). Run 1: main laid out 'Code: build B' (media/r1-before.mp4, media/r1-before-msix.mp4)."
+  },
+  {
+    "check": "`winapp run out\\DebugA` after a later build to `out\\DebugB` runs build A's code",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 2 PR exe: winapp run out\\DebugA --with-alias opened 'Code: build A' (media/r2-after.mp4, media/r2-after-app.png). Run 1 PR: laid-out app shows 'Code: build A' with exe and MSIX alias (media/r1-after.mp4, media/r1-after-msix.mp4, media/r1-after-app.png)."
+  },
+  {
+    "check": "`winapp package out\\DebugA` puts build A in the MSIX",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 PR exe: exit 0, packaged DLL contains 'build A'; main packaged 'build B'. Run 2 PR MSIX: winapp package out\\DebugA put build A's BuildApp.dll in the .msix (hash matched DebugA, not DebugB)."
+  },
+  {
+    "check": "Outdated ReadyToRun Release folder stops with 'older than the project's latest build. Rebuild it' (`run` and `package`)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 2 PR exe: winapp run out\\ReleaseA --no-launch printed the error (media/r2-after-term.png). Run 2 PR MSIX: winapp package out\\ReleaseA printed the same error (media/r2-after-msix.mp4). Run 1 PR exe: run stops (media/r1-after-term.png) and package exits 1 with the same message. On main both succeeded and used build B's files."
+  },
+  {
+    "check": "Up-to-date folders (`out\\DebugB`, `out\\ReleaseB`) still run with no false stop",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: PR lays out build B for both, same as main. Run 2: a freshly built Release folder registered normally with winapp run --no-launch."
+  },
+  {
+    "check": "Recipe is rewritten on incremental and no-change builds, so an up-to-date R2R folder isn't refused",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Recipe time 23:10:16.894 vs R2R DLL 23:10:16.838; a no-change rebuild updated the recipe to 23:10:19."
+  },
+  {
+    "check": "PR MSIX installs and the winapp alias runs the PR version",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "alias reports 0.10.0-nmetulev-run-folders-own-build.37 (both runs)"
+  },
+  {
+    "check": "Packaged app activation of the test app",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Activation by AUMID fails on both sides with a COM HRESULT on this runner; run 1 started the laid-out AppX exe directly, run 2 used --with-alias."
+  },
+  {
+    "check": "winapp run from the MSIX alias",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Package registration from the MSIX alias fails on this runner on both builds with 0x80073D19; environmental. Run 2 used winapp package for the MSIX checks."
+  }
+]

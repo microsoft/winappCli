@@ -1,0 +1,125 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A ReadyToRun or trimmed build folder can still pick up non-code files (XAML, images, strings, resources.pri) from a later build",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L790",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5",
+    "necessity": "skipped (no new command, option, config key or abstraction; first review)",
+    "gpt-family-pass": "gpt-6.2-sol",
+    "gemini-family-pass": "gemini-4-neon",
+    "cross-round-claude": "claude-opus-5.5",
+    "cross-round-gemini": "gemini-4-neon",
+    "cross-round-gpt": "skipped (the only other-family finding, from correctness, was refuted live before the cross round)"
+  },
+  "subagents_launched": 7,
+  "surfaces": "security, cli-ux (+ship-surfaces quick check)",
+  "live_test": "done",
+  "reason": "Portable exe and MSIX tested on main and the PR with a two-build WinUI test app (build A, then build B to a second folder).",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 24.3,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Portable exe: winapp run out\\ReleaseA --no-launch registers the package. Then winapp run out\\DebugA --devtools off --with-alias opens the app, which shows 'Code: build B' (the newer build)."
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 24.8,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Portable exe: winapp run out\\ReleaseA --no-launch stops with \"is older than the project's latest build … Rebuild it\". Then winapp run out\\DebugA --devtools off --with-alias opens the app, which shows 'Code: build A'."
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 25.3,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "MSIX alias: winapp --version (0.10.0-prerelease.35), then winapp package out\\ReleaseA --output pkgs succeeds and packages build B's code. Uses winapp package, which reads the same recipe, because registering from the MSIX alias fails on this runner."
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 31,
+      "strip_check": "pass",
+      "key_moment": 10,
+      "what": "MSIX alias: winapp --version (0.10.0-nmetulev-run-folders-own-build.37), then winapp package out\\ReleaseA --output pkgs stops with \"is older than the project's latest build … Rebuild it\"."
+    }
+  ],
+  "recording_gaps": [
+    "MSIX run flow: '& $env:LOCALAPPDATA\\Microsoft\\WindowsApps\\winapp.exe run out\\DebugA --devtools off --with-alias' (and '--no-launch') -> 'Failed to register package: An error occurred because a user was logged off. (0x80073D19)' on both builds. The MSIX clips show the same recipe change through 'winapp package' instead.",
+    "First after-msix.mp4 take started after the commands ran (8.8 s, result only); re-recorded."
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 25,
+    "live test": 60,
+    "writing": 15
+  },
+  "problems_hit": [
+    "Launching by AUMID (winapp run --detach) fails on this runner with a COM HRESULT on both builds; used --with-alias instead",
+    "Registering a package from the MSIX alias fails with 0x80073D19 ('a user was logged off') on both builds; the portable exe registers fine. The MSIX checks used winapp package",
+    "dotnet build of a Release WinUI app without -p:RuntimeIdentifier fails with NETSDK1094 (ReadyToRun needs a RID)",
+    "An exec call that started a long-running app with Start-Process and redirected output timed out (MCP -32001)",
+    "A runner 'System Properties' paging-file dialog shows in the first seconds of some clips (not from either build)"
+  ],
+  "assumptions": [
+    "Test app: a minimal code-only WinUI 3 app (net10.0-windows10.0.26100.0, Windows App SDK 1.8.260317003) built with dotnet build -p:Platform=x64 -p:RuntimeIdentifier=win-x64, with PublishReadyToRun on outside Debug. Build A was built to out\\DebugA / out\\ReleaseA, then build B to out\\DebugB / out\\ReleaseB",
+    "Apps were launched with --with-alias, because AUMID activation fails on this runner",
+    "The MSIX flow used winapp package, which reads the same build recipe, because package registration from the MSIX alias fails on this runner",
+    "CI run 52841532094 (Build and Package) provided both builds",
+    "The 'Failed to launch application:' prefix on the new error under --no-launch is the existing generic prefix and was not treated as a finding"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}
