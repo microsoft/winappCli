@@ -95,11 +95,13 @@ public partial class UiCommandTests
     {
         ConfigureVerifiedFocus();
         _fakeUia.FindSingleResult!.KeyboardWindowHandle = 5151;
+        // Windows can report no foreground window while it switches to the other process.
         _fakeUia.OnFocus = () =>
         {
             _fakeUia.PropertiesResult["HasKeyboardFocus"] = true;
-            _fakeSystemQuery.ForegroundWindowResult = 5151;
+            _fakeSystemQuery.ForegroundWindowResult = 0;
         };
+        _fakePollDelay.OnDelay = () => _fakeSystemQuery.ForegroundWindowResult = 5151;
 
         Assert.AreEqual(0, await RunVerifiedFocusAsync(), ConsoleStdErr.ToString());
     }

@@ -358,6 +358,23 @@ public partial class RealUiAutomationTests
         Assert.AreEqual(0, svc.SerializedElementResolutionCount);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ContentKeptInAnotherProcessWindow_ReportsBothWindows(bool inSecondAppWindow)
+    {
+        using var tree = new SlugCollisionTree { FirstWindow = 99 };
+        if (inSecondAppWindow) { tree.ConfigureAppWindows(mainMatch: false, collision: false); }
+
+        var selected = await NewService().FindSingleElementAsync(
+            inSecondAppWindow ? tree.AppTarget : tree.Target,
+            new UiSelector { Slug = tree.Slug, ClassName = inSecondAppWindow ? null : "First" }, default);
+
+        Assert.IsNotNull(selected);
+        Assert.AreEqual(42L, selected.WindowHandle, "The app window shows the content and takes clicks.");
+        Assert.AreEqual(99L, selected.KeyboardWindowHandle, "The other process's window takes the keyboard.");
+    }
+
     private sealed unsafe class SlugCollisionTree : IDisposable
     {
         private static readonly Type ElementProxyType = CreateElementProxyType();
@@ -372,6 +389,7 @@ public partial class RealUiAutomationTests
         public int Invocations { get; private set; }
         public int Comparisons { get; private set; }
         public List<nint> BoundHandles { get; } = [];
+        public nint FirstWindow { get; set; } = 42;
         public UiTarget AppTarget { get; } = new()
         {
             ProcessId = Environment.ProcessId, ProcessName = "fake", WindowHandle = 42,
@@ -455,7 +473,7 @@ public partial class RealUiAutomationTests
                 "get_CurrentBoundingRectangle" => new RECT(),
                 "get_CurrentIsEnabled" => new BOOL(true),
                 "get_CurrentIsOffscreen" => new BOOL(false),
-                "get_CurrentNativeWindowHandle" => new HWND(42),
+                "get_CurrentNativeWindowHandle" => new HWND(className == "First" ? FirstWindow : 42),
                 "GetCurrentPattern" => ReadPattern((UIA_PATTERN_ID)args![0]!),
                 _ => ThrowCom(),
             });

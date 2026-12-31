@@ -380,6 +380,9 @@ dialog and ask the user to activate the intended window; do not retry in a loop
 or switch to the local desktop. See the [focus reference](https://github.com/microsoft/winappcli/blob/main/docs/ui-automation.md#focus)
 for failure codes and recovery.
 
+For a text box in a web page, skip the separate `focus`: use `set-value`, or
+`send-keys "text" --target <selector>`, then check the result with `get-value`.
+
 `set-value` writes programmatically (no keystrokes, no foreground) via a fallback chain: ValuePattern → RangeValuePattern (numeric) → LegacyIAccessible `put_accValue` for TextPattern-only edit controls.
 ```powershell
 winapp ui set-value txt-searchbox-e5f6 "hello" -a myapp        # TextBox/ComboBox via ValuePattern

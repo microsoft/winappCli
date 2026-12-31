@@ -389,6 +389,8 @@ public partial class RealUiAutomationTests
         UiAutomationService.s_getRootElement = (_, _, _) => root;
         UiAutomationService.s_getAllAppWindows = (_, _) => [];
         UiAutomationService.s_getExplicitIdentityWalker = _ => walker;
+        // The synthetic window 42 belongs to the app.
+        SystemUiQuery.s_getProcessIdForWindow = hwnd => hwnd == 42 ? (uint)Environment.ProcessId : 0;
         return nodes[0];
     }
 

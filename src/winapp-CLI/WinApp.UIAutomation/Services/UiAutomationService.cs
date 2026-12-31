@@ -726,7 +726,12 @@ internal sealed partial class UiAutomationService : IUiAutomation
                     ListAmbiguousMatches(uiTarget, selector, constrainedMatches, ct),
                     "Use a unique slug from 'inspect' or narrow --root, --type, or --class-name."));
             }
-            return Task.FromResult(constrainedMatches.FirstOrDefault());
+            var constrained = constrainedMatches.FirstOrDefault();
+            if (constrained?.Context is { } context)
+            {
+                SetResolvedWindowHandle(constrained, context.AutomationElement, uiTarget.ProcessId, constrained.WindowHandle ?? 0);
+            }
+            return Task.FromResult(constrained);
         }
 
         _logger.LogDebug("Finding single element in process {Pid}", uiTarget.ProcessId);
@@ -2042,7 +2047,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
             if (found is not null)
             {
-                found.WindowHandle = hwnd;
+                SetResolvedWindowHandle(found, found.Context!.AutomationElement, uiTarget.ProcessId, hwnd);
                 _logger.LogDebug("Found element on HWND {Hwnd} \"{Title}\"", hwnd, title);
                 return found;
             }
@@ -3109,12 +3114,12 @@ internal sealed partial class UiAutomationService : IUiAutomation
         => SelectAppWindow(
             EnumerateAncestorWindows(element),
             processId,
-            static hwnd => RealOwnedWindowFinder.s_getWindowProcessId(new global::Windows.Win32.Foundation.HWND(hwnd)),
-            static hwnd => (nint)RealOwnedWindowFinder.s_getWindowOwner(new global::Windows.Win32.Foundation.HWND(hwnd)));
+            static hwnd => (int)SystemUiQuery.s_getProcessIdForWindow(hwnd),
+            static hwnd => SystemUiQuery.s_getWindowOwner(hwnd));
 
     private IEnumerable<nint> EnumerateAncestorWindows(IUIAutomationElement element)
     {
-        var walker = _automation.get_ControlViewWalker();
+        IUIAutomationTreeWalker? walker = null;
         IUIAutomationElement? current = element;
         // Web pages can nest deeply, and the app's window sits above the page's own.
         var remaining = 100;
@@ -3125,6 +3130,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
             try
             {
+                walker ??= s_getControlViewWalker(this);
                 current = walker.GetParentElement(current);
             }
             catch (COMException)

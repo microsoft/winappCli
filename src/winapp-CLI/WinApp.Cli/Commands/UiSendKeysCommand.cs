@@ -101,6 +101,7 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
         IForegroundGuard foregroundGuard,
         IDesktopForegroundService desktopForeground,
         ISystemUiQuery systemQuery,
+        IPollDelay pollDelay,
         IAnsiConsole ansiConsole,
         IInteractiveDesktopLock desktopLock,
         ILogger<UiSendKeysCommand> logger) : UiCoordinatedAction(desktopLock, logger)
@@ -322,8 +323,12 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                     {
                         await uiAutomation.FocusAsync(uiTarget, targetElement, cancellationToken);
                         focusWasApplied = true;
-                        targetHwnd = targetElement.KeyboardWindowHandle ?? targetHwnd;
-                        effectiveHwnd = targetHwnd;
+                        if (targetElement.KeyboardWindowHandle is { } keyboardHwnd)
+                        {
+                            await foregroundGuard.WaitForForegroundAsync(keyboardHwnd, pollDelay, cancellationToken);
+                            targetHwnd = keyboardHwnd;
+                            effectiveHwnd = keyboardHwnd;
+                        }
                     }
 
                     if (focusWasApplied
@@ -339,6 +344,15 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                     if (transport == KeyTransport.PostMessage && targetHwnd != 0)
                     {
                         var focused = systemQuery.GetFocusedWindow(targetHwnd);
+                        if (focused == 0 && targetElement?.KeyboardWindowHandle is not null)
+                        {
+                            const string noFocusMessage =
+                                "The target did not take keyboard focus, so no keys were sent. " +
+                                "Bring the app's window to the front and retry, or use 'winapp ui set-value'.";
+                            logger.LogError("{Symbol} {Message}", UiSymbols.Error, noFocusMessage);
+                            UiJsonError.Emit(json, UiJsonError.CodeFocusNotAcquired, noFocusMessage, target);
+                            return 1;
+                        }
                         if (focused != 0 && focused != targetHwnd)
                         {
                             var targetRoot = systemQuery.GetRootWindow(targetHwnd);

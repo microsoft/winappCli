@@ -52,6 +52,7 @@ public partial class RealUiAutomationTests
     public void ResetNativeSeams()
     {
         UiAutomationService.ResetNativeSeams();
+        SystemUiQuery.ResetNativeSeams();
         WgcCapture.s_isSupported = global::Windows.Graphics.Capture.GraphicsCaptureSession.IsSupported;
         WgcCapture.s_startGrabber = (hwnd, logger, fps) => WgcCapture.StartGrabber(hwnd, logger, fps);
     }

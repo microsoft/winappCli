@@ -195,6 +195,10 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
                     }
                     await uiAutomation.FocusAsync(uiTarget, element, cancellationToken);
                     var keyboardHwnd = element.KeyboardWindowHandle ?? targetHwnd;
+                    if (keyboardHwnd != targetHwnd)
+                    {
+                        await foregroundGuard.WaitForForegroundAsync(keyboardHwnd, pollDelay, cancellationToken);
+                    }
                     if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(keyboardHwnd, logger, json, "focus", errorOut))
                     {
                         return 1;
