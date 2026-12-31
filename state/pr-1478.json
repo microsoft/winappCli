@@ -3,9 +3,9 @@
   "title": "Add Roslyn code fixes (with Fix All) to WinUIAnalyzer",
   "author": "zateutsch",
   "url": "https://github.com/microsoft/winappCli/pull/1478",
-  "headSha": "efad443077c89faba7439a6c61aa04a96379937f",
+  "headSha": "dedc92419eb214fc275d28ed172ba3f9d0f45850",
   "ciMode": "full",
-  "ciReason": "reviewed already",
+  "ciReason": "run 52873239251 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -109,8 +109,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve",
+  "statusShown": "⏳ **New push `dedc924`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "tested": [
       {
