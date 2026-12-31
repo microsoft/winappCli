@@ -160,7 +160,12 @@ internal sealed class TargetRuntimeService(
             DotNetRootFolderName, TargetPathSafety.EnsureSafeSegment(requirements.Architecture));
 
         var plan = BuildPlan(
-            requirements with { Frameworks = resolvedRequirements }, planId, dotNetRoot, packages, frameworks);
+            requirements with { Frameworks = resolvedRequirements },
+            planId,
+            dotNetRoot,
+            packages,
+            frameworks,
+            skipUserDotNetDiscovery: target.Capabilities.PersistentStorage);
 
         var scope = new GuestPathScope(GuestRootNames.Runtimes, planId);
 
@@ -240,13 +245,15 @@ internal sealed class TargetRuntimeService(
         string planId,
         string dotNetRoot,
         IReadOnlyList<ResolvedRuntimePackage> packages,
-        Dictionary<string, RuntimeFrameworkPayload> frameworks) =>
+        Dictionary<string, RuntimeFrameworkPayload> frameworks,
+        bool skipUserDotNetDiscovery = false) =>
         new()
         {
             SchemaVersion = RuntimeProvisionPlan.CurrentSchemaVersion,
             PlanId = planId,
             Architecture = requirements.Architecture,
             DotNetRoot = dotNetRoot,
+            SkipUserDotNetDiscovery = skipUserDotNetDiscovery,
             Packages =
             [
                 .. packages.Select(entry => new RuntimePackageRequirement

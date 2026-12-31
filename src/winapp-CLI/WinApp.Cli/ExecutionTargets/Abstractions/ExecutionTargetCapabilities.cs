@@ -59,6 +59,9 @@ internal sealed class ExecutionTargetCapabilities
     /// </remarks>
     public string? ManagedRoot { get; init; }
 
+    /// <summary>Stamped winapp CLI version running as the guest agent, when reported.</summary>
+    public string? AgentVersion { get; init; }
+
     public Orchestration.GuestDevToolsCapabilities? DevTools { get; init; }
 }
 

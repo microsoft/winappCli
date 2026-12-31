@@ -479,6 +479,7 @@ internal partial class RunCommand
             if (!executionTarget.IsLocal)
             {
                 return await ExecuteUnpackagedSandboxRunAsync(
+                    executionTarget,
                     resolution, csproj, appArgs, debugOutput, detach, isJson, cancellationToken, devTools, showOverlay);
             }
 

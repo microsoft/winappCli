@@ -34,12 +34,14 @@ internal static class ExecutionTargetSelector
     [
         ExecutionTargetRef.LocalKind,
         ExecutionTargetRef.SandboxKind,
+        ExecutionTargetRef.HyperVKind,
     ];
 
     /// <summary>Kinds other than <c>local</c>, for help text and error suggestions.</summary>
     public static ImmutableArray<string> SelectableRemoteKinds { get; } =
     [
         ExecutionTargetRef.SandboxKind,
+        ExecutionTargetRef.HyperVKind,
     ];
 
     /// <summary>Parses <paramref name="selector"/> into a validated reference.</summary>
@@ -60,14 +62,14 @@ internal static class ExecutionTargetSelector
         var trimmed = selector.Trim();
         var separator = trimmed.IndexOf(IdSeparator, StringComparison.Ordinal);
         var kind = separator < 0 ? trimmed : trimmed[..separator];
-        var id = separator < 0 ? ExecutionTargetRef.DefaultId : trimmed[(separator + 1)..];
+        var rawId = separator < 0 ? null : trimmed[(separator + 1)..];
 
         if (kind.Length == 0)
         {
             throw Invalid(
                 trimmed,
                 $"'{trimmed}' does not name an execution target.",
-                $"Write the target kind before '{IdSeparator}', for example 'sandbox'.");
+                $"Write the target kind before '{IdSeparator}', for example 'sandbox' or 'hyperv:<vm-name-or-guid>'.");
         }
 
         var matched = SupportedKinds.FirstOrDefault(
@@ -81,6 +83,37 @@ internal static class ExecutionTargetSelector
                 $"Use one of: {string.Join(", ", SupportedKinds)}.");
         }
 
+        if (matched == ExecutionTargetRef.HyperVKind)
+        {
+            var vmSelector = rawId?.Trim();
+            if (string.IsNullOrEmpty(vmSelector))
+            {
+                throw Invalid(
+                    trimmed,
+                    $"The '{matched}' target requires a VM name or GUID.",
+                    $"Write '{matched}:<vm-name-or-guid>', for example '{matched}:Win11Dev' or '{matched}:11111111-2222-3333-4444-555555555555'.");
+            }
+
+            // Normalize GUID inputs immediately so canonical GUID formatting is consistent everywhere.
+            // VM names are kept trimmed here and resolved to canonical VM GUIDs by HyperVBackendProvider.
+            if (Guid.TryParse(vmSelector, out var vmGuid))
+            {
+                if (vmGuid == Guid.Empty)
+                {
+                    throw Invalid(
+                        trimmed,
+                        $"'{vmSelector}' is not a valid Hyper-V VM GUID.",
+                        "Supply the VM's non-empty GUID from Get-VM, or use its VM name.");
+                }
+
+                return ExecutionTargetRef.ForHyperV(vmGuid);
+            }
+
+            return new ExecutionTargetRef(matched, vmSelector);
+        }
+
+        var id = rawId ?? ExecutionTargetRef.DefaultId;
+
         if (id.Length == 0)
         {
             throw Invalid(
@@ -89,10 +122,9 @@ internal static class ExecutionTargetSelector
                 $"Write '{matched}' on its own to use its default target.");
         }
 
-        // Both providers this build ships are single-instance, so any ID other than the default
-        // names something that does not exist. Refusing it here, rather than letting it become a
-        // second state root and a second lock, is what keeps a typo from quietly creating an
-        // unreachable target.
+        // Single-instance providers only have their default target. Refusing any other ID here,
+        // rather than letting it become a second state root and a second lock, keeps a typo from
+        // quietly creating an unreachable target.
         if (!string.Equals(id, ExecutionTargetRef.DefaultId, StringComparison.OrdinalIgnoreCase))
         {
             throw Invalid(

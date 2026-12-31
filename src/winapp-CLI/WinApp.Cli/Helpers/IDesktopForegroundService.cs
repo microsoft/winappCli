@@ -61,6 +61,12 @@ internal interface IDesktopForegroundService
 /// </remarks>
 internal sealed class DesktopForegroundService : IDesktopForegroundService
 {
+    /// <summary>
+    /// Set by <c>GuestCommandServer</c> on guest-agent child processes so headless foreground-lock
+    /// recovery runs strictly inside a guest session and never alters local host or Sandbox window behavior.
+    /// </summary>
+    internal const string GuestSessionEnvironmentVariable = "WINAPP_INTERNAL_GUEST_SESSION";
+
     public bool RequestForeground(long hwnd)
     {
         if (hwnd == 0)
@@ -68,7 +74,64 @@ internal sealed class DesktopForegroundService : IDesktopForegroundService
             return false;
         }
 
-        return Windows.Win32.PInvoke.SetForegroundWindow(new Windows.Win32.Foundation.HWND((nint)hwnd));
+        var target = new Windows.Win32.Foundation.HWND((nint)hwnd);
+        var requested = Windows.Win32.PInvoke.SetForegroundWindow(target);
+        if (requested || !string.Equals(Environment.GetEnvironmentVariable(GuestSessionEnvironmentVariable), "1", StringComparison.Ordinal))
+        {
+            return requested;
+        }
+
+        // Guest-only headless desktop recovery: when no physical input has occurred in a headless
+        // VM session, Windows blocks SetForegroundWindow across sequential apps.
+        SendAltKeyUp();
+        if (Windows.Win32.PInvoke.SetForegroundWindow(target))
+        {
+            Windows.Win32.PInvoke.BringWindowToTop(target);
+            if (IsForeground(hwnd))
+            {
+                return true;
+            }
+        }
+
+        var currentForeground = Windows.Win32.PInvoke.GetForegroundWindow();
+        if (!currentForeground.IsNull && currentForeground != target)
+        {
+            var currentThread = Windows.Win32.PInvoke.GetCurrentThreadId();
+            var foregroundThread = Windows.Win32.PInvoke.GetWindowThreadProcessId(currentForeground);
+            if (foregroundThread != 0 && foregroundThread != currentThread &&
+                Windows.Win32.PInvoke.AttachThreadInput(currentThread, foregroundThread, true))
+            {
+                try
+                {
+                    Windows.Win32.PInvoke.SetForegroundWindow(target);
+                    Windows.Win32.PInvoke.BringWindowToTop(target);
+                }
+                finally
+                {
+                    Windows.Win32.PInvoke.AttachThreadInput(currentThread, foregroundThread, false);
+                }
+            }
+        }
+
+        return IsForeground(hwnd);
+    }
+
+    private static unsafe void SendAltKeyUp()
+    {
+        var input = new Windows.Win32.UI.Input.KeyboardAndMouse.INPUT
+        {
+            type = Windows.Win32.UI.Input.KeyboardAndMouse.INPUT_TYPE.INPUT_KEYBOARD,
+            Anonymous = new Windows.Win32.UI.Input.KeyboardAndMouse.INPUT._Anonymous_e__Union
+            {
+                ki = new Windows.Win32.UI.Input.KeyboardAndMouse.KEYBDINPUT
+                {
+                    wVk = Windows.Win32.UI.Input.KeyboardAndMouse.VIRTUAL_KEY.VK_MENU,
+                    dwFlags = Windows.Win32.UI.Input.KeyboardAndMouse.KEYBD_EVENT_FLAGS.KEYEVENTF_EXTENDEDKEY |
+                              Windows.Win32.UI.Input.KeyboardAndMouse.KEYBD_EVENT_FLAGS.KEYEVENTF_KEYUP,
+                },
+            },
+        };
+        _ = Windows.Win32.PInvoke.SendInput(1, &input, sizeof(Windows.Win32.UI.Input.KeyboardAndMouse.INPUT));
     }
 
     public bool IsForeground(long hwnd)

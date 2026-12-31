@@ -554,7 +554,7 @@ internal sealed class InteractiveDesktopPaths : IInteractiveDesktopPaths
         return true;
     }
 
-    private static DirectorySecurity BuildCurrentUserOnlySecurity()
+    internal static DirectorySecurity BuildCurrentUserOnlySecurity()
     {
         var security = new DirectorySecurity();
         var currentUser = WindowsIdentity.GetCurrent().User;

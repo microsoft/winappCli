@@ -252,6 +252,13 @@ internal sealed class RuntimeProvisionPlan
     /// </remarks>
     public required string DotNetRoot { get; init; }
 
+    /// <summary>
+    /// When true (persistent targets such as Hyper-V VMs), never write user-scope
+    /// <c>DOTNET_ROOT_&lt;ARCH&gt;</c> into the guest's user environment so unrelated .NET apps on
+    /// the VM are never affected.
+    /// </summary>
+    public bool SkipUserDotNetDiscovery { get; init; }
+
     /// <summary>File name the plan is staged under inside the runtime scope.</summary>
     internal const string FileName = "runtime-plan.json";
 
@@ -306,6 +313,12 @@ internal sealed class RuntimeProvisionReport
     /// of being pinned to a managed root that has nothing in it.
     /// </remarks>
     public string? DotNetRoot { get; init; }
+
+    /// <summary>
+    /// True when the verified <see cref="DotNetRoot"/> is winapp's privately provisioned managed root
+    /// rather than a pre-existing machine-wide installation on the guest.
+    /// </summary>
+    public bool UsedManagedDotNetRoot { get; init; }
 
     /// <summary>Milliseconds the guest spent installing payloads.</summary>
     /// <remarks>

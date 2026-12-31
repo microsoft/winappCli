@@ -57,6 +57,9 @@ internal sealed class GuestSecureChannel : IGuestTransport
     /// <summary>Protocol revision both peers agreed on.</summary>
     public int NegotiatedVersion { get; }
 
+    /// <summary>Generation epoch reported by the peer during confirmation.</summary>
+    public string RemoteTargetEpoch { get; private set; } = string.Empty;
+
     /// <summary>
     /// Performs the handshake and returns a connected channel.
     /// </summary>
@@ -299,13 +302,23 @@ internal sealed class GuestSecureChannel : IGuestTransport
             throw AuthenticationFailure("The peer is serving a different execution target.");
         }
 
-        if (!string.Equals(remote.TargetEpoch, targetEpoch, StringComparison.Ordinal))
+        if (string.IsNullOrEmpty(targetEpoch))
+        {
+            if (string.IsNullOrWhiteSpace(remote.TargetEpoch))
+            {
+                throw AuthenticationFailure("The peer did not report a target epoch.");
+            }
+        }
+        else if (!(_role == GuestRole.Guest && string.IsNullOrEmpty(remote.TargetEpoch)) &&
+                 !string.Equals(remote.TargetEpoch, targetEpoch, StringComparison.Ordinal))
         {
             throw ExecutionTargetException.Create(
                 ExecutionTargetErrorCodes.TargetStale,
                 "The guest belongs to a different Windows Sandbox generation than this command expected.",
                 userAction: "Retry the command so it reconnects to the current Sandbox.");
         }
+
+        RemoteTargetEpoch = remote.TargetEpoch;
 
         if (remote.NegotiatedVersion != NegotiatedVersion)
         {

@@ -53,8 +53,19 @@ internal sealed class ExecutionTargetUiRouter(
         IReadOnlyList<string> arguments,
         TargetUiRequirements requirements,
         bool isJson,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        ExecutionTargetRef? targetRef = null)
     {
+        ExecutionTargetOrchestrator targetOrchestrator;
+        try
+        {
+            targetOrchestrator = targetRef is null ? orchestrator : orchestrator.ForTarget(targetRef);
+        }
+        catch (ExecutionTargetException ex)
+        {
+            return TargetOutput.Fail(console, isJson, ex.Error);
+        }
+
         using var interrupt = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         ConsoleCancelEventHandler onCancel = (_, eventArgs) =>
         {
@@ -64,16 +75,18 @@ internal sealed class ExecutionTargetUiRouter(
         Console.CancelKeyPress += onCancel;
         try
         {
-            return await RouteCoreAsync(arguments, requirements, isJson,
+            return await RouteCoreAsync(targetOrchestrator, arguments, requirements, isJson,
                 TargetArtifactService.ScopeFor(Guid.NewGuid()), interrupt.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!interrupt.IsCancellationRequested)
         {
             return TargetOutput.Fail(console, isJson, ExecutionTargetException.Create(
                 ExecutionTargetErrorCodes.TransportFailed,
-                $"The {orchestrator.Target.Selector} target timed out while preparing this command.",
-                userAction: "Check that the Sandbox window is connected, then retry.",
-                context: orchestrator.DescribeForDiagnostics().ToDictionary(
+                $"The {targetOrchestrator.Target.Selector} target timed out while preparing this command.",
+                userAction: targetOrchestrator.IsHostRendered
+                    ? "Check that the Sandbox window is connected, then retry."
+                    : "Check that the target VM is running 'winapp target serve', then retry.",
+                context: targetOrchestrator.DescribeForDiagnostics().ToDictionary(
                     pair => pair.Key, pair => pair.Value, StringComparer.Ordinal)).Error);
         }
         finally
@@ -83,6 +96,7 @@ internal sealed class ExecutionTargetUiRouter(
     }
 
     private async Task<int> RouteCoreAsync(
+        ExecutionTargetOrchestrator targetOrchestrator,
         IReadOnlyList<string> arguments,
         TargetUiRequirements requirements,
         bool isJson,
@@ -99,7 +113,7 @@ internal sealed class ExecutionTargetUiRouter(
                 TargetArtifactService.ValidateDestination(destination);
             }
 
-            await using var target = await orchestrator.PrepareAsync(
+            await using var target = await targetOrchestrator.PrepareAsync(
                 requirements.RequiresInteractiveDesktop ? PrepareTargetOptions.Interactive : PrepareTargetOptions.ReadOnly,
                 cancellationToken).ConfigureAwait(false);
 
@@ -130,9 +144,9 @@ internal sealed class ExecutionTargetUiRouter(
             var errors = routed.Artifact is { } capture
                 ? new ArtifactErrorRelay(Console.Error, capture)
                 : null;
-            if (requirements.RequiresRealInput && !requirements.GuestDesktopCapture)
+            if (requirements.RequiresRealInput && !requirements.GuestDesktopCapture && targetOrchestrator.IsHostRendered)
             {
-                _ = orchestrator.ResolveDesktopSurface(
+                _ = targetOrchestrator.ResolveDesktopSurface(
                     routed.Artifact is null ? TargetDesktopUse.RealInput : TargetDesktopUse.PixelCapture);
             }
 

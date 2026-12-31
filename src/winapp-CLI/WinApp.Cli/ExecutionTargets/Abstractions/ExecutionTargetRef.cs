@@ -31,6 +31,9 @@ internal sealed record ExecutionTargetRef
     /// <summary>The managed Windows Sandbox provider.</summary>
     public const string SandboxKind = "sandbox";
 
+    /// <summary>A Hyper-V virtual machine reached over native AF_HYPERV sockets.</summary>
+    public const string HyperVKind = "hyperv";
+
     /// <summary>ID every single-instance provider uses for its one target.</summary>
     public const string DefaultId = "default";
 
@@ -58,8 +61,28 @@ internal sealed record ExecutionTargetRef
     /// <summary>Stable target identity within that family, in the provider's own casing.</summary>
     public string Id { get; }
 
+    /// <summary>
+    /// Optional human-readable label (such as a Hyper-V VM name) for presentation only.
+    /// Excluded from equality and <see cref="StateKey"/> so canonical GUID identity governs locks,
+    /// state roots, pairing lookup, and follow-up CLI hints.
+    /// </summary>
+    public string? DisplayName { get; init; }
+
     /// <summary>The local machine.</summary>
     public static ExecutionTargetRef Local { get; } = new(LocalKind, DefaultId);
+
+    /// <summary>Creates a canonical Hyper-V target reference keyed by normalized lowercase VM GUID.</summary>
+    public static ExecutionTargetRef ForHyperV(Guid vmId, string? displayName = null) =>
+        new(HyperVKind, vmId.ToString("D")) { DisplayName = displayName };
+
+    /// <inheritdoc/>
+    public bool Equals(ExecutionTargetRef? other) =>
+        other is not null &&
+        string.Equals(Kind, other.Kind, StringComparison.Ordinal) &&
+        string.Equals(Id, other.Id, StringComparison.Ordinal);
+
+    /// <inheritdoc/>
+    public override int GetHashCode() => HashCode.Combine(Kind, Id);
 
     /// <summary>Whether this reference names the host itself rather than a separate target.</summary>
     public bool IsLocal => Kind == LocalKind;

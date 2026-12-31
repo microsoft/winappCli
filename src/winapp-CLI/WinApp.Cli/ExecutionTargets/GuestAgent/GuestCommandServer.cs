@@ -105,6 +105,9 @@ internal sealed class GuestCommandServer : IAsyncDisposable
     /// </remarks>
     public ExecutionTargetErrorInfo? AdmissionRefusal { get; init; }
 
+    /// <summary>Whether this guest preserves files and package registrations across restarts (true for Hyper-V, false for Sandbox).</summary>
+    public bool PersistentStorage { get; init; }
+
     /// <summary>
     /// Serves operations until the host disconnects or <paramref name="cancellationToken"/> fires.
     /// </summary>
@@ -386,15 +389,17 @@ internal sealed class GuestCommandServer : IAsyncDisposable
                     CooperativeUiTurnsVersion = GuestOwnerContext.CooperativeUiTurnsVersion,
                     SupportsInternalSystemSetup = true,
 
-                    // Windows Sandbox discards everything on teardown, so deployments and runtimes
-                    // must be reconciled after every new epoch.
-                    PersistentStorage = false,
+                    // Windows Sandbox discards everything on teardown; persistent VMs keep files and registrations.
+                    PersistentStorage = PersistentStorage,
 
                     // Reported rather than assumed by the host, so the guest layout stays the
                     // guest's business and target-neutral orchestration never encodes it.
                     ManagedRoot = _files?.ManagedRoot,
-                    DevTools = await GuestDevTools.ReadCapabilitiesAsync(_guestWinapp, cancellationToken)
-                        .ConfigureAwait(false),
+                    AgentVersion = _identity.Version,
+                    DevTools = PersistentStorage
+                        ? null
+                        : await GuestDevTools.ReadCapabilitiesAsync(_guestWinapp, cancellationToken)
+                            .ConfigureAwait(false),
                 },
             },
             cancellationToken).ConfigureAwait(false);
@@ -1140,6 +1145,10 @@ internal sealed class GuestCommandServer : IAsyncDisposable
             }
             // The host owns usage telemetry, regardless of the agent's inherited environment.
             environment[Telemetry.Telemetry.OptOutEnvironmentVariable] = "1";
+            if (PersistentStorage)
+            {
+                environment[Helpers.DesktopForegroundService.GuestSessionEnvironmentVariable] = "1";
+            }
 
             resolved = new GuestExecRequest
             {

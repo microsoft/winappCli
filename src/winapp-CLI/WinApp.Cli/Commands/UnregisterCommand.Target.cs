@@ -23,6 +23,7 @@ internal partial class UnregisterCommand
         /// name, and the host clears evidence only after a second Windows query proves it is gone.
         /// </remarks>
         private async Task<int> UnregisterOnTargetAsync(
+            ExecutionTargetRef targetRef,
             MsixIdentityResult identity,
             IEnumerable<string> uniqueNames,
             bool isJson,
@@ -30,7 +31,8 @@ internal partial class UnregisterCommand
         {
             try
             {
-                await using var target = await orchestrator.PrepareAsync(
+                var targetOrchestrator = orchestrator.ForTarget(targetRef);
+                await using var target = await targetOrchestrator.PrepareAsync(
                     PrepareTargetOptions.Mutating with { RequireInteractiveDesktop = false },
                     cancellationToken);
 
