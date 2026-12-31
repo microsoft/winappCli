@@ -395,6 +395,176 @@ public class MsixServiceIdentityTests : BaseCommandTests
             "The previous layout must survive a failed materialization unchanged");
     }
 
+    /// <summary>
+    /// The recipe lists the app's own files in obj, which the next build overwrites. The folder being
+    /// run must win then, while an up-to-date folder keeps using exactly what the recipe lists.
+    /// </summary>
+    [TestMethod]
+    [DataRow("obj/TestApp.dll", 10, true, "folder", DisplayName = "Overwritten by a later build: the folder's copy")]
+    [DataRow("obj/TestApp.dll", null, true, "folder", DisplayName = "obj deleted: the folder's copy")]
+    [DataRow("obj/TestApp.dll", -10, true, "listed", DisplayName = "Up to date: the listed file")]
+    [DataRow("obj/TestApp.dll", 10, false, "listed", DisplayName = "Not in the folder: the listed file")]
+    [DataRow("obj/R2R/TestApp.dll", -10, true, "listed", DisplayName = "Up-to-date precompiled build: the listed file")]
+    [DataRow("obj/linked/TestApp.dll", -10, true, "listed", DisplayName = "Up-to-date trimmed build: the listed file")]
+    [DataRow("native/TestApp.dll", 10, true, "listed", DisplayName = "Listed file is already inside the folder")]
+    public async Task CopyFilesFromRecipeAsync_UsesTheFilesTheFolderWasBuiltWith(
+        string listedPath, int? minutesAfterRecipe, bool inFolder, string expected)
+    {
+        var (recipe, listed) = await CreateBuildFolderAsync(listedPath, minutesAfterRecipe, inFolder);
+        var outputDir = new DirectoryInfo(Path.Join(recipe.DirectoryName, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(recipe, outputDir);
+
+        Assert.AreEqual(expected, await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken), listed);
+    }
+
+    [TestMethod]
+    [DataRow("obj/R2R/TestApp.dll")]
+    [DataRow("obj/linked/TestApp.dll")]
+    public async Task CopyFilesFromRecipeAsync_OutdatedTrimmedOrPrecompiledFolder_FailsAndLeavesLayoutUntouched(string listedPath)
+    {
+        var (recipe, _) = await CreateBuildFolderAsync(listedPath, minutesAfterRecipe: 10, inFolder: true);
+        var outputDir = Directory.CreateDirectory(Path.Join(recipe.DirectoryName, "AppX"));
+        var existing = Path.Join(outputDir.FullName, "TestApp.dll");
+        await File.WriteAllTextAsync(existing, "previous", TestContext.CancellationToken);
+
+        var failure = await CaptureCopyFailureAsync(recipe, outputDir);
+
+        Assert.IsInstanceOfType<InvalidOperationException>(failure);
+        Assert.Contains($"'{recipe.DirectoryName}' is older than the project's latest build", failure.Message);
+        Assert.AreEqual("previous", await File.ReadAllTextAsync(existing, TestContext.CancellationToken));
+    }
+
+    /// <summary>
+    /// A copied folder's recipe still lists files in the original folder, which can be rebuilt later.
+    /// The precompiled DLL is current here, so the folder itself is not refused.
+    /// </summary>
+    [TestMethod]
+    public async Task CopyFilesFromRecipeAsync_CopiedFolder_UsesItsOwnFilesInsteadOfTheOriginals()
+    {
+        var (original, precompiled) = await CreateBuildFolderAsync("obj/R2R/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        var originalFolder = original.Directory!;
+        var saved = _tempDirectory.CreateSubdirectory("saved");
+        foreach (var folder in new[] { originalFolder, saved })
+        {
+            folder.CreateSubdirectory("native");
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "native", "TestApp.exe"), $"{folder.Name} native", TestContext.CancellationToken);
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "TestApp.exe"), $"{folder.Name} managed", TestContext.CancellationToken);
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "resources.pri"), folder.Name, TestContext.CancellationToken);
+        }
+
+        var manifest = new FileInfo(Path.Join(originalFolder.FullName, "AppxManifest.xml"));
+        manifest.CopyTo(Path.Join(saved.FullName, manifest.Name));
+        var recipe = new FileInfo(Path.Join(saved.FullName, original.Name));
+        File.Move(WriteRecipe(manifest,
+            (precompiled, "TestApp.dll"),
+            (Path.Join(originalFolder.FullName, "native", "TestApp.exe"), "TestApp.exe"),
+            (Path.Join(originalFolder.FullName, "resources.pri"), "resources.pri")), recipe.FullName);
+        var outputDir = new DirectoryInfo(Path.Join(saved.FullName, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(recipe, outputDir);
+
+        Assert.AreEqual("listed", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken));
+        Assert.AreEqual("saved native", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.exe"), TestContext.CancellationToken));
+        Assert.AreEqual("saved", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "resources.pri"), TestContext.CancellationToken));
+    }
+
+    /// <summary>
+    /// Only the trimmed or precompiled files have no usable copy in the folder. The precompiled DLL is
+    /// current here, so the folder is not refused and its other files still win.
+    /// </summary>
+    [TestMethod]
+    public async Task CopyFilesFromRecipeAsync_PrecompiledFolder_UsesItsOwnCopyOfOtherOverwrittenFiles()
+    {
+        var (original, precompiled) = await CreateBuildFolderAsync("obj/R2R/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        var folder = original.DirectoryName!;
+        await File.WriteAllTextAsync(Path.Join(folder, "resources.pri"), "folder", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(folder, "MainWindow.xbf"), "folder", TestContext.CancellationToken);
+        var overwritten = Path.Join(_tempDirectory.FullName, "obj", "resources.pri");
+        var deleted = Path.Join(_tempDirectory.FullName, "obj", "MainWindow.xbf");
+        File.Move(WriteRecipe(new FileInfo(Path.Join(folder, "AppxManifest.xml")),
+            (precompiled, "TestApp.dll"), (overwritten, "resources.pri"), (deleted, "MainWindow.xbf")), original.FullName, overwrite: true);
+        await File.WriteAllTextAsync(overwritten, "listed", TestContext.CancellationToken);
+        File.SetLastWriteTimeUtc(overwritten, File.GetLastWriteTimeUtc(original.FullName).AddMinutes(10));
+        var outputDir = new DirectoryInfo(Path.Join(folder, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(original, outputDir);
+
+        Assert.AreEqual("listed", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken));
+        Assert.AreEqual("folder", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "resources.pri"), TestContext.CancellationToken));
+        Assert.AreEqual("folder", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "MainWindow.xbf"), TestContext.CancellationToken));
+    }
+
+    /// <summary>
+    /// A trimmed build lists its own deps.json from obj. The folder's copy names DLLs the trimmed app
+    /// doesn't ship, so it must never replace an overwritten or deleted one.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, "is older than the project's latest build")]
+    [DataRow(false, "TestApp.deps.json")]
+    public async Task CopyFilesFromRecipeAsync_TrimmedFolder_DoesNotUseItsUntrimmedDepsJson(bool overwritten, string expectedMessage)
+    {
+        var (original, trimmed) = await CreateBuildFolderAsync("obj/linked/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        var folder = original.DirectoryName!;
+        await File.WriteAllTextAsync(Path.Join(folder, "TestApp.deps.json"), "untrimmed", TestContext.CancellationToken);
+        var listed = Path.Join(_tempDirectory.FullName, "obj", "TestApp.deps.json");
+        File.Move(WriteRecipe(new FileInfo(Path.Join(folder, "AppxManifest.xml")),
+            (trimmed, "TestApp.dll"), (listed, "TestApp.deps.json")), original.FullName, overwrite: true);
+        if (overwritten)
+        {
+            await File.WriteAllTextAsync(listed, "listed", TestContext.CancellationToken);
+            File.SetLastWriteTimeUtc(listed, File.GetLastWriteTimeUtc(original.FullName).AddMinutes(10));
+        }
+
+        var failure = await CaptureCopyFailureAsync(original, new DirectoryInfo(Path.Join(folder, "AppX")));
+
+        Assert.IsInstanceOfType<InvalidOperationException>(failure);
+        Assert.Contains(expectedMessage, failure.Message);
+    }
+
+    /// <summary>Without a manifest entry, the first listed file must not be mistaken for the original build folder.</summary>
+    [TestMethod]
+    public async Task CopyFilesFromRecipeAsync_NoManifestEntry_UpToDatePrecompiledFolder_UsesTheListedFile()
+    {
+        var (original, precompiled) = await CreateBuildFolderAsync("obj/R2R/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        File.Move(WriteRecipeWithoutManifest(precompiled, "TestApp.dll"), original.FullName, overwrite: true);
+        var outputDir = new DirectoryInfo(Path.Join(original.DirectoryName, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(original, outputDir);
+
+        Assert.AreEqual("listed", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken));
+    }
+
+    /// <summary>
+    /// Creates a build folder (the temp directory's "bin") whose recipe lists TestApp.dll at
+    /// <paramref name="listedPath"/>. A "native" path is inside the folder; an "obj" path is beside it.
+    /// </summary>
+    private async Task<(FileInfo Recipe, string Listed)> CreateBuildFolderAsync(string listedPath, int? minutesAfterRecipe, bool inFolder)
+    {
+        var folder = _tempDirectory.CreateSubdirectory("bin");
+        var manifest = new FileInfo(Path.Join(folder.FullName, "AppxManifest.xml"));
+        await File.WriteAllTextAsync(manifest.FullName, BuildMSBuildManifest(), TestContext.CancellationToken);
+
+        var root = listedPath.StartsWith("native", StringComparison.Ordinal) ? folder : _tempDirectory;
+        var listed = Path.GetFullPath(Path.Join(root.FullName, listedPath));
+        var recipe = new FileInfo(Path.Join(folder.FullName, "TestApp.build.appxrecipe"));
+        File.Move(WriteRecipe(manifest, (listed, "TestApp.dll")), recipe.FullName);
+
+        if (inFolder)
+        {
+            await File.WriteAllTextAsync(Path.Join(folder.FullName, "TestApp.dll"), "folder", TestContext.CancellationToken);
+        }
+
+        if (minutesAfterRecipe is { } minutes)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(listed)!);
+            await File.WriteAllTextAsync(listed, "listed", TestContext.CancellationToken);
+            File.SetLastWriteTimeUtc(listed, File.GetLastWriteTimeUtc(recipe.FullName).AddMinutes(minutes));
+        }
+
+        return (recipe, listed);
+    }
+
     /// <summary>A recipe that describes nothing is evidence of an incomplete build, not of an empty app.</summary>
     [TestMethod]
     public async Task CopyFilesFromRecipeAsync_RecipeListsNothing_FailsAndLeavesLayoutUntouched()
