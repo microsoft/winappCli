@@ -51,7 +51,7 @@ internal sealed partial class UiAutomationService
                 return 0;
             }
 
-            return ResolveElementCaptureWindow(comElement);
+            return ResolveElementCaptureWindow(comElement, target.ProcessId);
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {
@@ -75,9 +75,9 @@ internal sealed partial class UiAutomationService
     /// its content is the XAML island inside the owner. The ancestor walk therefore names the owner,
     /// and capturing it records whatever is behind the popup.
     /// </remarks>
-    private nint ResolveElementCaptureWindow(IUIAutomationElement element)
+    private nint ResolveElementCaptureWindow(IUIAutomationElement element, int processId)
     {
-        var hwnd = ResolveTopLevelWindowHandle(element);
+        var hwnd = ResolveTopLevelWindowHandle(element, processId);
         if (hwnd == 0)
         {
             return 0;

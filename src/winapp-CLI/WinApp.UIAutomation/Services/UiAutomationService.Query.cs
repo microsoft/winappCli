@@ -49,7 +49,7 @@ internal sealed partial class UiAutomationService
                 if (chrome.Count > 0 && TryGetElementIdentity(element) is { } id && chrome.Contains(id)) { continue; }
             }
             var model = ToUiElement(element, "", ref nextId, requireCurrentIdentity: true);
-            if (requireUnique) { SetResolvedWindowHandle(model, element, sourceHwnd); }
+            if (requireUnique) { SetResolvedWindowHandle(model, element, target.ProcessId, sourceHwnd); }
             else { model.WindowHandle = sourceHwnd; }
             if (!requireUnique && !IsInvokable(element))
             {

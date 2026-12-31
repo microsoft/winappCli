@@ -268,7 +268,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
             if (target is not null)
             {
                 startElement = target;
-                var scopedHwnd = ResolveTopLevelWindowHandle(startElement);
+                var scopedHwnd = ResolveTopLevelWindowHandle(startElement, uiTarget.ProcessId);
                 if (scopedHwnd != 0)
                 {
                     mainHwnd = scopedHwnd;
@@ -458,7 +458,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         var current = target;
 
         // Add the target element itself first
-        var windowHandle = ResolveTopLevelWindowHandle(current);
+        var windowHandle = ResolveTopLevelWindowHandle(current, uiTarget.ProcessId);
         ancestors.Add(ToUiElement(current, "", ref nextElementId));
 
         while (true)
@@ -649,7 +649,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
         var id = 0;
         var result = ToUiElement(matches[0].Element, "", ref id);
-        SetResolvedWindowHandle(result, matches[0].Element, matches[0].Hwnd);
+        SetResolvedWindowHandle(result, matches[0].Element, uiTarget.ProcessId, matches[0].Hwnd);
         return Task.FromResult<UiElement?>(result);
     }
 
@@ -743,7 +743,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
             var (slugResult, slugElement) = FindElementBySlugWithCom(selector.Slug!, root, ct: ct);
             if (slugResult is not null && slugElement is not null)
             {
-                SetResolvedWindowHandle(slugResult, slugElement, uiTarget.WindowHandle);
+                SetResolvedWindowHandle(slugResult, slugElement, uiTarget.ProcessId, uiTarget.WindowHandle);
                 return Task.FromResult<UiElement?>(slugResult);
             }
             // Not found on main window — search other windows (unless --window scoped us to one)
@@ -769,7 +769,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
             {
                 var nextId = 0;
                 var exactResult = ToUiElement(exactMatch, "", ref nextId);
-                SetResolvedWindowHandle(exactResult, exactMatch, uiTarget.WindowHandle);
+                SetResolvedWindowHandle(exactResult, exactMatch, uiTarget.ProcessId, uiTarget.WindowHandle);
                 return Task.FromResult<UiElement?>(exactResult);
             }
         }
@@ -805,7 +805,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         {
             var nextId = 0;
             var exactResult = ToUiElement(recoveredExactMatch, "", ref nextId);
-            SetResolvedWindowHandle(exactResult, recoveredExactMatch, uiTarget.WindowHandle);
+            SetResolvedWindowHandle(exactResult, recoveredExactMatch, uiTarget.ProcessId, uiTarget.WindowHandle);
             return Task.FromResult<UiElement?>(exactResult);
         }
 
@@ -830,7 +830,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                 _logger.LogDebug("Disambiguated {Count} matches by picking the only invokable element", matches.Count);
                 var nextId = 0;
                 var invokableResult = ToUiElement(invokableMatch, "", ref nextId);
-                SetResolvedWindowHandle(invokableResult, invokableMatch, uiTarget.WindowHandle);
+                SetResolvedWindowHandle(invokableResult, invokableMatch, uiTarget.ProcessId, uiTarget.WindowHandle);
                 return Task.FromResult<UiElement?>(invokableResult);
             }
 
@@ -870,7 +870,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         var element = matches[0];
         var nextElementId = 0;
         var result = ToUiElement(element, "", ref nextElementId);
-        SetResolvedWindowHandle(result, element, uiTarget.WindowHandle);
+        SetResolvedWindowHandle(result, element, uiTarget.ProcessId, uiTarget.WindowHandle);
 
         // Surface invokable ancestor for non-invokable elements
         if (!IsInvokable(element))
@@ -3098,15 +3098,27 @@ internal sealed partial class UiAutomationService : IUiAutomation
         }
     }
 
-    private nint ResolveTopLevelWindowHandle(IUIAutomationElement element)
+    /// <summary>
+    /// The top-level window of the target app that shows <paramref name="element"/>, or 0 when no UIA
+    /// ancestor has a native window.
+    /// </summary>
+    private nint ResolveTopLevelWindowHandle(IUIAutomationElement element, int processId)
+        => SelectAppWindow(
+            EnumerateAncestorWindows(element),
+            processId,
+            static hwnd => RealOwnedWindowFinder.s_getWindowProcessId(new global::Windows.Win32.Foundation.HWND(hwnd)),
+            static hwnd => (nint)RealOwnedWindowFinder.s_getWindowOwner(new global::Windows.Win32.Foundation.HWND(hwnd)));
+
+    private IEnumerable<nint> EnumerateAncestorWindows(IUIAutomationElement element)
     {
         var walker = _automation.get_ControlViewWalker();
         IUIAutomationElement? current = element;
-        var remaining = 40;
+        // Web pages can nest deeply, and the app's window sits above the page's own.
+        var remaining = 100;
         while (current is not null && remaining-- > 0)
         {
             var hwnd = GetTopLevelWindowHandle(current);
-            if (hwnd != 0) { return hwnd; }
+            if (hwnd != 0) { yield return hwnd; }
 
             try
             {
@@ -3114,19 +3126,50 @@ internal sealed partial class UiAutomationService : IUiAutomation
             }
             catch (COMException)
             {
-                return 0;
+                yield break;
             }
         }
+    }
 
-        return 0;
+    /// <summary>
+    /// Picks the nearest window that belongs to <paramref name="processId"/> or is owned by one of its
+    /// windows.
+    /// </summary>
+    /// <remarks>
+    /// An app can show content that another process keeps in a separate, unowned top-level window, as
+    /// a composition-hosted web view does. UIA places that content inside the app's window, which is
+    /// the one on screen that takes focus and input. When no window belongs to the app, this returns
+    /// the nearest one so callers' target checks still refuse it.
+    /// </remarks>
+    internal static nint SelectAppWindow(
+        IEnumerable<nint> windowsFromElementUp,
+        int processId,
+        Func<nint, int> getProcessId,
+        Func<nint, nint> getOwner)
+    {
+        nint nearest = 0;
+        foreach (var window in windowsFromElementUp)
+        {
+            var current = window;
+            for (var hop = 0; hop <= MaxPopupOwnerHops && current != 0; hop++)
+            {
+                if (getProcessId(current) == processId) { return window; }
+                current = getOwner(current);
+            }
+
+            if (nearest == 0) { nearest = window; }
+        }
+
+        return nearest;
     }
 
     private void SetResolvedWindowHandle(
         UiElement model,
         IUIAutomationElement element,
+        int processId,
         long fallbackWindowHandle)
     {
-        var hwnd = ResolveTopLevelWindowHandle(element);
+        var hwnd = ResolveTopLevelWindowHandle(element, processId);
         model.WindowHandle = hwnd != 0 ? hwnd : fallbackWindowHandle;
     }
 
