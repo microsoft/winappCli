@@ -126,14 +126,18 @@ internal static class ReactorPdb
             : null;
     }
 
-    private static MetadataReaderProvider? Open(string assemblyPath)
+    // In memory, because an open PDB makes the next build fail while the app runs. Sharing the file isn't enough: the
+    // reader maps it, and a mapped file can't be overwritten.
+    private static MemoryStream ReadPdb(string path) => new(File.ReadAllBytes(path));
+
+    internal static MetadataReaderProvider? Open(string assemblyPath)
     {
         try
         {
             using var stream = File.OpenRead(assemblyPath);
             using var pe = new PEReader(stream);
             if (pe.TryOpenAssociatedPortablePdb(assemblyPath,
-                    candidate => File.Exists(candidate) ? File.OpenRead(candidate) : null, out var provider, out _) && provider is not null)
+                    candidate => File.Exists(candidate) ? ReadPdb(candidate) : null, out var provider, out _) && provider is not null)
             {
                 return provider;
             }
@@ -149,7 +153,7 @@ internal static class ReactorPdb
                 {
                     continue;
                 }
-                var candidate = MetadataReaderProvider.FromPortablePdbStream(File.OpenRead(codeView.Path));
+                var candidate = MetadataReaderProvider.FromPortablePdbStream(ReadPdb(codeView.Path));
                 var id = candidate.GetMetadataReader().DebugMetadataHeader?.Id;
                 if (id is { Length: >= 16 } && new Guid(id.Value.AsSpan()[..16]) == codeView.Guid)
                 {

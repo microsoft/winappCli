@@ -33,6 +33,39 @@ public sealed class ReactorComponentsTests
         Assert.Contains("public Action Lambda()", line);
     }
 
+    [TestMethod]
+    public void Open_LeavesThePdbFreeForTheNextBuild()
+    {
+        var built = typeof(ReactorComponentsTests).Assembly.Location;
+        var folder = Directory.CreateTempSubdirectory("winapp-pdb-").FullName;
+        try
+        {
+            var assembly = Path.Combine(folder, Path.GetFileName(built));
+            var pdb = Path.ChangeExtension(assembly, ".pdb");
+            File.Copy(built, assembly);
+            File.Copy(Path.ChangeExtension(built, ".pdb"), pdb);
+            using (var beside = ReactorPdb.Open(assembly))
+            {
+                Assert.IsNotNull(beside);
+                File.WriteAllText(pdb, "rebuilt");
+                Assert.AreNotEqual(0, beside.GetMetadataReader().Documents.Count, "it still answers for the running build");
+            }
+
+            // As in a packaged app, only the path the build recorded leads to the PDB now.
+            File.Delete(pdb);
+            using var recorded = ReactorPdb.Open(assembly);
+            Assert.IsNotNull(recorded);
+            using var stream = File.OpenRead(assembly);
+            using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+            var entry = pe.ReadDebugDirectory().First(item => item.Type == System.Reflection.PortableExecutable.DebugDirectoryEntryType.CodeView);
+            using var writer = new FileStream(pe.ReadCodeViewDebugDirectoryData(entry).Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // What Reactor's source generator emits for each call site. The data is a real one, for a Badge.cs.
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
     private sealed class FakeInterceptsLocationAttribute(int version, string data) : Attribute
