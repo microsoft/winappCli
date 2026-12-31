@@ -3,9 +3,9 @@
   "title": "Launch the .NET host by its resolved full path",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1622",
-  "headSha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871",
+  "headSha": "2d5a31dc8cd3f02bf8c9876351e457697488ee96",
   "ciMode": "full",
-  "ciReason": "run 52824622295 completed/success - CI green",
+  "ciReason": "run 52869988928 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -39,8 +39,8 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve",
+  "statusShown": "⏳ **New push `2d5a31d`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "videos": [
       {
