@@ -3,9 +3,9 @@
   "title": "Start setup tools by their full paths in the npm package",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1637",
-  "headSha": "17b23c7503fb942dc6efb99d870d8e389a18350a",
+  "headSha": "3a6fac1e739b1e8d75fd9764c9bcd4c09e3e8c78",
   "ciMode": "full",
-  "ciReason": "run 52870318137 in_progress - CI not finished",
+  "ciReason": "run 52872221654 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -54,7 +54,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **New push `17b23c7`:** waiting for CI, then a quick re-check.",
+  "statusShown": "⏳ **New push `3a6fac1`:** waiting for CI, then a quick re-check.",
   "aiLabelKey": "waiting",
   "carry": {
     "tested": [
