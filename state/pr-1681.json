@@ -39,8 +39,8 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `f1f8a17`** (full review), started 19:13 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "⏳ **New push `016fc0b`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "code": [
       {
