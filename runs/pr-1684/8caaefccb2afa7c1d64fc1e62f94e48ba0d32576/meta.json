@@ -1,0 +1,167 @@
+{
+  "verdict": "⚠️ 2 blocking findings",
+  "blocking": 2,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The UI Automation test suite fails, so CI is red",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/8caaefccb2afa7c1d64fc1e62f94e48ba0d32576/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.cs#L3117",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "`ui focus` and `ui send-keys --target` still fail on a web-page input, and send-keys says it worked",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/8caaefccb2afa7c1d64fc1e62f94e48ba0d32576/src/winapp-CLI/WinApp.Cli/Commands/UiFocusCommand.cs#L197",
+      "raised_by": "gemini",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "Elements found on a second app window never get KeyboardWindowHandle",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8caaefccb2afa7c1d64fc1e62f94e48ba0d32576/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.cs#L2045",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "The skill's \"Set values\" section still says focus then send-keys, which types nothing inside a web page",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/8caaefccb2afa7c1d64fc1e62f94e48ba0d32576/plugins/winapp/skills/winapp-ui-automation/SKILL.md#L372",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 4.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 9,
+  "surfaces": "covered: security, cli-ux, ship-surfaces",
+  "live_test": "done",
+  "reason": "Ran ui click/focus/send-keys on a WebView2 page in the WinUI sample with main and PR builds, portable exe and MSIX.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 44.4,
+      "strip_check": "pass",
+      "key_moment": 20,
+      "what": "main portable exe from a terminal: ui click Go, ui focus Box, ui send-keys hello --target Box, ui get-value Box on the WebView2 page; click, focus and send-keys refused with 'belongs to a different process'"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 40.733,
+      "strip_check": "pass",
+      "key_moment": 23,
+      "what": "PR portable exe, same steps: click works (page logs 'clicked Go'), focus fails with 'No interactive desktop', send-keys says posted but the box stays empty"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 40.733,
+      "strip_check": "pass",
+      "key_moment": 20,
+      "what": "main MSIX alias, same steps: all three refused with 'belongs to a different process'"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 43.9,
+      "strip_check": "pass",
+      "key_moment": 24,
+      "what": "PR MSIX alias, same steps: click works, focus fails with 'No interactive desktop', send-keys says posted but the box stays empty"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-2.png",
+      "spec": "work/finding-2b.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 3,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 75,
+    "writing": 20
+  },
+  "problems_hit": [
+    "CI validate-tests (UIAutomation) fails: 12 tests throw InvalidCastException in EnumerateAncestorWindows (this PR's change)",
+    "The stock winui-app sample has no WebView2; patched both sides' copy with a WebView2 page (Go button, 'Box' input, page log)",
+    "Leftover 'System Properties' / 'Performance Options' dialogs held the foreground; closed them with the pinned ui tool (Cancel/OK)",
+    "Commands run from the background exec context can't bring windows to the front, which gave misleading 'stuck' results; final evidence comes from a visible terminal",
+    "The term-run console opened ~1220 px wide and covered the app (2 discarded takes); moved the app window to x=1265",
+    "The recorder dropped the first seconds of some clips (kept 9-15 s); retook them with a 5 s lead and fps 10 for after-msix",
+    "Strip images are at work/before-strip.png, work/after-strip.png, work/before-msix-strip.png, work/after-msix-strip.png (not the strip-<clip>.png name)",
+    "Single-image rows in finding-2.png needed the 'after' slot so the renderer labels them as the PR build"
+  ],
+  "assumptions": [
+    "The sample app ran unpackaged and self-contained, because a side user is a secondary logon and can't deploy the Windows App Runtime. Packaging doesn't change which window hosts WebView2 content, so F2 shouldn't depend on it",
+    "The sample was patched with a WebView2 page (NavigateToString), because the stock sample has no web content",
+    "Each build's own `winapp ui` commands were run through exec (and a visible terminal on the side user), because this PR changes `winapp ui`",
+    "`get-value Box` printing 'Box' on an empty input is its name fallback; with text present it returned the value (e.g. 'abcxyz')",
+    "F2 is timing-dependent: in one background run focus succeeded and send-keys typed. Every run from a visible terminal, the way a user runs it, failed",
+    "Sub-agents were given the pr-review dimension files by path rather than pasted in full"
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

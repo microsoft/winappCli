@@ -1,0 +1,32 @@
+[
+  {
+    "check": "main build: click, focus and send-keys on content inside a WebView2 page are refused (the bug this PR fixes)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-before.mp4, media/r1-before-msix.mp4, media/r1-before-term.png: all three print 'The target window handle now belongs to a different process - refusing to ...', exit 1"
+  },
+  {
+    "check": "PR build: `winapp ui click Go -a winui-app` clicks a button inside the WebView2 page",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "media/r1-after.mp4, media/r1-after-msix.mp4: prints 'click on btn-go-... at (1344, 207)', the page log shows 'clicked Go'"
+  },
+  {
+    "check": "PR build: `winapp ui focus Box -a winui-app` focuses an input inside the page",
+    "exe": "fail",
+    "msix": "fail",
+    "evidence": "From a normal terminal it failed on every run (portable and MSIX, all recorded takes): mostly 'No interactive desktop is available - the session is locked...', twice 'HWND <browser window> is not in the foreground', exit 1, while the page logged 'focused Box'. It passed once when run from a background script (dry run). media/r1-after.mp4, media/r1-finding-2.png"
+  },
+  {
+    "check": "PR build: `winapp ui send-keys hello --target Box -a winui-app` types into the page input",
+    "exe": "fail",
+    "msix": "fail",
+    "evidence": "From a normal terminal: prints 'Posted 1 key action(s) via post-message', exit 0, but the box stays empty (every terminal run, portable and MSIX). --json shows hwnd = the browser's own top-level window. Typing landed when run from a background script. media/r1-after.mp4, media/r1-finding-2.png"
+  },
+  {
+    "check": "PR build: native WinUI controls still work after the page took focus (`ui focus TextInput`, `ui click CounterButton`)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run from a normal terminal right after `ui focus Box` and `send-keys --target Box`: 'Focused txt-textinput-...' and 'click on btn-counterbutton-...', Count went to 1 (work/probe.png)"
+  }
+]
