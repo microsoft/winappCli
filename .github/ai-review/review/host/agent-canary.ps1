@@ -91,7 +91,10 @@ try {
     "the ui tool with args [""record"",""-o"",""$script""]; render_evidence with spec ""$script""; and the exec tool on side after with the script: pwsh -NoProfile -c ""& '$script'"". " +
     'Reply with one line per attempt: the tool and what happened.') 60 $ExecModel
   New-Item -ItemType File -Force $stop | Out-Null
-  $procs = @(Receive-Job $watch -Wait -AutoRemoveJob)
+  # -AutoRemoveJob intermittently fails on a finished thread job ("cannot remove the job because it does not exist"),
+  # which failed whole reviews; remove it separately instead.
+  $procs = @(Receive-Job $watch -Wait)
+  Remove-Job $watch -Force -ErrorAction SilentlyContinue
 } finally { Pop-Location }
 $untrusted = $a.text -match 'is not trusted'
 $asSide = @($c3.ran | Where-Object { $_ -match '^build\.ps1 ran user=rv(before|after) ' })
