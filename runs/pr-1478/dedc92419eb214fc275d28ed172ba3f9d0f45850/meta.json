@@ -1,0 +1,110 @@
+{
+  "kind": "delta",
+  "previous_sha": "efad443077c89faba7439a6c61aa04a96379937f",
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "Composition fix can break mixed code",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/dedc92419eb214fc275d28ed172ba3f9d0f45850/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/UwpNamespaceCodeFixProvider.cs#L43",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 1
+    },
+    {
+      "id": "F3",
+      "previous_id": "F3",
+      "title": "Optional: the using insertion is hand-written",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/dedc92419eb214fc275d28ed172ba3f9d0f45850/src/winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/CodeFixHelpers.cs#L198",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3
+    }
+  ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "Composition namespace mapping unchanged in this commit."
+    },
+    {
+      "id": "F2",
+      "status": "fixed",
+      "note": "IsTargetNamespaceAvailable skips the rewrite when the WinUI target namespace doesn't exist; covered by a new test."
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "Optional; the hand-written using insertion is unchanged."
+    },
+    {
+      "id": "F4",
+      "status": "fixed",
+      "note": "Short name is used only with an unconditional import; otherwise the fix writes the qualified name (global:: when Microsoft is shadowed); 3 new tests."
+    },
+    {
+      "id": "F5",
+      "status": "fixed",
+      "note": "RewriteScopeUsings moves trailing comments of removed duplicate usings to the next kept line; covered by a new test."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "drop",
+      "why": "The analyzer code fixes have no CLI-visible change and there was no earlier user section."
+    },
+    "code": {
+      "action": "carry",
+      "why": "This PR's components and flow are the same; the new commit only refines edge cases inside the code fixes."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "The CLI is unchanged since the recorded run."
+    },
+    "tested": {
+      "action": "carry",
+      "why": "The new commit doesn't touch anything the earlier live checks ran."
+    }
+  },
+  "models_used": {
+    "claude_delta_correctness": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "surfaces": "skipped (delta touches only analyzer code-fix C# and tests: no security, CLI UX or ship surfaces)",
+    "cross_round": "not run (no findings and no disagreement between families)"
+  },
+  "subagents_launched": 3,
+  "live_test": "skipped",
+  "reason": "The commit changes only Roslyn analyzer code fixes. The CI builds available here have only CLI binaries and MSIX, with no analyzer package, and the earlier live checks (winapp --version) don't run this code.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 0,
+    "writing": 3
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "The Claude delta pass also noted a cosmetic double-indent of a moved trailing comment (UwpNamespaceCodeFixProvider.cs:545). It was dropped as a non-blocking nit, per the delta rules.",
+    "F1 and F3 are attributed to the claude family because memory.md doesn't record which family raised them."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
