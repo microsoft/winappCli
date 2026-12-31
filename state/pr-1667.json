@@ -11,16 +11,73 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8261040865"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-53009047411",
+      "sha": "d18c29556d9bd48a6855a483c62ae61c71d03b5e",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T17:32:24.4386541Z",
+      "finishedAt": "2026-12-31T17:51:43.5870225Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8261464017",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53009047411",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8261464017"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "Two other UI Automation actions still run on the caller's thread",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/d18c29556d9bd48a6855a483c62ae61c71d03b5e/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.cs#L1250",
+      "sha": "d18c29556d9bd48a6855a483c62ae61c71d03b5e",
+      "runId": "gh-53009047411",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `d18c295` (code review plus a live before → after test on a throwaway VM), started 17:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "tested": [
+      {
+        "sha": "d18c29556d9bd48a6855a483c62ae61c71d03b5e",
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp ui invoke CounterButton` presses the button (count goes to 1) | ✅ | ✅ |\n| `winapp ui set-value TextInput \"hello\"` sets the text | ✅ | ✅ |\n| `winapp ui invoke FeatureToggle --action toggle-on` checks the box | ✅ | ✅ |\n| `winapp ui focus` on a TextBox and on SubmitButton | ✅ | ✅ |\n| `invoke SubmitButton` -> app shows `Submitted: hello (Feature: On)` | ✅ | ✅ |\n| Same messages and exit codes as `main` for every command above | ✅ | ✅ |\n| `scroll-into-view` still works | ✅ | – |\n| No slowdown from the extra thread (130–400 ms per command, same as `main`) | ✅ | – |\n| MSIX installs and the `winapp` alias runs the PR build | – | ✅ |\n| `winapp ui scroll --to bottom` (sample window wasn't scrollable, so both builds stopped with \"cannot scroll vertically\") | – | – |\n| The #1665 hang itself (needs a program using the package with a window-owning thread; can't be set up through `winapp.exe`) | – | – |"
+      }
+    ],
+    "code": [
+      {
+        "sha": "d18c29556d9bd48a6855a483c62ae61c71d03b5e",
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui invoke / set-value /<br/>focus / scroll\"] --> b_svc[\"UiAutomationService\"]\n    b_svc --> b_thr[\"Caller's thread<br/>(may own a hidden window)\"]\n    b_thr --> b_uia[\"UI Automation pattern call<br/>(focuses element first)\"]\n    b_uia --> b_app[\"Target app\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui invoke / set-value /<br/>focus / scroll\"] --> a_svc[\"✏️ UiAutomationService<br/>wraps focusing calls\"]\n    a_svc --> a_fc[\"🆕 FocusingCall<br/>new thread, waits for it\"]\n    a_fc --> a_uia[\"UI Automation pattern call<br/>(focuses element first)\"]\n    a_uia --> a_app[\"Target app\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_svc chg\n  class a_fc new\n```\n\n<details><summary><b>How it flows</b> · 🆕 focusing calls run on a new thread · ✏️ Windows' focus wait happens on a thread that owns no window, so it ends</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant C as Caller thread\n  participant U as UI Automation\n  participant W as Windows\n  C->>U: Invoke()\n  U->>W: set focus on target\n  W-->>U: focus change refused\n  U->>W: fake hotkey, wait on caller thread\n  W-->>C: message sent to caller's hidden window\n  Note over C: wait never ends\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant C as Caller thread\n  participant F as 🆕 FocusingCall thread\n  participant U as UI Automation\n  participant W as Windows\n  C->>F: 🆕 FocusingCall.Run(Invoke), Join\n  F->>U: Invoke()\n  U->>W: set focus on target\n  W-->>U: focus change refused\n  U->>W: ✏️ fake hotkey, wait on new thread (owns no window)\n  W-->>F: wait ends after about 2 s\n  F-->>C: 🆕 done (or rethrows the error)\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nBefore Windows presses a button for UI Automation, it tries to move focus to that button. If Windows refuses, it waits for a signal on the thread that asked for the press. That wait could last forever when the thread also owned a hidden window, which happens after taking a screenshot. This PR runs each press, toggle, set-value, scroll and focus call on a fresh thread that owns no window, and waits for that thread to finish, so the wait always ends. Nothing changes in what `winapp ui` prints; programs that use the UI Automation package no longer get stuck.\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "d18c29556d9bd48a6855a483c62ae61c71d03b5e",
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe: terminal runs winapp ui invoke CounterButton, get-value, set-value TextInput hello, toggle-on FeatureToggle, focus/invoke SubmitButton, get-value ResultDisplay; app on the right updates to 'Submitted: hello (Feature: On)'. No visible difference from AFTER is expected (no output change).](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe: same commands, same output and app state as main.](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias: same commands, same results.](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias: same commands, same results as main.](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/7a9d79cc9fec6d778e57cb1d81eedd51754f3222/pr-1667/d18c295-53009047411/r2-after-msix.mp4?raw=true)</sub>\n\n</details>\n\nThe clips look the same on purpose: this PR changes no output. They show that pressing, toggling, setting a value and focusing still work. The hang itself needs a caller thread that owns a window, which `winapp.exe` doesn't create, so it can't be shown through the CLI."
+      }
+    ]
+  },
+  "statusNote": null
 }

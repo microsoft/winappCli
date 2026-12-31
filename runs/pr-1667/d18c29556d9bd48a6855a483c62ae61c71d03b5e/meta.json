@@ -1,0 +1,149 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Two other UI Automation actions still run on the caller's thread",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/d18c29556d9bd48a6855a483c62ae61c71d03b5e/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.cs#L1250",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "dropped_findings": [
+    {
+      "title": "UI Automation actions cross COM apartments without marshaling",
+      "raised_by": "gpt",
+      "severity_raised": "high",
+      "disputed_by": [
+        "claude",
+        "gemini"
+      ],
+      "why_dropped": "UIA client objects can be called from any thread, and the code already uses them across thread-pool threads after await",
+      "found_in_runs": [
+        1
+      ]
+    },
+    {
+      "title": "Worker thread never initializes a COM apartment",
+      "raised_by": "gemini",
+      "severity_raised": "high",
+      "disputed_by": [
+        "claude",
+        "gpt"
+      ],
+      "why_dropped": "a .NET thread started without SetApartmentState runs in the MTA; DisableRuntimeMarshalling doesn't change that",
+      "found_in_runs": [
+        1
+      ]
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_necessity": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_gpt": "gpt-6.2-sol",
+    "cross_round_gemini": "gemini-4-neon",
+    "cross_round_claude": "not run (no findings from other families to check)"
+  },
+  "surfaces": "security (cli-ux and ship-surfaces do not apply: no commands, options, output, docs or packaging changed)",
+  "subagents_launched": 8,
+  "cross_round": {
+    "F1": {
+      "gpt": "disputed (docs say most, not all, action methods auto-focus; only Invoke and ValuePattern.SetValue are named)",
+      "gemini": "confirmed (medium/low confidence well calibrated)"
+    }
+  },
+  "live_test": "done",
+  "reason": "Ran the same winapp ui invoke/get-value/set-value/toggle/focus flow against the sample WinUI app with main and PR builds, portable exe and MSIX alias. Same output and app state on both. The hang itself can't be triggered through winapp.exe (it needs a caller thread that owns a window).",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 25.3,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "main portable exe: terminal runs winapp ui invoke CounterButton, get-value, set-value TextInput hello, toggle-on FeatureToggle, focus/invoke SubmitButton, get-value ResultDisplay; app on the right updates to 'Submitted: hello (Feature: On)'. No visible difference from AFTER is expected (no output change)."
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "PR portable exe: same commands, same output and app state as main."
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.4,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "main MSIX alias: same commands, same results."
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 27.9,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "PR MSIX alias: same commands, same results as main."
+    }
+  ],
+  "recording_gaps": [
+    "First before.mp4 attempt came out 6.7 s long (recording started late relative to the terminal); re-recorded, the 25.3 s clip replaced it."
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 10,
+    "writing": 4
+  },
+  "problems_hit": [
+    "A 'System Properties' paging-file popup appeared on the shared desktop; closed it with ui invoke OK. It shows briefly at the start of some clips.",
+    "winapp ui scroll could not be exercised: the sample window was not scrollable at its size, so both builds printed 'cannot scroll vertically'.",
+    "The PR's hang needs a caller thread that owns a window and receives a sent message while Windows refuses focus; winapp.exe creates no such window, so it was not reproduced on either build."
+  ],
+  "assumptions": [
+    "Sample app ran unpackaged and self-contained (winapp run --property WindowsPackageType=None --property WindowsAppSDKSelfContained=true) because the side users are secondary logons that cannot deploy Windows App Runtime packages (0x80073D19). Which thread runs the UI Automation calls doesn't depend on packaging.",
+    "Because this PR changes winapp ui itself, the ui commands under test were run from each build via exec; only the System Properties popup was closed with the pinned winapp v0.8.0.",
+    "Nothing a user sees changes (same messages and exit codes), so the annotated whatchanged.png and the 'What changed, for the user' section were skipped.",
+    "F1 kept as minor: split cross-round verdict and it depends on undocumented UI Automation behavior.",
+    "Necessity reviewer was run because the PR adds a new internal helper (FocusingCall)."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}

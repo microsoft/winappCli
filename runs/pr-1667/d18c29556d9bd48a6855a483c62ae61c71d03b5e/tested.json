@@ -1,0 +1,13 @@
+[
+  { "check": "ui invoke on a button (CounterButton, SubmitButton) presses it; counter goes to 1", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-after-term.png; run 2: media/r2-after.mp4, media/r2-after-msix.mp4, media/r2-after-term.png" },
+  { "check": "ui set-value TextInput \"hello\" sets the text", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-after-term.png (app shows 'hello'); run 2: media/r2-after-term.png (app shows 'hello')" },
+  { "check": "ui invoke FeatureToggle --action toggle-on checks the CheckBox", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-after-term.png, Enable feature checked; run 2: media/r2-after-term.png, checkbox checked" },
+  { "check": "ui focus on a TextBox (run 1) and SubmitButton (run 2)", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-after-term.png (Focused txt-textinput-…); run 2: media/r2-after-term.png" },
+  { "check": "Submit and read result: 'Submitted: hello (Feature: On)'", "exe": "pass", "msix": "pass", "evidence": "run 1: media/r1-after.mp4, media/r1-after-msix.mp4; run 2: media/r2-after-term.png, media/r2-after-msix-key.png" },
+  { "check": "Same output and exit codes as main for every command above", "exe": "pass", "msix": "pass", "evidence": "run 1: identical clips on main and PR; run 2: media/r2-before-term.png vs media/r2-after-term.png, media/r2-before-msix-key.png vs media/r2-after-msix-key.png" },
+  { "check": "invoke --action toggle-on and scroll-into-view still work (PR exe, unrecorded)", "exe": "pass", "msix": "n/a", "evidence": "run 1 exec output: 'Requested toggle-on … performed none', 'Scrolled btn-submitbutton-… into view'" },
+  { "check": "No slowdown from the extra thread (invoke/set-value/focus, 3 runs each)", "exe": "pass", "msix": "n/a", "evidence": "run 2: 130-400 ms on the PR build, same range as main" },
+  { "check": "MSIX installs and the winapp alias runs the PR build", "exe": "n/a", "msix": "pass", "evidence": "run 2: winapp --version -> 0.10.0-alzollin-microsoft-ui-automation-test-ha.51" },
+  { "check": "ui scroll --to bottom", "exe": "n/a", "msix": "n/a", "evidence": "both runs: sample window not scrollable; both builds print 'cannot scroll vertically (required for --to top/bottom)', exit 1" },
+  { "check": "Hang from #1665 no longer happens (library caller owning a window, focus refused)", "exe": "n/a", "msix": "n/a", "evidence": "both runs: not reproducible through winapp.exe; the library DLL isn't shipped on its own in the CI build" }
+]
