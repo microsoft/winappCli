@@ -3,9 +3,9 @@
   "title": "Warn when DevTools get-source shows a C# edit the app isn't running",
   "author": "azchohfi",
   "url": "https://github.com/microsoft/winappCli/pull/1658",
-  "headSha": "f194a648add75ccce1adc1ec4d0818795d259667",
+  "headSha": "933decdd647d5525fb136149b3066ed893777876",
   "ciMode": "full",
-  "ciReason": "run 52846962319 completed/success - CI green",
+  "ciReason": "run 52912075849 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -68,8 +68,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "human-check",
+  "statusShown": "⏳ **New push `933decd`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "user": [
       {
