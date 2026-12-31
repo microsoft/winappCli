@@ -233,10 +233,10 @@ public class ReactorStateCommandTests
             Assert.AreEqual(1, exit);
             Assert.Contains("can't tell which hook 'filter' is", output);
         }
-        // `Count` is listed as [?]: neither it nor `COUNT` is `count` for certain.
-        foreach (var name in new[] { "Count", "COUNT" })
+        // `Count` is listed as [?]: neither it nor `COUNT` is `count` for certain. Nor is `count` when another `count` is [?].
+        foreach (var (unplaced, name) in new[] { ("Count", "Count"), ("Count", "COUNT"), ("count", "count") })
         {
-            using var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", NamedCounter.Replace("\"filter\"", "\"Count\"", StringComparison.Ordinal));
+            using var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", NamedCounter.Replace("\"filter\"", $"\"{unplaced}\"", StringComparison.Ordinal));
             var (exit, output) = await Run(new DevToolsSetStateCommand(), agent, ["42", name, "1"]);
             Assert.AreEqual(1, exit, output);
             Assert.Contains($"can't tell which hook '{name}' is", output);

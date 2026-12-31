@@ -3767,10 +3767,11 @@ int wmain(int argc, wchar_t** argv)
         vrow.hooks.push_back(clicks);
         DevToolsReactorPublished::Hook filter;
         filter.name = L"filter";
-        filter.indexed = false;
+        filter.index = 1;   // dropped, as the next hook has none
         filter.line = 74;
         vrow.hooks.push_back(filter);
         filter.name = L"unplaced";
+        filter.indexed = false;
         filter.line = 0;
         vrow.hooks.push_back(filter);
         g_reactorAnnotations[7001] = vrow;

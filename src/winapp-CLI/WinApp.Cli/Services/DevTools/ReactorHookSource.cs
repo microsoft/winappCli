@@ -391,7 +391,8 @@ internal static partial class ReactorHookSource
     /// <summary>
     /// The component with the hook names its definition's C# gives, when Reactor recorded none, and the answer JSON with
     /// them: a hook named as a password is redacted and not settable. When Reactor recorded names DevTools couldn't place,
-    /// none are read, but every text value is hidden if one of them holds a password. Null when nothing changes.
+    /// none are read, but every text value is hidden if one of them holds a password, or may when no hook has a name.
+    /// Null when nothing changes.
     /// </summary>
     internal static (ReactorComponentState State, string Json)? Apply(ReactorComponentState state, string json, string? start = null)
     {
@@ -410,7 +411,8 @@ internal static partial class ReactorHookSource
             names = unplaced ? null : Names(lines, definition.Line, definition.Column, [.. state.Hooks.Select(h => h.Kind)]);
             passwords = names is null && !unplaced ? [] : PasswordVariables(lines, definition.Line, definition.Column);
             namesSecret = unplaced
-                ? state.UnindexedHooks.Any(h => DevToolsSecrets.IsSecretName(h.Name) || passwords.Contains(h.Name, StringComparer.Ordinal))
+                ? state.UnindexedHooks.Any(h => DevToolsSecrets.IsSecretName(h.Name) || passwords.Contains(h.Name, StringComparer.Ordinal)) ||
+                  (state.Hooks.All(h => h.Name is null) && NamesSecret(lines, definition.Line, definition.Column))
                 : names is null && NamesSecret(lines, definition.Line, definition.Column);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)

@@ -218,9 +218,10 @@ public class ReactorHookSourceTests
 
     // Reactor recorded `pwd` but DevTools couldn't place it, and only the CLI finds the file.
     [TestMethod]
-    [DataRow("PasswordBox(pwd, setPwd)", true)]
-    [DataRow("TextBox(pwd, setPwd).Enabled(Props.HasPassword)", false)]
-    public void Apply_HidesTextHooks_WhenAnUnplacedHookHoldsAPassword(string element, bool hidden)
+    [DataRow("PasswordBox(pwd, setPwd)", true, true)]
+    [DataRow("TextBox(pwd, setPwd).Enabled(Props.HasPassword)", true, false)]
+    [DataRow("PasswordBox(pwd ?? \"\")", false, true)]
+    public void Apply_HidesTextHooks_WhenAnUnplacedHookHoldsAPassword(string element, bool countNamed, bool hidden)
     {
         var file = Path.Combine(Path.GetTempPath(), $"winapp-hooks-{Guid.NewGuid():N}.cs");
         File.WriteAllText(file, $$"""
@@ -240,7 +241,7 @@ public class ReactorHookSourceTests
             var json = $$"""
                 {"state":"ok","component":{"name":"Login4","kind":"class"},
                  "definition":{"file":{{System.Text.Json.JsonSerializer.Serialize(file)}},"line":4,"column":5},
-                 "hooks":[{"index":0,"kind":"state","type":"int","value":"3","canSet":true,"editable":true,"name":"count"},
+                 "hooks":[{"index":0,"kind":"state","type":"int","value":"3","canSet":true,"editable":true{{(countNamed ? ",\"name\":\"count\"" : "")}}},
                           {"index":1,"kind":"state","type":"string","value":"\"hunter2\"","canSet":true,"editable":true}],
                  "unindexedHooks":[{"name":"dark"},{"name":"pwd"}]}
                 """;
@@ -249,7 +250,7 @@ public class ReactorHookSourceTests
             if (applied is { } result)
             {
                 Assert.IsTrue(result.State.Hooks[1].Redacted && !result.State.Hooks[1].Editable && result.State.Hooks[1].Name is null);
-                Assert.AreEqual("count", result.State.Hooks[0].Name);
+                Assert.AreEqual(countNamed ? "count" : null, result.State.Hooks[0].Name);
                 Assert.DoesNotContain("hunter2", result.Json);
             }
         }

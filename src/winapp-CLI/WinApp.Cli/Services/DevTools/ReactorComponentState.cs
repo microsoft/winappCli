@@ -82,7 +82,7 @@ internal sealed record ReactorComponentState(
         {
             named = [.. Hooks.Where(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase))];
         }
-        if (named.Count == 1)
+        if (named.Count == 1 && !UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.Ordinal)))
         {
             return (named[0], null);
         }
