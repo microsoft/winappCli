@@ -29,19 +29,73 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53023351987",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-53040507330",
+      "sha": "016fc0b159d76c5e0046cd5d8007d2bfc01b3cf7",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T21:23:20.0424514Z",
+      "finishedAt": "2026-12-31T21:35:59.0693399Z",
+      "runDir": null,
+      "prevSha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8265994588",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53040507330",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8263578256",
+    "8265994588"
+  ],
+  "hidden": [
     "8263578256"
   ],
-  "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "MinWidth 3e38 still crashes a TextBox (same as main); PR note says it is accepted",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/016fc0b159d76c5e0046cd5d8007d2bfc01b3cf7/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsInspectorAcceptance.h#L59",
+      "sha": "016fc0b159d76c5e0046cd5d8007d2bfc01b3cf7",
+      "runId": "gh-53040507330",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `016fc0b`** (changes since `f1f8a17`), started 21:23 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `MinWidth 1e39` is refused with \"must be a finite number of 0 or more\", exit 1, and the app keeps running | ✅ | – |\n| `MinWidth 1e39 --type Single` is refused the same way | ✅ | – |\n| `MinWidth 300` still applies (`64 -> 300`) | ✅ | – |\n| `MinWidth 3e38` on a `TextBox` gets through the check, then crashes the app (`0xc000027b`, same as `main`) | ❌ (minor, not from this PR) | – |",
+        "kind": "delta",
+        "sha": "016fc0b159d76c5e0046cd5d8007d2bfc01b3cf7"
+      },
+      {
+        "kind": "full",
+        "sha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| main: `set-property <control> MinWidth Infinity` crashes the sample app | ✅ | ✅ |\n| PR: same command refuses the value, exit 1, and the app keeps running | ✅ | ✅ |\n| PR: `MinHeight Infinity`, `MinWidth 1e999`, `' +INF '`, `inf --type Single` are refused the same way | ✅ | – |\n| PR: ordinary values still work (`MinWidth 300`, `MinWidth 120`) | ✅ | – |\n| PR: `MinWidth -Infinity` gets the existing \"nonnegative\" message | ✅ | – |\n| PR: `--json` returns `ok:false` with `token: invalid-value` | ✅ | – |\n| PR: `MaxWidth Infinity` still applies and the app keeps running (the CLI says \"could not be confirmed\" on main too) | ✅ | – |\n| PR: typing `Infinity` into MinWidth in the inspector window shows the error and the app keeps running | ✅ | – |"
+      }
+    ],
+    "surface": [
+      {
+        "kind": "full",
+        "sha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
+        "md": "#### Public surface\n| | What | Breaking? |\n|---|---|---|\n| ✏️ Changed | `winapp devtools set-property` and the inspector window: `Infinity` (also `inf`, `1e999`) for `MinWidth`, `MinHeight`, `ItemWidth`, `ItemHeight` and `OpenPaneLength` was accepted and crashed the app → now refused with exit code 1 and \"must be a finite number of 0 or more\" | no |"
+      }
+    ],
     "code": [
       {
         "kind": "full",
@@ -56,25 +110,16 @@
         "md": "#### What changed, for the user\n![On main, setting MinWidth to Infinity crashes the app; on this PR, DevTools refuses it and the app keeps running](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main accepts MinWidth Infinity, then no app has DevTools attached because the app crashed](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![The PR refuses MinWidth Infinity and get-property still shows MinWidth 0](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after-term.png?raw=true)\n\n**After · this PR, in the inspector window**\n\n![The DevTools inspector window shows the same error under MinWidth, and the app is still running](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after-inspector.png?raw=true)\n</details>"
       }
     ],
-    "tested": [
-      {
-        "kind": "full",
-        "sha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| main: `set-property <control> MinWidth Infinity` crashes the sample app | ✅ | ✅ |\n| PR: same command refuses the value, exit 1, and the app keeps running | ✅ | ✅ |\n| PR: `MinHeight Infinity`, `MinWidth 1e999`, `' +INF '`, `inf --type Single` are refused the same way | ✅ | – |\n| PR: ordinary values still work (`MinWidth 300`, `MinWidth 120`) | ✅ | – |\n| PR: `MinWidth -Infinity` gets the existing \"nonnegative\" message | ✅ | – |\n| PR: `--json` returns `ok:false` with `token: invalid-value` | ✅ | – |\n| PR: `MaxWidth Infinity` still applies and the app keeps running (the CLI says \"could not be confirmed\" on main too) | ✅ | – |\n| PR: typing `Infinity` into MinWidth in the inspector window shows the error and the app keeps running | ✅ | – |"
-      }
-    ],
     "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>PR build, portable exe, on `016fc0b`: `1e39` is refused and the app keeps running, `300` still applies, and `3e38` still crashes the app (the minor finding)</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR build portable exe on the unpackaged sample app: set-property TextInput MinWidth 1e39 (refused, app still running), 1e39 --type Single (refused), MinWidth 300 (applied), then MinWidth 3e38 (app exits: minor finding)](https://github.com/microsoft/winappCli/blob/e6be89b96dd4eb81093c92a323aab5cdd93ad441/pr-1681/016fc0b-53040507330/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e6be89b96dd4eb81093c92a323aab5cdd93ad441/pr-1681/016fc0b-53040507330/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/e6be89b96dd4eb81093c92a323aab5cdd93ad441/pr-1681/016fc0b-53040507330/r1-after.mp4?raw=true)</sub>",
+        "kind": "delta",
+        "sha": "016fc0b159d76c5e0046cd5d8007d2bfc01b3cf7"
+      },
       {
         "kind": "full",
         "sha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Portable exe on main: set-property SubmitButton MinWidth Infinity prints 'write was accepted, but the value could not be read back'; the sample app window disappears and Get-Process reports it crashed](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Portable exe on the PR: the same command prints 'must be a finite number of 0 or more'; the app stays open and Get-Process lists it](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: MSIX winapp alias on main: same steps; the app crashes](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: MSIX winapp alias on the PR: same steps; the value is refused and the app keeps running](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 20 s)](https://github.com/microsoft/winappCli/blob/01404a2d6be2ebce393bb10c5f4609218c2e416d/pr-1681/f1f8a17-53023351987/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
-      }
-    ],
-    "surface": [
-      {
-        "kind": "full",
-        "sha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
-        "md": "#### Public surface\n| | What | Breaking? |\n|---|---|---|\n| ✏️ Changed | `winapp devtools set-property` and the inspector window: `Infinity` (also `inf`, `1e999`) for `MinWidth`, `MinHeight`, `ItemWidth`, `ItemHeight` and `OpenPaneLength` was accepted and crashed the app → now refused with exit code 1 and \"must be a finite number of 0 or more\" | no |"
       }
     ]
   },

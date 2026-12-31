@@ -1,0 +1,114 @@
+{
+  "kind": "delta",
+  "previous_sha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
+  "head_sha": "016fc0b159d76c5e0046cd5d8007d2bfc01b3cf7",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "MinWidth 3e38 still crashes a TextBox (same as main); PR note says it is accepted",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/016fc0b159d76c5e0046cd5d8007d2bfc01b3cf7/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsInspectorAcceptance.h#L59",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 1.0
+    }
+  ],
+  "previous_findings_status": [],
+  "sections": {
+    "surface": {
+      "action": "carry",
+      "why": "the new commit changes no command, option or output field"
+    },
+    "user": {
+      "action": "carry",
+      "why": "this push didn't change what users see for Infinity; 1e39 now gets the same error"
+    },
+    "code": {
+      "action": "carry",
+      "why": "same component and flow; the check now converts to float before testing for infinity"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "new AFTER clip for 1e39 on the PR build"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "live checks for the values this commit changes"
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "surfaces": "skipped (delta changes one numeric check and its test rows; no command, docs, security or packaging surface)",
+    "cross_round": "skipped (no family raised a blocking finding)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family / correctness-and-tests on delta"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family pass on delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family pass on delta"
+    }
+  ],
+  "live_test": "done",
+  "reason": "AFTER portable exe only (delta rules): 1e39 Double/Single refused, 300 applies, 3e38 probed",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 30.5,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "PR build portable exe on the unpackaged sample app: set-property TextInput MinWidth 1e39 (refused, app still running), 1e39 --type Single (refused), MinWidth 300 (applied), then MinWidth 3e38 (app exits: minor finding)"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 3,
+    "live test": 7,
+    "writing": 3
+  },
+  "problems_hit": [
+    "first recording ran too fast and hid the app behind the terminal; re-recorded once with the app moved right and pauses between commands",
+    "a Windows 'temporary paging file' system dialog was on the desktop; covered by the terminal in the clip"
+  ],
+  "assumptions": [
+    "Sample app run unpackaged and self-contained (side users can't deploy Windows App Runtime packages); the crash and the refusal are in the DevTools write path, not packaging-dependent",
+    "MSIX not retested: the commit doesn't touch packaging, manifest, install or alias",
+    "BEFORE not re-run per delta rules; 3e38 being accepted on main follows from main having no finite-value check",
+    "3e38 crash classed minor: pre-existing on main, no new trigger path, and covered by the size-limit gap the PR lists as still open",
+    "CI run 53024906784 built head 016fc0b (commit 19:24:24Z, run started 19:24)"
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

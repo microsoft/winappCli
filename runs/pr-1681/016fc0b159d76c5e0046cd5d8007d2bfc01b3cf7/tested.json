@@ -1,0 +1,6 @@
+[
+  {"check": "PR build: MinWidth 1e39 (Double) refused with 'must be a finite number of 0 or more', exit 1, app keeps running", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4, media/r1-after-term.png"},
+  {"check": "PR build: MinWidth 1e39 --type Single refused the same way", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4, media/r1-after-term.png"},
+  {"check": "PR build: MinWidth 300 still applies (64 -> 300)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4"},
+  {"check": "PR build: MinWidth 3e38 on TextBox passes the check but crashes the app (0xc000027b in Microsoft.UI.Xaml.dll); same as main, size limit out of this PR's scope", "exe": "fail", "msix": "n/a", "evidence": "media/r1-after.mp4; Application Error event 1000 at 21:30:39; reproduced twice"}
+]
