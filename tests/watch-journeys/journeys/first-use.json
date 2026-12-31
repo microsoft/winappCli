@@ -1,0 +1,43 @@
+{
+  "id": "first-use",
+  "title": "A new object field on a view model the app already made is set up on first use (Q20)",
+  "app": "winui",
+  "project": "App",
+  "process": "TodoBench",
+  "steps": [
+    {
+      "id": "fu-field", "row": 28, "title": "New readonly List field on the existing view model, read under lock: it applies",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    private string _title = \"Team\";", "text": "    private string _title = \"Team\";\n    private readonly System.Collections.Generic.List<string> _log = new();" },
+        { "file": "App/Models.cs", "op": "replace", "find": "    private void Raise(", "text": "    public string Log(string entry) { lock (_log) { _log.Add(entry); return $\"log {_log.Count}\"; } }\n\n    private void Raise(" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        StatusText.Text = Greeting();", "text": "        StatusText.Text = Vm.Log(Greeting());" }
+      ],
+      "expect": { "v1": "live+note", "reason": "ContactsVm\\._log is new: objects that already exist set it up the first time they use it", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "log 1" }, { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "log 2" } ],
+      "note": "Before: restart needed (\"ContactsVm._log is new, and objects that already exist would have it null\")"
+    },
+    {
+      "id": "fu-later-edit", "row": 28, "title": "Then edit the method that reads it: the list it made is kept",
+      "file": "App/Models.cs", "op": "replace", "find": "return $\"log {_log.Count}\";", "text": "return $\"entries {_log.Count}\";",
+      "expect": { "v1": "live", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "HelloButton" }, { "assert": "text-equals", "target": "StatusText", "value": "entries 3" } ]
+    },
+    {
+      "id": "fu-property", "row": 28, "title": "New get-only collection property on the existing view model: it applies",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    public ObservableCollection<Contact> Contacts { get; } = [];", "text": "    public ObservableCollection<Contact> Contacts { get; } = [];\n    public ObservableCollection<int> Picks { get; } = [];" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"clicks {_clicks}\";", "text": "        Vm.Picks.Add(_clicks);\n        CountText.Text = $\"picks {Vm.Picks.Count}\";" }
+      ],
+      "expect": { "v1": "live+note", "reason": "ContactsVm\\.Picks is new: objects that already exist set it up the first time they use it", "today": "applied" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "picks 1" } ]
+    },
+    {
+      "id": "fu-app-type", "row": 28, "title": "A new field made by the app's own constructor still needs a restart",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    private string _title = \"Team\";", "text": "    private string _title = \"Team\";\n    private readonly Contact _pinned = new();" },
+        { "file": "App/Models.cs", "op": "replace", "find": "    private void Raise(", "text": "    public string Pinned() => _pinned.Name;\n\n    private void Raise(" }
+      ],
+      "expect": { "v1": "restart-needed", "reason": "ContactsVm\\._pinned is new, and objects that already exist would have it null", "today": "restart-needed" }
+    }
+  ]
+}

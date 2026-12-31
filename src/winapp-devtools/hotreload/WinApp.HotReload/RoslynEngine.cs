@@ -193,6 +193,8 @@ internal sealed class RoslynEngine : ICSharpEngine
 
     private Task _warmUp = Task.CompletedTask;
 
+    private readonly FirstUse _firstUse = new();
+
     private Project Project => _solution.GetProject(_projectId)!;
 
     public async Task<CSharpResult> ApplyAsync(CSharpChange change, CancellationToken cancellationToken)
@@ -254,6 +256,12 @@ internal sealed class RoslynEngine : ICSharpEngine
         if (initializerRestart is not null)
         {
             return CSharpResult.Restart(initializerRestart);
+        }
+        (_solution, var firstUseRestart) = await _firstUse.GuardAsync(_solution, _committed, cancellationToken).ConfigureAwait(false);
+        if (firstUseRestart is not null)
+        {
+            _solution = _committed;
+            return CSharpResult.Restart(firstUseRestart);
         }
 
         var updates = await UpdatesAsync(cancellationToken).ConfigureAwait(false);
@@ -637,7 +645,9 @@ internal sealed class RoslynEngine : ICSharpEngine
                         // A new object-typed member is null in a service or view model the app already made, and code reading it
                         // then crashes the app (T1-002). A page or UserControl on screen is made again; a null string shows as empty.
                         var memberType = (member as IFieldSymbol)?.Type ?? ((IPropertySymbol)member).Type;
-                        notes.Add(old is null && !member.IsStatic && memberType is { IsReferenceType: true, SpecialType: not SpecialType.System_String } &&
+                        notes.Add(old is null && _firstUse.Has(member.ToDisplayString())
+                            ? $"{symbol.Name}.{member.Name} is new: objects that already exist set it up the first time they use it"
+                            : old is null && !member.IsStatic && memberType is { IsReferenceType: true, SpecialType: not SpecialType.System_String } &&
                             initializer is not ("null" or "null!" or "default" or "default!") && !IsUi(symbol)
                             ? $"{symbol.Name}.{member.Name} is new, and objects that already exist would have it null{RestartsTheApp}"
                             : member.IsStatic
@@ -693,7 +703,8 @@ internal sealed class RoslynEngine : ICSharpEngine
 
     public bool Has(string path, string text) => _pendingGenerated.TryGetValue(path, out var pending)
         ? pending == text
-        : ProjectOf(path)?.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } document && document.TryGetText(out var current) && current.ToString() == text;
+        : ProjectOf(path)?.Documents.FirstOrDefault(d => SamePath(d.FilePath, path)) is { } document && document.TryGetText(out var current) &&
+            (_firstUse.Saved(path, current.ToString()) ?? current.ToString()) == text;
 
     public async Task<byte[]?> AppImageAsync(IReadOnlyList<string> files, CancellationToken cancellationToken, string? library = null)
     {
@@ -782,7 +793,7 @@ internal sealed class RoslynEngine : ICSharpEngine
             var existing = project.Documents.FirstOrDefault(d => SamePath(d.FilePath, path));
             var saved = await ReadSharedAsync(path, cancellationToken).ConfigureAwait(false);
             var old = existing is null ? null : await existing.GetTextAsync(cancellationToken).ConfigureAwait(false);
-            if (old is not null && old.ToString() == saved)
+            if (old is not null && (_firstUse.Saved(path, old.ToString()) ?? old.ToString()) == saved)
             {
                 continue;
             }
