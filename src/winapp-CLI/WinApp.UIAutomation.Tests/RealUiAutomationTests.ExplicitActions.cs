@@ -425,7 +425,7 @@ public partial class RealUiAutomationTests
     }
 
     [TestMethod]
-    public async Task ExplicitAction_IndeterminateCheckboxThatRejectsChanges_FailsAfterTwoToggles()
+    public async Task ExplicitAction_IndeterminateCheckboxThatRejectsChanges_FailsWithoutTogglingAgain()
     {
         using var fx = new UiaTestFixture();
         var svc = NewService();
@@ -443,8 +443,8 @@ public partial class RealUiAutomationTests
 
         var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(
             () => svc.InvokeAsync(target, check, UiInvokeAction.ToggleOn, CancellationToken.None));
-        Assert.Contains("after 2 toggle(s)", error.Message);
-        Assert.AreEqual(2, fx.OnUiThread(() => attempts));
+        Assert.Contains("after 1 toggle(s)", error.Message);
+        Assert.AreEqual(1, fx.OnUiThread(() => attempts));
         Assert.AreEqual(CheckState.Indeterminate, fx.OnUiThread(() => fx.TriCheck.CheckState));
     }
 

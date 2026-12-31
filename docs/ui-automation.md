@@ -815,11 +815,11 @@ one element.
 | `toggle-on` / `toggle-off` | Read ToggleState; succeed without changing an already-correct state, otherwise toggle and verify |
 | `expand` / `collapse` | ExpandCollapsePattern.Expand / Collapse |
 
-For `toggle-on` and `toggle-off`, a starting `Indeterminate` state allows at most
-two transitions, checking the state after each. Other starting states allow one
-transition. If the requested state is not reached, the command fails rather than
-continuing to toggle. A failed verification can leave the control changed; read
-`ToggleState` before deciding what to do next.
+After toggling, `toggle-on` and `toggle-off` wait up to 1 second for the control
+to report the requested state. They toggle once, or a second time only if the
+control started as `Indeterminate` and the first toggle changed it to the opposite
+state. Otherwise the command fails. A failed command can leave the control
+changed; read `ToggleState` before deciding what to do next.
 
 Without `--action` and without filters, the automatic behavior is unchanged: try
 InvokePattern, TogglePattern, SelectionItemPattern, then ExpandCollapsePattern
