@@ -330,4 +330,84 @@ function Set-ReviewCheck($Cfg, [string]$Sha, [string]$Phase, [string]$Key = '', 
   } catch { Write-Status 'check failed' }
 }
 
+# --- Public CLI surface (main build vs PR build) ------------------------------------------------------------------
+# Flattens `winapp --cli-schema` output into one record per command, option and argument, without help text.
+function Get-CliSurface($schema) {
+  $acc = [ordered]@{}
+  $get = { param($d, $k) if ($d -is [Collections.IDictionary] -and $d.Contains($k)) { $d[$k] } else { $null } }
+  $one = { param($v) if ($null -eq $v) { '' } elseif ($v -is [Collections.IEnumerable] -and $v -isnot [string]) { (@($v | ForEach-Object { "$_" }) | Sort-Object) -join ', ' } else { "$v" } }
+  $walk = {
+    param($node, [string]$path)
+    $acc["command|$path|"] = [ordered]@{ kind = 'command'; command = $path; name = ''; hidden = [bool](& $get $node 'hidden'); props = [ordered]@{ aliases = (& $one (& $get $node 'aliases')) } }
+    foreach ($section in 'options', 'arguments') {
+      $items = & $get $node $section
+      if ($items -isnot [Collections.IDictionary]) { continue }
+      foreach ($n in $items.Keys) {
+        $o = $items[$n]; $ar = & $get $o 'arity'
+        $props = [ordered]@{
+          aliases = (& $one (& $get $o 'aliases')); type = "$(& $get $o 'valueType')"
+          default = $(if (& $get $o 'hasDefaultValue') { & $one (& $get $o 'defaultValue') } else { '' })
+          required = "$([bool](& $get $o 'required'))"; values = "$(& $get $o 'helpName')"; arity = "$(& $get $ar 'minimum')..$(& $get $ar 'maximum')"
+        }
+        $kind = $section.TrimEnd('s')
+        $acc["$kind|$path|$n"] = [ordered]@{ kind = $kind; command = $path; name = "$n"; hidden = [bool](& $get $o 'hidden'); props = $props }
+      }
+    }
+    $subs = & $get $node 'subcommands'
+    if ($subs -is [Collections.IDictionary]) { foreach ($n in $subs.Keys) { & $walk $subs[$n] "$path $n" } }
+  }
+  & $walk $schema "$(if (& $get $schema 'name') { & $get $schema 'name' } else { 'winapp' })"
+  $acc
+}
+
+# What the PR changes in the CLI's public surface. Each change: change (added|removed|changed), kind (command|option|
+# argument), command, name, details (one line per changed property), breaking, why. Children of an added or removed
+# command are folded into that command's line. Help text is ignored.
+function Compare-CliSchema($Before, $After) {
+  $b = Get-CliSurface $Before; $a = Get-CliSurface $After
+  $out = [Collections.Generic.List[object]]::new()
+  $under = { param($r, $cmds) foreach ($c in $cmds) { if ($r.command -eq $c -or $r.command.StartsWith("$c ")) { if (-not ($r.kind -eq 'command' -and $r.command -eq $c)) { return $true } } }; $false }
+  $newCmds = @($a.Keys | Where-Object { $_ -like 'command|*' -and -not $b.Contains($_) } | ForEach-Object { $a[$_].command })
+  $goneCmds = @($b.Keys | Where-Object { $_ -like 'command|*' -and -not $a.Contains($_) } | ForEach-Object { $b[$_].command })
+  $children = { param($set, [string]$cmd) @($set.Values | Where-Object { $_.kind -ne 'command' -and $_.command -eq $cmd -and -not $_.hidden } | ForEach-Object { $_.name }) }
+  foreach ($k in $a.Keys) {
+    if ($b.Contains($k)) { continue }
+    $r = $a[$k]
+    if (& $under $r $newCmds) { continue }
+    $req = $r.kind -eq 'argument' -and $r.props.arity -match '^[1-9]' -or $r.kind -eq 'option' -and $r.props.required -eq 'True'
+    $d = @(); if ($r.kind -eq 'command') { $c = @(& $children $a $r.command); if ($c.Count) { $d += "options and arguments: $($c -join ', ')" } }
+    elseif ($r.props.aliases) { $d += "aliases: $($r.props.aliases)" }
+    $out.Add([ordered]@{ change = 'added'; kind = $r.kind; command = $r.command; name = $r.name; details = $d; hidden = $r.hidden
+        breaking = [bool]$req; why = $(if ($req) { "new required $($r.kind): existing commands that don't pass it stop working" } else { '' }) })
+  }
+  foreach ($k in $b.Keys) {
+    if ($a.Contains($k)) { continue }
+    $r = $b[$k]
+    if (& $under $r $goneCmds) { continue }
+    $out.Add([ordered]@{ change = 'removed'; kind = $r.kind; command = $r.command; name = $r.name; details = @(); hidden = $r.hidden
+        breaking = -not $r.hidden; why = $(if ($r.hidden) { 'it was hidden' } else { "scripts that use this $($r.kind) stop working" }) })
+  }
+  foreach ($k in $a.Keys) {
+    if (-not $b.Contains($k)) { continue }
+    $x = $b[$k]; $y = $a[$k]; $d = @(); $why = @()
+    foreach ($p in $y.props.Keys) {
+      $o = "$($x.props[$p])"; $n = "$($y.props[$p])"
+      if ($o -ceq $n) { continue }
+      $d += "$p`: $(if ($o) { $o } else { '(none)' }) → $(if ($n) { $n } else { '(none)' })"
+      switch ($p) {
+        'aliases' { $lost = @($o -split ', ' | Where-Object { $_ -and $_ -notin @($n -split ', ') }); if ($lost) { $why += "alias $($lost -join ', ') removed" } }
+        'type' { $why += 'value type changed' }
+        'default' { $why += 'default changed: existing commands behave differently' }
+        'required' { if ($n -eq 'True') { $why += 'now required' } }
+        'arity' { $why += 'number of values changed' }
+        'values' { $lost = @($o -split '\|' | Where-Object { $_ -and $_ -notin @($n -split '\|') }); if ($lost) { $why += "value $($lost -join ', ') removed" } }
+      }
+    }
+    if ($x.hidden -ne $y.hidden) { $d += "hidden: $($x.hidden) → $($y.hidden)" }
+    if (-not $d.Count) { continue }
+    $out.Add([ordered]@{ change = 'changed'; kind = $y.kind; command = $y.command; name = $y.name; details = $d; hidden = $y.hidden
+        breaking = [bool]$why.Count; why = ($why -join '; ') })
+  }
+  $out.ToArray()
+}
 Export-ModuleMember -Function *

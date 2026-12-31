@@ -12,6 +12,7 @@ Produce the complete review package for **PR #{{PR}} of microsoft/winappCli** (h
 - `{{OUT}}/inputs/pr.json` holds the PR title, body, author, changed files, and CI status. Read the PR body: it says what the change does and how to see it.
 - CI builds: `{{BUILDS}}` contains `main/` (BEFORE) and `pr/` (AFTER), each with `cli-binaries/` and `msix-packages/` when available. `{{BUILDS}}/README.txt` says what is there.
 - **CI facts (read-only, already fetched):** `{{OUT}}/inputs/ci/summary.md` lists every check, its result, and whether the PR merges cleanly with `main`. `{{OUT}}/inputs/ci/*.log` hold the failing part of each failed job. **If any check failed or the PR has conflicts, find the cause from these files and report it as a finding, with the failing test or step names.**
+- **Public CLI surface, already diffed:** `{{OUT}}/inputs/surface-diff.json`. With `"source": "cli-schema"`, `changes` lists every command, option and argument the PR build adds, removes or changes compared with the main build (from each build's `winapp --cli-schema`, run as the side users), each with `breaking` and `why`. Read its `note`: drop a change the PR's own diff (`origin/main...HEAD`) doesn't explain. With `"source": "diff-only"`, the builds weren't run (`reason` says why): find CLI changes from the diff.
 - **Eligibility: {{ELIGIBILITY}}**
 {{DELTA}}
 ## Steps
@@ -105,6 +106,13 @@ Write `{{OUT}}/comment.md`: the exact markdown the bot would post, in this layou
 - <one line each, with a link>
 </details>
 
+#### Public surface
+| | What | Breaking? |
+|---|---|---|
+| 🆕 Added | `winapp package --if-exists <error\|overwrite\|skip>`: what to do when the certificate file already exists | no |
+| ✏️ Changed | `winapp init --setup-sdks`: default `stable` → `none` | ⚠️ yes: `winapp init` no longer installs SDKs unless asked |
+| 🗑️ Removed | `WINAPP_FOO` environment variable | ⚠️ yes: scripts that set it are ignored |
+
 #### What changed, for the user
 ![<one line: what a user sees change>](media/whatchanged.png)
 
@@ -125,6 +133,11 @@ Write `{{OUT}}/comment.md`: the exact markdown the bot would post, in this layou
 ```mermaid
 <contents of architecture.mmd>
 ```
+
+**How it works now**
+- ✏️ <component>: <before> → <after>, e.g. "✏️ `PackageCommand`: always created a new certificate → reads `--if-exists` first and may keep the old one">
+- 🆕 <new path or condition, e.g. "🆕 `CertificateService.Replace`: deletes the old .pfx before writing the new one">
+- 🗑️ <removed path>
 
 <details><summary><b>How it flows</b> · <the changed steps in one line, each with its tag, e.g. "✏️ the suggestion adds --if-exists overwrite · 🆕 Settings page writes the preference"></summary>
 
@@ -170,6 +183,8 @@ media/after-msix.mp4
 Rules for the comment:
 - **Blocking rule.** A finding may be **🟠 Blocking** only if (a) it was reproduced live, or (b) one model family raised it and a different family confirmed it (in the cross round). A finding the review would otherwise call blocking that meets neither goes in Findings as **🟡 Needs a human check**, with the same Show me · why · fix, and does **not** count toward the ⚠️ verdict or the Next → line. Minor findings stay minor.
 - With zero blocking findings, write "None blocking ✅" under Findings (above any 🟡 items) and drop the empty sections.
+- **Public surface** is always there, right after Findings, describing the whole PR at its head. It lists what a user, script or tool outside this repo can depend on: CLI commands, options, defaults and aliases; exit codes; `--json` output shape; config keys, `winapp.yaml` and the manifest schema; environment variables; MSBuild properties and targets; npm and NuGet package APIs; the DevTools protocol (`winapp devtools call` methods); and skills and plugins. One row per item, in plain words: 🆕 Added, ✏️ Changed (say from → to) or 🗑️ Removed, and **Breaking?** `no` or `⚠️ yes: <who breaks, in a few words>`. Use `inputs/surface-diff.json` for the CLI rows, and the diff for the rest. With nothing changed, write only the line `No public surface changes.` If `surface-diff.json` says `diff-only`, add `<sub>From the code diff only: <its reason>.</sub>` under the table or line. **A breaking change is only flagged here (⚠️). Don't make it a finding** for being breaking; a finding is still right if the change is also a bug.
+- **How it works now:** 3–6 bullets under the architecture diagram, always shown (not folded), for reviewers: how the mechanics changed, as before → after (which component now does what, new or removed paths, changed order or conditions), each tagged 🆕/✏️/🗑️ like the diagram, with component names in backticks. Keep **💡 Explain it simply** as it is: that one is for newcomers, this one is for reviewers.
 - **Finding markers.** End the first line of every finding (the 🟠/🟡 line, and each minor bullet) with `<!-- finding <id> -->`, using its `id` from meta.json. The worker puts rating boxes under each finding by that marker; don't add your own checkboxes.
 - **Next → matches the label** the worker sets from the findings: ⚠️/⛔ → `changes requested` (start with the author); ✅ with 🟡 items → `needs human check` (start with "A maintainer checks …"); ✅ with none → `approve recommended` (start with "A maintainer can approve"). For a code-only review waiting on CI approval: "A maintainer approves this PR's CI run; …". The worker replaces a Next → line that names the wrong side.
 - With static-only eligibility, replace the Before → after and Tested live sections with one line, and drop "What changed, for the user" (no live evidence). If CI is waiting for approval (`action_required`), use exactly: `⏸️ Code-only review. A maintainer needs to approve this PR's CI run; then a full review with a live test runs automatically.` Otherwise: `⏸️ Not run: <why>`.
@@ -188,6 +203,7 @@ Write `{{OUT}}/meta.json` with:
 - `videos`: one entry per clip, `{ "file": "media/...", "build": "main|pr", "install": "exe|msix", "recorder": "vm_record|window", "why_fallback": "<only for window>", "seconds": <length>, "strip_check": "pass|fail: <why>|skipped: <why>", "key_moment": <seconds into the clip where the before/after difference is clearest; a short animated preview around it is shown inline>, "what": "<the steps it shows>" }`, and `recording_gaps` (array; the exact command and error for each clip you couldn't record);
 - `ci_approval`: `"safe"`, `"look"` or `"n/a"` (n/a when CI isn't waiting for approval), and `ci_approval_reasons` (array of short strings, with file paths);
 - `annotations`: one entry per annotated image (see step 3); `[]` if none;
+- `surface`: `{ "source": "cli-schema|diff-only", "rows": <rows in Public surface>, "breaking": <rows marked ⚠️> }`;
 - `infra_error`: only when vmlab itself failed and made the live test impossible (the exact error); otherwise omit it;
 - `minutes_by_phase` (review, live test, writing);
 - `problems_hit` (array of short strings);

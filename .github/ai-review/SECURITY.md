@@ -51,7 +51,7 @@ enforces them (not the prompt):
 ## PR code runs as a different Windows user
 
 The review runner gets two standard local users: `rvbefore` (the `main` build) and `rvafter` (the PR build).
-`review/host/rv-exec.ps1` starts PR code as one of them with `CreateProcessWithLogonW` and no environment block, so
+`review/host/rv-exec.ps1` starts PR code as one of them (the live test, and each build's `winapp --cli-schema` for `review/host/surface-diff.ps1`) with `CreateProcessWithLogonW` and no environment block, so
 nothing from the agent's environment is copied. Windows then enforces:
 
 - **No access to the token holders.** Copilot runs as the runner account at High integrity; `OpenProcess` from a side
