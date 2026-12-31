@@ -1320,6 +1320,7 @@ extends:
                     winapp-CLI/WinApp.UIAutomation/bin/Release/**/Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.dll
                     winapp-CLI/WinApp.UIAutomation.Recording/bin/Release/**/Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation.Recording.dll
                     winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers/bin/Release/**/Microsoft.WindowsAppSDK.Analyzers.dll
+                    winapp-Analyzer/Microsoft.WindowsAppSDK.Analyzers.CodeFixes/bin/Release/**/Microsoft.WindowsAppSDK.Analyzers.CodeFixes.dll
                   UseMinimatch: true
                   signConfigType: inlineSignParams
                   inlineOperation: |

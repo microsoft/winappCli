@@ -28,6 +28,7 @@
           Condition="'$(WindowsAppSDKProvidesWinUIAnalyzer)' == 'true'">
     <ItemGroup>
       <Analyzer Remove="@(Analyzer->WithMetadataValue('Filename','Microsoft.WindowsAppSDK.Analyzers'))" />
+      <Analyzer Remove="@(Analyzer->WithMetadataValue('Filename','Microsoft.WindowsAppSDK.Analyzers.CodeFixes'))" />
     </ItemGroup>
   </Target>
 
