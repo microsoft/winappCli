@@ -400,7 +400,8 @@ internal class UiTouchCommand : Command, IShortDescription, IHelpExamples
 
                     prep = PointerCommandSupport.TryPrepareInjection(
                         uiAutomation, foregroundGuard, targetHwnd, points, "touch", "touch", logger, json);
-                    if (!prep.Ok)
+                    if (!prep.Ok
+                        || (at is null && !UiInjectionReporting.TryEnsureReachable(targetHwnd, start, logger, json, "touch")))
                     {
                         return 1;
                     }

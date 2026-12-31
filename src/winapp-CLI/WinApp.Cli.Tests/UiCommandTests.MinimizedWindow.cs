@@ -193,6 +193,77 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    [DataRow("disabled", "click", "OK")]
+    [DataRow("disabled", "hover", "OK")]
+    [DataRow("disabled", "drag", "OK", "10,10")]
+    [DataRow("disabled", "scroll", "OK", "--wheel", "-1")]
+    [DataRow("disabled", "send-keys", "enter", "--via", "send-input")]
+    [DataRow("covered", "click", "OK")]
+    [DataRow("covered", "hover", "OK")]
+    [DataRow("covered", "drag", "10,10", "OK")]
+    [DataRow("covered", "scroll", "OK", "--wheel", "-1")]
+    [DataRow("covered", "touch", "OK")]
+    [DataRow("covered", "pen", "OK")]
+    public async Task ScreenInput_NamedElementBlockedByAnotherWindow_SendsNothing(string blocked, string verb, params string[] args)
+    {
+        var (exitCode, inputs) = await RunWithBlockedElementAsync(blocked, verb, args);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual(0, inputs);
+    }
+
+    [TestMethod]
+    [DataRow("disabled", "click", "--at", "120,110")]
+    [DataRow("covered", "click", "--at", "120,110")]
+    [DataRow("covered", "drag", "10,10", "120,110")]
+    [DataRow("covered", "touch", "--at", "120,110")]
+    [DataRow("covered", "pen", "--at", "120,110")]
+    [DataRow("covered", "send-keys", "enter", "--via", "send-input")]
+    public async Task ScreenInput_NoNamedElementUnderAnotherWindow_StillWorks(string blocked, string verb, params string[] args)
+    {
+        var (exitCode, inputs) = await RunWithBlockedElementAsync(blocked, verb, args);
+
+        Assert.AreEqual(0, exitCode, ConsoleStdErr.ToString());
+        Assert.AreNotEqual(0, inputs);
+    }
+
+    private async Task<(int ExitCode, int Inputs)> RunWithBlockedElementAsync(string blocked, string verb, string[] args)
+    {
+        _fakeTargetResolver.TargetResult.WindowHandle = 4242;
+        _fakeUia.FindSingleResult = new UiElement
+        {
+            Id = "e0", Type = "Button", Selector = "OK", X = 100, Y = 100, Width = 40, Height = 20, WindowHandle = 4242,
+        };
+        System.CommandLine.Command command = verb switch
+        {
+            "click" => GetRequiredService<UiClickCommand>(),
+            "hover" => GetRequiredService<UiHoverCommand>(),
+            "drag" => GetRequiredService<UiDragCommand>(),
+            "scroll" => GetRequiredService<UiScrollCommand>(),
+            "touch" => GetRequiredService<UiTouchCommand>(),
+            "pen" => GetRequiredService<UiPenCommand>(),
+            _ => GetRequiredService<UiSendKeysCommand>(),
+        };
+        var disabled = UiInjectionReporting.s_isWindowDisabled;
+        var covering = UiInjectionReporting.s_getCoveringWindow;
+        UiInjectionReporting.s_isWindowDisabled = hwnd => blocked == "disabled" && hwnd == 4242;
+        UiInjectionReporting.s_getCoveringWindow = (hwnd, point) =>
+            blocked == "covered" && hwnd == 4242 && point == new PointerPoint(120, 110) ? 777 : 0;
+        try
+        {
+            var exitCode = await ParseAndInvokeWithCaptureAsync(command, [.. args, "-a", "calculator"]);
+            return (exitCode, _fakeMouse.ClickCalls.Count + _fakeMouse.HoverCalls.Count + _fakeMouse.DragCalls.Count
+                + _fakeMouse.ScrollWheelCalls.Count + _fakeMouse.MoveCursorCalls.Count + _fakeKeyboard.SendCalls.Count
+                + _fakePointer.TouchCalls.Count + _fakePointer.PenCalls.Count);
+        }
+        finally
+        {
+            UiInjectionReporting.s_isWindowDisabled = disabled;
+            UiInjectionReporting.s_getCoveringWindow = covering;
+        }
+    }
+
+    [TestMethod]
     public async Task InvokeAndPostMessageKeys_MinimizedTarget_StillWork()
     {
         _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Button", Selector = "OK", X = -31976, Y = -31888, Width = 42, Height = 32 };

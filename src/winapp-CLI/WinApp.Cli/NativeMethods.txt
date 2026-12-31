@@ -56,6 +56,12 @@ GetDpiForWindow
 GetWindowDpiAwarenessContext
 GetAwarenessFromDpiAwarenessContext
 SetForegroundWindow
+mouse_event
+PostMessage
+RegisterWindowMessage
+IsWindowEnabled
+WindowFromPoint
+WINDOW_STYLE
 GetCurrentThreadId
 SetWindowPos
 AttachThreadInput

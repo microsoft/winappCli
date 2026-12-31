@@ -578,6 +578,7 @@ public partial class UiCommandTests
             : ClickModifiers.None, click.Modifiers);
         Assert.Contains(4242L, _fakeDesktopForeground.ForegroundRequests,
             "the session window is brought to the foreground before the click");
+        Assert.IsFalse(_fakeDesktopForeground.LastRequestAllowedRetry, "only ui focus may ask again with mouse input");
         Assert.AreEqual(2, _fakeForeground.Calls.Count, "the foreground guard runs before and after the cursor settles");
         Assert.AreEqual(1, _fakeDesktopLock.DesktopSectionEnters, "the click runs inside a desktop section");
 

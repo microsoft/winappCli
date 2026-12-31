@@ -223,7 +223,9 @@ internal class UiDragCommand : Command, IShortDescription, IHelpExamples
                     // Verify the target STILL holds the foreground as the first gate before the OS-wide drag.
                     if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "drag", dropHwnd: to.Hwnd,
                             errorOut: parseResult.InvocationConfiguration.Error,
-                            gate: "before-cursor", requestDetails: foregroundRequestDetails))
+                            gate: "before-cursor", requestDetails: foregroundRequestDetails)
+                        || !EnsureReachable(from, fromX, fromY)
+                        || !EnsureReachable(to, toX, toY))
                     {
                         return 1;
                     }
@@ -247,7 +249,8 @@ internal class UiDragCommand : Command, IShortDescription, IHelpExamples
                         // Final foreground gate after the awaited confirm read (focus could shift during it).
                         if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "drag", dropHwnd: to.Hwnd,
                                 errorOut: parseResult.InvocationConfiguration.Error,
-                                gate: "before-button-down", requestDetails: foregroundRequestDetails))
+                                gate: "before-button-down", requestDetails: foregroundRequestDetails)
+                            || !EnsureReachable(from, fromX, fromY))
                         {
                             return 1;
                         }
@@ -257,6 +260,10 @@ internal class UiDragCommand : Command, IShortDescription, IHelpExamples
                     }
 
                     mouseInput.Drag(fromX, fromY, toX, toY, rightButton, holdMs, dwellMs, settleMs: dragSettleMs);
+
+                    bool EnsureReachable(Endpoint endpoint, int x, int y) =>
+                        endpoint.Selector is null || UiInjectionReporting.TryEnsureReachable(
+                            endpoint.Hwnd, new PointerPoint(x, y), logger, json, "drag", parseResult.InvocationConfiguration.Error);
                 }
 
                 var button = rightButton ? "right" : "left";

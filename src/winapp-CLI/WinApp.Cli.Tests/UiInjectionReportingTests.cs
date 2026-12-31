@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.Windows.Forms;
 using Microsoft.Extensions.Logging;
 using WinApp.Cli.Helpers;
 
@@ -27,6 +28,46 @@ public class UiInjectionReportingTests
     {
         public ForegroundCheck CheckForeground(long targetHwnd) => outcome;
         public bool IsRemoteSession() => false;
+    }
+
+    [TestMethod]
+    public void IsWindowOrItsPopup_AcceptsMenusButNotDialogsOrOtherApps()
+    {
+        const int Popup = unchecked((int)0x80000000), Caption = 0x00C00000, ToolWindow = 0x80, NoActivate = 0x08000000;
+        List<NativeWindow> windows = [];
+        nint Hidden(int style, nint owner = 0, int exStyle = 0)
+        {
+            var window = new NativeWindow();
+            window.CreateHandle(new CreateParams { Style = style, ExStyle = exStyle, Parent = owner });
+            windows.Add(window);
+            return window.Handle;
+        }
+
+        try
+        {
+            var target = Hidden(Popup | Caption);
+            var menu = Hidden(Popup, target);
+            var submenu = Hidden(Popup, menu);
+            var dialog = Hidden(Popup | Caption, target);
+            var dialogMenu = Hidden(Popup, dialog);
+            var other = Hidden(Popup);
+            var electronDropdown = Hidden(Popup, exStyle: ToolWindow | NoActivate);
+            var palette = Hidden(Popup, exStyle: ToolWindow);
+
+            Assert.IsTrue(UiInjectionReporting.IsWindowOrItsPopup(target, target));
+            Assert.IsTrue(UiInjectionReporting.IsWindowOrItsPopup(menu, target));
+            Assert.IsTrue(UiInjectionReporting.IsWindowOrItsPopup(submenu, target));
+            Assert.IsFalse(UiInjectionReporting.IsWindowOrItsPopup(dialog, target));
+            Assert.IsFalse(UiInjectionReporting.IsWindowOrItsPopup(dialogMenu, target));
+            Assert.IsFalse(UiInjectionReporting.IsWindowOrItsPopup(other, target));
+            Assert.IsTrue(UiInjectionReporting.IsWindowOrItsPopup(electronDropdown, target));
+            Assert.IsFalse(UiInjectionReporting.IsWindowOrItsPopup(palette, target));
+        }
+        finally
+        {
+            windows.Reverse();
+            windows.ForEach(window => window.DestroyHandle());
+        }
     }
 
     private static UiElement Element()

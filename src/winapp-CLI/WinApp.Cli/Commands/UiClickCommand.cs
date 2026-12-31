@@ -268,7 +268,9 @@ internal class UiClickCommand : Command, IShortDescription, IHelpExamples
                     }
 
                     // Verify the target STILL holds the foreground as the first gate before the OS-wide click.
-                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, clickType))
+                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, clickType)
+                        || !UiInjectionReporting.TryEnsureReachable(
+                            targetHwnd, new PointerPoint(stable.CenterX, stable.CenterY), logger, json, clickType))
                     {
                         return 1;
                     }
@@ -288,7 +290,9 @@ internal class UiClickCommand : Command, IShortDescription, IHelpExamples
                     centerY = confirmed.CenterY;
 
                     // Final foreground gate after the awaited confirm read.
-                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, clickType))
+                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, clickType)
+                        || !UiInjectionReporting.TryEnsureReachable(
+                            targetHwnd, new PointerPoint(centerX, centerY), logger, json, clickType))
                     {
                         return 1;
                     }

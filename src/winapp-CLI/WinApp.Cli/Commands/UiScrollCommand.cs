@@ -214,7 +214,9 @@ internal class UiScrollCommand : Command, IShortDescription, IHelpExamples
                             await Task.Delay(100, cancellationToken);
                         }
 
-                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, action))
+                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, action)
+                            || !UiInjectionReporting.TryEnsureReachable(
+                                targetHwnd, new PointerPoint(centerX, centerY), logger, json, action))
                         {
                             return 1;
                         }
@@ -232,7 +234,9 @@ internal class UiScrollCommand : Command, IShortDescription, IHelpExamples
                         centerX = confirmed.CenterX;
                         centerY = confirmed.CenterY;
 
-                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, action))
+                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, action)
+                            || !UiInjectionReporting.TryEnsureReachable(
+                                targetHwnd, new PointerPoint(centerX, centerY), logger, json, action))
                         {
                             return 1;
                         }
