@@ -847,11 +847,11 @@ public class DevToolsSelectorTests
     }
 
     /// <summary>
-    /// In a Reactor app a stale selector usually names a component that is no longer rendered. Listing every live
+    /// In a Reactor app a stale selector names an element that moved or is no longer rendered. Listing every live
     /// Border (most of them template parts) as "the same type at a different place" sends the reader the wrong way.
     /// </summary>
     [TestMethod]
-    public void Resolve_AStaleSlugInAReactorApp_SaysItIsNoLongerRendered_AndListsNoUnrelatedElements()
+    public void Resolve_AStaleSlugInAReactorApp_SaysItMayHaveMoved_AndListsNoUnrelatedElements()
     {
         const string borders = """
             {"matches":[
@@ -867,10 +867,11 @@ public class DevToolsSelectorTests
         var resolved = DevToolsSelector.Resolve(tap, "border-3fad591266");
 
         Assert.IsFalse(resolved.Ok);
-        Assert.Contains("no longer rendered", resolved.Error!);
+        Assert.Contains("may have moved or been removed", resolved.Error!);
         Assert.Contains("winapp devtools search", resolved.Error!);
         Assert.AreEqual(0, resolved.Candidates.Length, "unrelated elements of the same type are not offered");
-        Assert.IsTrue(resolved.Absent, "the search saw the whole app, so `ui wait-for --gone` can say it is gone");
+        Assert.IsTrue(resolved.Stale);
+        Assert.IsFalse(resolved.Absent, "it may have moved, so it may still be on screen");
     }
 
     /// <summary>A slug for an element that is simply gone is refused with rerun guidance, not a near-miss claim.</summary>

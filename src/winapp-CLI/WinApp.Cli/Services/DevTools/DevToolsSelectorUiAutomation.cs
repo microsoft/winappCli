@@ -206,7 +206,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         Resolved? translated = null;
         try
         {
-            translated = selector.Query is { } query ? await TranslateTextAsync(target, query, ct, refuseShared: gone && !isRoot && root is null) : null;
+            translated = selector.Query is { } query ? await TranslateTextAsync(target, query, ct, refuseShared: gone && !isRoot && root is null, gone) : null;
         }
         catch (Exception ex) when (ex.Data.Contains(gone ? NameInDoubtKey : CutShortKey))
         {
@@ -270,9 +270,9 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
 
     // `#name` names a Reactor element's C# variable only: in a XAML app it keeps its `winapp ui` meaning (text), rather
     // than also matching an x:Name or AutomationId, which plain `winapp ui` already searches without the `#`.
-    private async Task<Resolved?> TranslateTextAsync(UiTarget target, string text, CancellationToken ct, bool refuseShared = false) =>
+    private async Task<Resolved?> TranslateTextAsync(UiTarget target, string text, CancellationToken ct, bool refuseShared = false, bool gone = false) =>
         text.Trim() is var trimmed && IsHashName(trimmed) ? await ResolveSlugAsync(target, trimmed[1..], csharpNameOnly: true, ct, refuseShared: true)
-        : IsDevToolsSelector(trimmed) ? await ResolveSlugAsync(target, trimmed, csharpNameOnly: false, ct)
+        : IsDevToolsSelector(trimmed) ? await ResolveSlugAsync(target, trimmed, csharpNameOnly: false, ct, gone: gone)
         : IsCSharpName(trimmed) ? await ResolveSlugAsync(target, trimmed, csharpNameOnly: true, ct, refuseShared)
         : null;
 
@@ -280,9 +280,10 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
     /// The UI Automation slug of the element a DevTools selector names; null when the app has no DevTools attached, so
     /// the text means what it always meant to <c>winapp ui</c> (a name or AutomationId search). With
     /// <paramref name="csharpNameOnly"/>, the text is a Reactor element's C# name only when one rendered element has
-    /// it, and otherwise also keeps its <c>winapp ui</c> meaning.
+    /// it, and otherwise also keeps its <c>winapp ui</c> meaning. With <paramref name="gone"/>, a stale slug throws
+    /// instead, because the element may have moved.
     /// </summary>
-    private async Task<Resolved?> ResolveSlugAsync(UiTarget target, string selector, bool csharpNameOnly, CancellationToken ct, bool refuseShared = false)
+    private async Task<Resolved?> ResolveSlugAsync(UiTarget target, string selector, bool csharpNameOnly, CancellationToken ct, bool refuseShared = false, bool gone = false)
     {
         var tap = TapFor(target);
         if (!File.Exists(@"\\.\pipe\" + DevToolsPipeDiscovery.PipeNameFor(target.ProcessId)) || tap.Hello(cancellationToken: ct) is not { Ok: true } hello)
@@ -305,17 +306,19 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
             {
                 // As without DevTools, the text keeps its `winapp ui` meaning (a name or AutomationId search) when
                 // DevTools looked at the whole app and found no such element, or the app has no Reactor elements.
-                if (resolved.Absent || resolved.RemoteError?.Token == ReactorDescription.AbsentToken)
+                // For --gone, a stale slug is not enough: a keyed row that moved has a new slug but is still on screen.
+                if (resolved.Absent || (resolved.Stale && !gone) || resolved.RemoteError?.Token == ReactorDescription.AbsentToken)
                 {
                     return null;
                 }
                 // A request that failed says nothing about whether the element is there.
                 var incomplete = resolved.Incomplete || resolved.RemoteError is not null;
                 var message = resolved.RemoteError is { } remote ? $"DevTools could not look up '{selector}': {remote.Message}"
+                    : resolved.Stale ? $"Could not tell whether '{selector}' is gone. {resolved.Error}"
                     : resolved.Error ?? $"'{selector}' matched no element.";
                 Exception failure = resolved.Candidates.Length > 0
                     ? Ambiguous(message, resolved.Candidates)
-                    : incomplete ? new InvalidOperationException(message)
+                    : incomplete || resolved.Stale ? new InvalidOperationException(message)
                     : new UiElementNotFoundException(selector);
                 failure.Data[incomplete ? IncompleteKey : DevToolsKey] = true;
                 throw failure;

@@ -541,6 +541,34 @@ public class DevToolsSelectorUiAutomationTests
         Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure), "so ui wait-for --gone does not report it gone");
     }
 
+    [TestMethod]
+    public async Task StaleReactorSlug_IsUnknownForGone_ButStillNotFoundForOtherCommands()
+    {
+        const string movedRow = """
+            {"matches":[{"handle":"77","name":"","type":"Microsoft.UI.Xaml.Controls.Border","id":"5d10e2c4a7","depth":7}],
+             "query":"border","appAuthoredOnly":false,"searchedNodes":40,"censusNodes":40,"truncated":false}
+            """;
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", movedRow)
+            .Answer("Reactor.describe", """{"state":"ok","nodes":[],"files":[],"unmapped":0,"truncated":false}""");
+        var inner = Proxy((method, _) => method.Name == nameof(IUiAutomation.FindSingleElementAsync)
+            ? Task.FromResult<UiElement?>(null)
+            : throw new NotSupportedException(method.Name));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var row = new UiSelector { Query = "border-3fad591266" };
+
+        foreach (var selector in new[] { row, new UiSelector { Query = "Delete", Root = row } })
+        {
+            var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                bridge.FindUnlessGoneAsync(target, selector, CancellationToken.None));
+            Assert.StartsWith("Could not tell whether 'border-3fad591266' is gone.", failure.Message);
+            Assert.Contains("key=", failure.Message);
+            Assert.IsNull(await bridge.FindSingleElementAsync(target, selector, CancellationToken.None),
+                "ui invoke still reports element_not_found, and ui wait-for keeps polling");
+        }
+    }
+
     private const string ReactorNegotiation = """{"protocolVersion":"0","reactor":{"present":true,"agent":"ok"}}""";
 
     [TestMethod]

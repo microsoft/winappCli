@@ -17,6 +17,12 @@ internal static class DevToolsSelector
         public bool Absent { get; init; }
 
         /// <summary>
+        /// True when the slug matched nothing in a Reactor app but elements of its type and name are there. Moving an
+        /// element changes its slug, so the element may be one of them.
+        /// </summary>
+        public bool Stale { get; init; }
+
+        /// <summary>
         /// True when the search could not see the whole app (a window did not answer, or the list was cut short), so
         /// neither one match nor none proves what is there. A <see cref="Warning"/> says the same for one match.
         /// </summary>
@@ -321,16 +327,17 @@ internal static class DevToolsSelector
 
         if (nearMisses.Length > 0)
         {
-            // In a Reactor app the usual cause is navigation, a tab switch or a conditional: the component the selector
-            // named is gone, and the same-typed elements left (often template parts) are not candidates for it.
+            // In a Reactor app the usual cause is navigation, a tab switch, a conditional or a reordered list. The
+            // same-typed elements left are often template parts, so they are not offered as candidates.
             if (tap.RequestReactorDescribe(cancellationToken) is { Ok: true } described &&
                 ReactorDescription.Parse(described.ResultJson) is { IsReactor: true })
             {
                 return Resolution.Fail(
-                    $"'{selector}' is stale: the element it named is no longer rendered, for example because the app " +
-                    "navigated, switched tabs or a condition removed it, or a different component is rendered in its place. " +
+                    $"'{selector}' is stale: the element it named may have moved or been removed, for example because the app " +
+                    "navigated, switched tabs, reordered its rows or a condition removed it, or a different component is rendered in its place. " +
                     "Run `winapp devtools search` with the component's name (for example `winapp devtools search \"<Counter>\"`) " +
-                    "or `winapp devtools inspect` to get its current selector.") with { Absent = true };
+                    "or `winapp devtools inspect` to get its current selector. If its row has a Reactor key, use `key=<key>`, " +
+                    "or `\"key=<key>/Button\"` for a button inside the row: a key stays the same when the row moves.") with { Stale = true };
             }
             return Resolution.Fail(
                 $"'{selector}' is stale: an element of that type and name is live, but at a different place in " +

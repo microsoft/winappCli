@@ -417,13 +417,13 @@ winapp ui scroll pn-timeline-c3d4 --wheel-horizontal 3 -a myapp
 ```powershell
 winapp ui wait-for btn-submit-a1b2 -a myapp --timeout 5000
 winapp ui wait-for itm-status-c3d4 -a myapp --value "Complete" --timeout 5000
+winapp ui wait-for key=t2 -a myapp --gone    # keyed Reactor row, whose slug changes when it moves (if the row is a Stack or Border, name a control that is always in it: "key=t2/Button"). Without DevTools attached this always reports gone
 ```
 
 ## Tips
 - Use `--interactive` with `inspect` as your first command — it shows only what you can act on
 - Chain commands with `;` to reduce round-trips (see note below on why not `&&`)
 - Use slugs from output to target specific elements — they're hash-validated and shell-safe
-- Use plain text search to find elements: `search Minimize`, `invoke Submit`
 - When text matches several elements, the only element named exactly that text wins; if several still match, the error shows slugs for each — pick the right one
 - Use `get-property --property ToggleState` to verify checkbox/toggle state after invoke
 - `scroll` auto-finds the nearest scrollable parent
