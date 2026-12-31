@@ -3103,6 +3103,9 @@ internal sealed partial class UiAutomationService : IUiAutomation
     /// ancestor has a native window.
     /// </summary>
     private nint ResolveTopLevelWindowHandle(IUIAutomationElement element, int processId)
+        => ResolveWindows(element, processId).App;
+
+    private (nint App, nint Nearest) ResolveWindows(IUIAutomationElement element, int processId)
         => SelectAppWindow(
             EnumerateAncestorWindows(element),
             processId,
@@ -3141,7 +3144,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
     /// the one on screen that takes focus and input. When no window belongs to the app, this returns
     /// the nearest one so callers' target checks still refuse it.
     /// </remarks>
-    internal static nint SelectAppWindow(
+    internal static (nint App, nint Nearest) SelectAppWindow(
         IEnumerable<nint> windowsFromElementUp,
         int processId,
         Func<nint, int> getProcessId,
@@ -3150,17 +3153,17 @@ internal sealed partial class UiAutomationService : IUiAutomation
         nint nearest = 0;
         foreach (var window in windowsFromElementUp)
         {
+            if (nearest == 0) { nearest = window; }
+
             var current = window;
             for (var hop = 0; hop <= MaxPopupOwnerHops && current != 0; hop++)
             {
-                if (getProcessId(current) == processId) { return window; }
+                if (getProcessId(current) == processId) { return (window, nearest); }
                 current = getOwner(current);
             }
-
-            if (nearest == 0) { nearest = window; }
         }
 
-        return nearest;
+        return (nearest, nearest);
     }
 
     private void SetResolvedWindowHandle(
@@ -3169,8 +3172,9 @@ internal sealed partial class UiAutomationService : IUiAutomation
         int processId,
         long fallbackWindowHandle)
     {
-        var hwnd = ResolveTopLevelWindowHandle(element, processId);
-        model.WindowHandle = hwnd != 0 ? hwnd : fallbackWindowHandle;
+        var (app, nearest) = ResolveWindows(element, processId);
+        model.WindowHandle = app != 0 ? app : fallbackWindowHandle;
+        model.KeyboardWindowHandle = nearest != app ? nearest : null;
     }
 
     private static bool HasPattern(IUIAutomationElement element, UIA_PATTERN_ID patternId)

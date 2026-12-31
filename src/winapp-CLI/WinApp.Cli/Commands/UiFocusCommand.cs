@@ -194,7 +194,8 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
                         return 1;
                     }
                     await uiAutomation.FocusAsync(uiTarget, element, cancellationToken);
-                    if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "focus", errorOut))
+                    var keyboardHwnd = element.KeyboardWindowHandle ?? targetHwnd;
+                    if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(keyboardHwnd, logger, json, "focus", errorOut))
                     {
                         return 1;
                     }
@@ -207,7 +208,7 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
                     // never refocus or reactivate after another window/user takes over.
                     for (var attempt = 0; !focusConfirmed && attempt <= FocusVerificationTimeoutMs / FocusPollIntervalMs; attempt++)
                     {
-                        if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "focus", errorOut))
+                        if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(keyboardHwnd, logger, json, "focus", errorOut))
                         {
                             return 1;
                         }
@@ -218,7 +219,7 @@ internal class UiFocusCommand : Command, IShortDescription, IHelpExamples
 
                         var properties = await uiAutomation.GetPropertiesAsync(
                             uiTarget, element, "HasKeyboardFocus", cancellationToken);
-                        if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "focus", errorOut))
+                        if (!ConfirmTarget() || !foregroundGuard.TryEnsureForeground(keyboardHwnd, logger, json, "focus", errorOut))
                         {
                             return 1;
                         }

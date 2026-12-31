@@ -14,7 +14,7 @@ public class AppWindowSelectionTests
     private const nint AppWindow = 100;
     private const nint OtherWindow = 200;
 
-    private static nint Select(IEnumerable<nint> windows, Dictionary<nint, nint>? owners = null)
+    private static (nint App, nint Nearest) Select(IEnumerable<nint> windows, Dictionary<nint, nint>? owners = null)
         => UiAutomationService.SelectAppWindow(
             windows,
             AppPid,
@@ -22,14 +22,14 @@ public class AppWindowSelectionTests
             hwnd => owners?.GetValueOrDefault(hwnd) ?? 0);
 
     [TestMethod]
-    public void UnownedWindowOfAnotherProcessInsideTheApp_ReturnsTheAppWindow()
-        => Assert.AreEqual(AppWindow, Select([OtherWindow, AppWindow]));
+    public void UnownedWindowOfAnotherProcessInsideTheApp_ReturnsTheAppWindowAndTheNearest()
+        => Assert.AreEqual((AppWindow, OtherWindow), Select([OtherWindow, AppWindow]));
 
     [TestMethod]
     public void DialogOfAnotherProcessOwnedByTheApp_ReturnsTheDialog()
-        => Assert.AreEqual(OtherWindow, Select([OtherWindow, AppWindow], new() { [OtherWindow] = 201, [201] = AppWindow }));
+        => Assert.AreEqual((OtherWindow, OtherWindow), Select([OtherWindow, AppWindow], new() { [OtherWindow] = 201, [201] = AppWindow }));
 
     [TestMethod]
     public void NoWindowBelongsToTheApp_ReturnsTheNearestSoTheTargetCheckRefusesIt()
-        => Assert.AreEqual(OtherWindow, Select([OtherWindow, 300], new() { [OtherWindow] = 201, [201] = OtherWindow }));
+        => Assert.AreEqual((OtherWindow, OtherWindow), Select([OtherWindow, 300], new() { [OtherWindow] = 201, [201] = OtherWindow }));
 }

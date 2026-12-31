@@ -88,6 +88,26 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    [DataRow("post-message")]
+    [DataRow("send-input")]
+    public async Task SendKeys_TargetInAnotherProcessWindow_SendsToTheWindowThatTookFocus(string via)
+    {
+        _fakeUia.FindSingleResult = new UiElement
+        {
+            Id = "e0", Type = "Edit", Selector = "box", WindowHandle = 4242, KeyboardWindowHandle = 5151
+        };
+        long foreground = 4242;
+        _fakeUia.OnFocus = () => foreground = 5151;
+        _fakeForeground.CheckResult = hwnd => hwnd == foreground ? ForegroundCheck.Proceed : ForegroundCheck.ForegroundNotTarget;
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
+            ["hello", "-a", "TestApp", "--target", "box", "--via", via, "--json"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(5151, _fakeKeyboard.SendCalls.Single().Hwnd);
+    }
+
+    [TestMethod]
     public async Task SendKeys_TargetNotFound_ReturnsError()
     {
         _fakeUia.FindSingleResult = null;

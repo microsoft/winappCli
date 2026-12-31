@@ -322,6 +322,8 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                     {
                         await uiAutomation.FocusAsync(uiTarget, targetElement, cancellationToken);
                         focusWasApplied = true;
+                        targetHwnd = targetElement.KeyboardWindowHandle ?? targetHwnd;
+                        effectiveHwnd = targetHwnd;
                     }
 
                     if (focusWasApplied
