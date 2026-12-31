@@ -18,18 +18,18 @@ namespace WinApp.Cli.Helpers;
 /// <remarks>
 /// <para>
 /// When a script captures winapp's output, the script reaches end of stream only when every handle
-/// to the write end of that pipe has closed — not when winapp exits. A Sandbox run deliberately
-/// leaves processes running afterwards: the client window, and the <c>wsb exec</c> that hosts the
-/// persistent guest agent. If either holds a copy of the caller's pipe, the caller waits until the
-/// whole Sandbox goes away.
+/// to the write end of that pipe has closed — not when winapp exits. Some runs deliberately leave
+/// processes running afterwards: the app started by <c>winapp run --detach</c>, or a Sandbox's client
+/// window and the <c>wsb exec</c> that hosts its guest agent. If one of them holds a copy of the
+/// caller's pipe, the caller waits until that process exits.
 /// </para>
 /// <para>
 /// <see cref="Process.Start(ProcessStartInfo)"/> cannot prevent that. It always lets the child
 /// inherit every inheritable handle in this process, and callers hand winapp more than its three
 /// standard handles: a nested PowerShell pipeline, for example, leaves inheritable duplicates of
 /// its pipes in winapp. Clearing inheritance on the standard handles alone therefore still leaks.
-/// This launcher passes an explicit inheritance list instead — only the child's own redirected
-/// pipes, or nothing at all — so no other handle can reach the child.
+/// This launcher passes an explicit inheritance list instead — only the child's own standard
+/// handles, or nothing at all — so no other handle can reach the child.
 /// </para>
 /// </remarks>
 internal static class OutlivingProcess
@@ -90,6 +90,22 @@ internal static class OutlivingProcess
         }
     }
 
+    /// <summary>
+    /// Starts a child whose standard input is empty and whose output is discarded by Windows, so it
+    /// can keep printing after winapp exits. The three <c>NUL</c> handles are the only ones it inherits.
+    /// </summary>
+    /// <exception cref="Win32Exception">The process could not be created.</exception>
+    public static Process StartDiscardingOutput(ProcessStartInfo startInfo)
+    {
+        using var input = OpenNul(FileAccess.Read);
+        using var output = OpenNul(FileAccess.Write);
+        using var error = OpenNul(FileAccess.Write);
+        return Create(startInfo, (input, output, error));
+
+        static SafeHandle OpenNul(FileAccess access) =>
+            File.OpenHandle("NUL", FileMode.Open, access, FileShare.ReadWrite | FileShare.Inheritable);
+    }
+
     private static unsafe Process Create(
         ProcessStartInfo startInfo,
         (SafeHandle Input, SafeHandle Output, SafeHandle Error)? standardHandles,
@@ -104,6 +120,11 @@ internal static class OutlivingProcess
         foreach (var argument in startInfo.ArgumentList)
         {
             command.Append(' ').Append(WindowsCommandLine.EscapeArgument(argument));
+        }
+
+        if (!string.IsNullOrEmpty(startInfo.Arguments))
+        {
+            command.Append(' ').Append(startInfo.Arguments);
         }
 
         // CreateProcessW may write to its command line, including the terminating NUL.
@@ -193,7 +214,7 @@ internal static class OutlivingProcess
             {
                 startup.StartupInfo.lpDesktop = new PWSTR(desktopName);
                 // Inheritance is enabled only together with the list above, which limits it to the
-                // child's own pipes. Without redirection the child inherits nothing.
+                // child's own standard handles. Without redirection the child inherits nothing.
                 if (!PInvoke.CreateProcess(null, new PWSTR(commandPointer), null, null, standardHandles is not null,
                         flags, environmentPointer, directory, &startup.StartupInfo, &information))
                 {

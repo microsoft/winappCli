@@ -15,10 +15,11 @@ internal enum LaunchStdioMode
     Inherit,
 
     /// <summary>
-    /// The child's standard streams are redirected away from winapp's own handles and drained to
-    /// nothing. Required for <c>--detach</c> and <c>--json</c>: it stops the child from holding the
-    /// parent's captured stdout pipe open (so a detached launch returns promptly instead of blocking
-    /// the npm wrapper until the app exits) and keeps winapp's <c>--json</c> stdout free of app output.
+    /// The child gets empty input, its output is discarded, and it inherits none of winapp's other
+    /// handles, so it can keep printing after winapp exits. Required for <c>--detach</c> and
+    /// <c>--json</c>: it stops the child from holding the parent's captured stdout pipe open (so a
+    /// detached launch returns promptly instead of blocking the caller until the app exits) and keeps
+    /// winapp's <c>--json</c> stdout free of app output.
     /// </summary>
     Suppress,
 }

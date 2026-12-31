@@ -6,12 +6,11 @@ using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.Extensions.Logging;
-using Microsoft.Win32.SafeHandles;
 using Windows.Management.Deployment;
 using Windows.Win32;
 using Windows.Win32.Foundation;
-using Windows.Win32.System.Console;
 using Windows.Win32.UI.Shell;
+using WinApp.Cli.Helpers;
 
 namespace WinApp.Cli.Services;
 
@@ -69,20 +68,6 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
             UseShellExecute = false,
         };
 
-        if (stdioMode == LaunchStdioMode.Suppress)
-        {
-            // Detach/JSON launches must NOT let the child inherit winapp's standard handles. Redirecting to
-            // owned pipes gives the child fresh std streams (drained below so a chatty app can't block), but
-            // Process.Start still calls CreateProcess with bInheritHandles=TRUE, so the child would ALSO
-            // inherit copies of winapp's own std handles. When winapp's stdout is an npm-captured pipe those
-            // copies keep it open, so `run({detach:true})` blocks until the app exits. Clearing inheritance
-            // on our std handles across Start (see below) prevents that.
-            psi.RedirectStandardOutput = true;
-            psi.RedirectStandardError = true;
-            psi.RedirectStandardInput = true;
-            psi.CreateNoWindow = true;
-        }
-
         if (!string.IsNullOrEmpty(arguments))
         {
             psi.Arguments = arguments;
@@ -111,81 +96,23 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
         // Return the owned Process wrapped in ILaunchedProcess. The caller keeps the handle to wait
         // and read the exit code — re-attaching by PID later would race PID reuse and lose the exit
         // code once the process exits.
-        // The child's redirect pipes are created inside Process.Start and stay inheritable, so it still
-        // gets its own std streams; only the extra copies of winapp's real std handles are suppressed.
-        var cleared = stdioMode == LaunchStdioMode.Suppress ? ClearStdHandleInheritance() : null;
         Process process;
-        try
+        if (stdioMode == LaunchStdioMode.Suppress)
+        {
+            // The app can outlive winapp, so its output can't go to pipes winapp owns, and it can't
+            // inherit the caller's pipes, or a script capturing winapp's output waits for the app to exit.
+            psi.CreateNoWindow = true;
+            psi.FileName = Path.GetFullPath(exePath);
+            process = OutlivingProcess.StartDiscardingOutput(psi);
+        }
+        else
         {
             process = Process.Start(psi)
                 ?? throw new InvalidOperationException($"Failed to start process '{exePath}'.");
         }
-        finally
-        {
-            if (cleared is not null)
-            {
-                RestoreStdHandleInheritance(cleared);
-            }
-        }
-
-        if (stdioMode == LaunchStdioMode.Suppress)
-        {
-            // Discard the child's output so a chatty app can't block on a full pipe. Begin* is only
-            // valid because the streams are redirected above.
-            process.OutputDataReceived += static (_, _) => { };
-            process.ErrorDataReceived += static (_, _) => { };
-            process.BeginOutputReadLine();
-            process.BeginErrorReadLine();
-            process.StandardInput.Close();
-        }
 
         logger.LogDebug("Launched executable {ExePath} (PID {PID}).", exePath, process.Id);
         return new LaunchedProcess(process);
-    }
-
-    private static readonly STD_HANDLE[] StdHandleIds =
-        [STD_HANDLE.STD_INPUT_HANDLE, STD_HANDLE.STD_OUTPUT_HANDLE, STD_HANDLE.STD_ERROR_HANDLE];
-
-    /// <summary>
-    /// Clears <c>HANDLE_FLAG_INHERIT</c> on winapp's standard handles that currently have it set, so a
-    /// child launched under bInheritHandles=TRUE (any redirect) doesn't inherit copies of them. Returns the
-    /// handles that were changed for <see cref="RestoreStdHandleInheritance"/>. Process-global — call only
-    /// around a launch that is serialized against other launches.
-    /// </summary>
-    private static List<HANDLE> ClearStdHandleInheritance()
-    {
-        var cleared = new List<HANDLE>(StdHandleIds.Length);
-        foreach (var id in StdHandleIds)
-        {
-            var handle = PInvoke.GetStdHandle(id);
-            if (handle.IsNull)
-            {
-                continue;
-            }
-
-            using var safe = new SafeFileHandle((nint)handle, ownsHandle: false);
-            if (!PInvoke.GetHandleInformation(safe, out uint flags))
-            {
-                continue;
-            }
-
-            if (((HANDLE_FLAGS)flags & HANDLE_FLAGS.HANDLE_FLAG_INHERIT) != 0 &&
-                PInvoke.SetHandleInformation(safe, (uint)HANDLE_FLAGS.HANDLE_FLAG_INHERIT, 0))
-            {
-                cleared.Add(handle);
-            }
-        }
-
-        return cleared;
-    }
-
-    private static void RestoreStdHandleInheritance(List<HANDLE> cleared)
-    {
-        foreach (var handle in cleared)
-        {
-            using var safe = new SafeFileHandle((nint)handle, ownsHandle: false);
-            PInvoke.SetHandleInformation(safe, (uint)HANDLE_FLAGS.HANDLE_FLAG_INHERIT, HANDLE_FLAGS.HANDLE_FLAG_INHERIT);
-        }
     }
 
     /// <inheritdoc />
