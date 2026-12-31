@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52873440650",
       "blocking": 1,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-52892771740",
+      "sha": "cec9f1b88d4b99835d9e0fc392803a546d59c7d1",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T03:18:16.8402182Z",
+      "finishedAt": "2026-12-31T03:27:25.1715046Z",
+      "runDir": null,
+      "prevSha": "17750ef2e874a701f5f654ae83492582980c9be6",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8243006913",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52892771740",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8240107401",
+    "8243006913"
+  ],
+  "hidden": [
     "8240107401"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -48,15 +68,27 @@
       "runId": "gh-52873440650",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "cec9f1b88d4b99835d9e0fc392803a546d59c7d1"
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `cec9f1b`** (changes since `17750ef`), started 03:18 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Package name changed since the last run, then registration fails: the \"previous version was removed\" line is shown | ✅ | – |\n| A good manifest still registers (no regression) | ✅ | – |",
+        "sha": "cec9f1b88d4b99835d9e0fc392803a546d59c7d1",
+        "kind": "delta"
+      },
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Failed registration after a working install: error says the previous version was removed (main: no line) | ✅ | – |\n| `--json`: the line is in the `Error` string | ✅ | – |\n| Nothing installed or removed before: no extra line | ✅ | ✅ |\n| Exit code unchanged (1) | ✅ | ✅ |\n| Removal refused: no misleading line, app still installed | – | ✅ |\n| Valid manifest still registers | ✅ | – |\n| Package name changed + failed registration: line shown | ❌ | – |",
+        "sha": "17750ef2e874a701f5f654ae83492582980c9be6",
+        "kind": "full"
+      }
+    ],
     "code": [
       {
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp run\"] --> b_layout[\"Loose layout builder<br/>(MsixService)\"]\n    b_layout --> b_other[\"Remove registration<br/>under old package name\"]\n    b_layout --> b_unreg[\"Remove installed version\"]\n    b_layout --> b_reg[\"Register new layout\"]\n    b_reg --> b_err[\"Error message<br/>(Windows text only)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp run\"] --> a_layout[\"Loose layout builder<br/>(MsixService)\"]\n    a_layout --> a_other[\"Remove registration<br/>under old package name\"]\n    a_layout --> a_replace[\"🆕 Replace registration<br/>remove, then register\"]:::new\n    a_replace --> a_unreg[\"Remove installed version\"]\n    a_replace --> a_reg[\"Register new layout\"]\n    a_reg --> a_err[\"✏️ Error message<br/>+ 'previous version was removed'\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · ✏️ winapp keeps whether it removed the installed version · 🆕 a failed registration adds \"the previous version was removed\"</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as Developer\n  participant R as winapp run\n  participant W as Windows\n  U->>R: winapp run .\\app\n  R->>W: remove installed version\n  W-->>R: removed\n  R->>W: register new layout\n  W-->>R: fails (missing framework)\n  R-->>U: Windows error only, exit 1\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as Developer\n  participant R as winapp run\n  participant W as Windows\n  U->>R: winapp run .\\app\n  R->>W: remove installed version\n  W-->>R: removed (✏️ result now kept)\n  R->>W: register new layout\n  W-->>R: fails (missing framework)\n  R-->>U: Windows error + 🆕 \"previous version was removed\", exit 1\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp run` installs your app for testing by first removing the copy that is already installed and then registering the new build. If Windows rejects the new build, for example because the manifest asks for a framework that isn't installed, the old copy is already gone. Before this PR the error only showed Windows' reason, so it looked like nothing had changed. Now, when winapp did remove the old copy, the error adds one line saying so and telling you to fix the error and run again. App data is still kept, the same as before.\n</details>",
@@ -64,23 +96,21 @@
         "kind": "full"
       }
     ],
-    "tested": [
+    "user": [
       {
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Failed registration after a working install: error says the previous version was removed (main: no line) | ✅ | – |\n| `--json`: the line is in the `Error` string | ✅ | – |\n| Nothing installed or removed before: no extra line | ✅ | ✅ |\n| Exit code unchanged (1) | ✅ | ✅ |\n| Removal refused: no misleading line, app still installed | – | ✅ |\n| Valid manifest still registers | ✅ | – |\n| Package name changed + failed registration: line shown | ❌ | – |",
+        "md": "#### What changed, for the user\n![winapp run: when Windows rejects the new build, the error now ends with a line saying the old app was removed](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: winapp run fails with the Windows error only, and the app is no longer installed](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: the same error, followed by \"The previous version of the app was removed before this failed\"](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-term.png?raw=true)\n</details>",
         "sha": "17750ef2e874a701f5f654ae83492582980c9be6",
         "kind": "full"
       }
     ],
     "videos": [
       {
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: RvDemoApp installed: True - winapp run .\\app --no-launch fails with the missing-framework error and no extra line - RvDemoApp installed: False](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: RvDemoApp installed: True - winapp run .\\app --no-launch fails with the same error plus 'The previous version of the app was removed before this failed...' - RvDemoApp installed: False](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 31 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: MSIX alias: removal refused (0x80073D19), registration fails, no extra line, RvDemoApp installed: True](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: MSIX alias: same as main by design: removal refused, registration fails, no extra line (correct since nothing was removed), RvDemoApp installed: True](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-msix.mp4?raw=true)</sub>\n\n\nOn this test machine, the MSIX-installed winapp can't remove or register any package (Windows returns 0x80073D19 on main and on the PR). The old app stays installed, so both builds correctly leave out the new line.\n</details>",
-        "sha": "17750ef2e874a701f5f654ae83492582980c9be6",
-        "kind": "full"
-      }
-    ],
-    "user": [
+        "md": "#### Before → after · recorded live\n<sub>The earlier finding's exact steps on this PR's portable exe: register RvDemoApp, rename it to RvDemoApp2 and add a framework dependency that isn't installed, run `winapp run .\\app --no-launch`, then list installed packages</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe: Get-AppxPackage shows RvDemoApp; manifest swapped to Identity Name RvDemoApp2 with a missing framework dependency; winapp run .\\app --no-launch fails with 0x80073D19 and ends with 'The previous version of the app was removed before this failed...'; Get-AppxPackage then lists nothing](https://github.com/microsoft/winappCli/blob/8552e71475d2d8d87330a4cb53a04acea3ab8ad6/pr-1662/cec9f1b-52892771740/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8552e71475d2d8d87330a4cb53a04acea3ab8ad6/pr-1662/cec9f1b-52892771740/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/8552e71475d2d8d87330a4cb53a04acea3ab8ad6/pr-1662/cec9f1b-52892771740/r1-after.mp4?raw=true)</sub>",
+        "sha": "cec9f1b88d4b99835d9e0fc392803a546d59c7d1",
+        "kind": "delta"
+      },
       {
-        "md": "#### What changed, for the user\n![winapp run: when Windows rejects the new build, the error now ends with a line saying the old app was removed](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: winapp run fails with the Windows error only, and the app is no longer installed](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: the same error, followed by \"The previous version of the app was removed before this failed\"](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-term.png?raw=true)\n</details>",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: RvDemoApp installed: True - winapp run .\\app --no-launch fails with the missing-framework error and no extra line - RvDemoApp installed: False](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: RvDemoApp installed: True - winapp run .\\app --no-launch fails with the same error plus 'The previous version of the app was removed before this failed...' - RvDemoApp installed: False](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 31 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: MSIX alias: removal refused (0x80073D19), registration fails, no extra line, RvDemoApp installed: True](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 26 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: MSIX alias: same as main by design: removal refused, registration fails, no extra line (correct since nothing was removed), RvDemoApp installed: True](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/c212099c47026534964d0afc13f85d499a9a0f68/pr-1662/17750ef-52873440650/r2-after-msix.mp4?raw=true)</sub>\n\n\nOn this test machine, the MSIX-installed winapp can't remove or register any package (Windows returns 0x80073D19 on main and on the PR). The old app stays installed, so both builds correctly leave out the new line.\n</details>",
         "sha": "17750ef2e874a701f5f654ae83492582980c9be6",
         "kind": "full"
       }

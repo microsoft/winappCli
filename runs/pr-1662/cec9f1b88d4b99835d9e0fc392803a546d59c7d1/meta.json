@@ -1,0 +1,104 @@
+{
+  "kind": "delta",
+  "previous_sha": "17750ef2e874a701f5f654ae83492582980c9be6",
+  "head_sha": "cec9f1b88d4b99835d9e0fc392803a546d59c7d1",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Old-name removal result now passed to ReplaceRegistrationAsync at both call sites; reproduced live on the PR portable exe and the line now appears."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This push didn't change what users see in the main flow; it adds the same line in the rename case."
+    },
+    "code": {
+      "action": "carry",
+      "why": "Same components and flow; only the old-name removal now feeds the existing error line."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Re-recorded the earlier finding's steps on the PR build to show the fix."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-ran the check that failed last time; it passes now."
+    }
+  },
+  "models_used": {
+    "claude_family_delta": "claude-opus-5.5",
+    "gpt_family_delta": "gpt-6.2-sol",
+    "gemini_family_delta": "gemini-4-neon",
+    "cross_round": "not run (all families agreed: no blocking findings)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "result": "F1 fixed, no new blocking findings"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "result": "F1 fixed, no new blocking findings"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "result": "F1 fixed, no new blocking findings"
+    }
+  ],
+  "surfaces": "skipped (delta re-check: one reviewer per family on the delta only)",
+  "live_test": "done",
+  "reason": "Re-ran previous finding F1's exact steps on the AFTER portable exe only; main unchanged and commits don't touch packaging, so BEFORE and MSIX not re-run.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 30.5,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "PR portable exe: Get-AppxPackage shows RvDemoApp; manifest swapped to Identity Name RvDemoApp2 with a missing framework dependency; winapp run .\\app --no-launch fails with 0x80073D19 and ends with 'The previous version of the app was removed before this failed...'; Get-AppxPackage then lists nothing"
+    }
+  ],
+  "recording_gaps": [
+    "First take (9.8 s) only caught the finished output; re-recorded once, second take passes."
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 6,
+    "writing": 3
+  },
+  "problems_hit": [
+    "First recording started late relative to the terminal window and captured only ~10 s; re-recorded.",
+    "render_evidence labels a before-only row as 'BEFORE · main'; moved the PR still to the after slot."
+  ],
+  "assumptions": [
+    "No coordinates used; no app UI driven (CLI-only flow).",
+    "Test app: where.exe copied as RvDemoApp.exe with a hand-written raw appxmanifest.xml, publisher CN=RvDemo; missing framework 'Contoso.Missing.Framework' triggers 0x80073D19 as in the earlier repro."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

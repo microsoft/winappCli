@@ -1,0 +1,14 @@
+[
+  {
+    "check": "Package name changed since last run + failed registration: line shown (previous finding F1)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-after-term.png, media/r1-finding-1.png: registered RvDemoApp, renamed to RvDemoApp2 with a missing framework dependency, `winapp run .\\app --no-launch` exits 1 and ends with 'The previous version of the app was removed before this failed...'; Get-AppxPackage then shows nothing installed"
+  },
+  {
+    "check": "Good manifest still registers (no regression)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Off camera: `winapp run .\\app --no-launch` with the RvDemoApp manifest registered RvDemoApp_6axj70vrpfp7e, exit 0 (run three times)"
+  }
+]
