@@ -1,0 +1,128 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude_specialists": {
+      "correctness-and-tests": "claude-opus-5.5",
+      "alternative-solution": "claude-opus-5.5",
+      "surfaces": "claude-opus-5.5",
+      "necessity": "skipped (no new user-facing surface or internal structure; first review)"
+    },
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_round": "skipped (no findings from any family)"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "result": "0 findings (first line: Model family: gpt)"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "result": "0 findings (first line: Model family: gemini)"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Ran ui invoke --action toggle-on/toggle-off against checkboxes in a local Edge page on main and PR builds, portable exe and MSIX alias; BEFORE reproduces the bug, AFTER fixes it.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 36.2,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Edge test page + terminal: toggle-on plain (exit 1, box On), toggle-on mixed (2 toggles, exit 1, box ends Off)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps: toggle-on plain and mixed both exit 0, both boxes On"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps through the MSIX winapp alias (0.10.0.37): both fail, mixed box ends Off"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps through the MSIX winapp alias (0.10.0.39): both succeed, both boxes On"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First render_evidence attempt failed: OCR read 'chk-plain' as 'chk—p1ain'; fixed regexes and re-rendered",
+    "In the BEFORE portable clip Edge showed a 'Restore pages' bubble, so winapp printed 'Auto-selected HWND ... from 2 windows'; later runs used --hide-crash-restore-bubble",
+    "Get-Process -IncludeUserName needs admin as a side user; used the processes tool instead"
+  ],
+  "assumptions": [
+    "Used a local HTML test page in Microsoft Edge (plain, indeterminate, 250 ms-delayed role=checkbox, change-rejecting checkboxes) to reproduce the PR's browser scenario; Chrome and ARM64 were not tested",
+    "The winui-app sample was not used: WinUI checkboxes report state synchronously, so it would not show the difference, and the change does not depend on packaging",
+    "media/r1-before-term.png was cropped from the BEFORE MSIX run (same commands and output as the portable run, without the Edge restore-bubble noise); media/r1-after-term.png is from the AFTER portable run",
+    "Off-camera checks (slow box, toggle-off, rejecting box, already-on, --json) ran only on the portable exes; MSIX ran the recorded plain+mixed flow",
+    "Necessity reviewer skipped per skill: first review, no new surface or abstraction",
+    "Surfaces reviewer covered security because the change drives UI Automation against other apps"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

@@ -1,0 +1,44 @@
+[
+  {
+    "check": "toggle-on on a plain Edge checkbox: exit code matches the box (BEFORE exit 1 with box On; AFTER exit 0, box On)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4, media/r1-whatchanged.png (mark 1). Run 2: main exit 1 'did not reach ToggleState_On ... reported ToggleState_Off' while get-property shows On (exe and MSIX); PR exit 0, box On. media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png"
+  },
+  {
+    "check": "toggle-on on a mixed (indeterminate) Edge checkbox ends On (BEFORE: 2 toggles, box Off; AFTER: 1 toggle, exit 0, box On)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: same clips; media/r1-whatchanged.png (marks 2 and 3). Run 2: main box ends Off (once with exit 0, once with exit 1 'after 2 toggle(s); reported ToggleState_Indeterminate'); PR exit 0, get-property ToggleState: On. media/r2-before-msix-screen.png, media/r2-after-msix-screen.png"
+  },
+  {
+    "check": "toggle-on on a custom role=checkbox that updates 250 ms later (BEFORE exit 1 with box On; AFTER exit 0)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: off-camera exec run on both portable builds. Run 2: main exit 1 though get-property then shows On; PR exit 0 in ~0.5 s, box On (exec output, portable exe)"
+  },
+  {
+    "check": "toggle-off on plain and slow Edge checkboxes (BEFORE exit 1 with box Off; AFTER exit 0, box Off)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: off-camera exec run on both portable builds"
+  },
+  {
+    "check": "Repeated toggle-off/toggle-on x5 on plain and slow boxes (PR build)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 2: PR portable exe: 0/10 non-zero exits and 0/10 wrong final states for each box. Exec output only"
+  },
+  {
+    "check": "A checkbox that rejects changes still fails with exit 1 and the new message (AFTER ~1.2 s vs ~0.2 s on main)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: off-camera: AFTER 'did not reach ... within 1 second(s) after 1 toggle(s); reported ToggleState_Off', exit 1 in 1228 ms; BEFORE exit 1 in 229 ms"
+  },
+  {
+    "check": "toggle-on on a box that is already On performs 'none'; --json result shape unchanged",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1: off-camera AFTER run: 'performed none'; --json has elementId, pattern, requestedAction, performedAction, hwnd"
+  }
+]
