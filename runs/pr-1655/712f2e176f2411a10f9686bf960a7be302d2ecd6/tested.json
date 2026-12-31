@@ -1,0 +1,20 @@
+[
+  {
+    "check": "F1 re-check: Reactor names no hook (first hook in a branch) and `pwd` is used as PasswordBox(pwd.Trim(), setPwd): get-state hides the string value",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png: `[1] state string = <redacted>`, tries/pwd listed as [?]"
+  },
+  {
+    "check": "F1 re-check: get-state --json for the same component does not contain the password and marks the hook not editable",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "JSON: hooks[1] value \"<redacted>\", redacted true, editable false; no \"hunter2\" anywhere"
+  },
+  {
+    "check": "set-state by an unplaced name (pwd) is refused with the 'can't tell which hook' error",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png"
+  }
+]

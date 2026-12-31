@@ -1,0 +1,131 @@
+{
+  "kind": "delta",
+  "previous_sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+  "head_sha": "712f2e176f2411a10f9686bf960a7be302d2ecd6",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Apply now runs the body-wide password check when no hook has a name; verified live on the PR build (value shown as <redacted>, no password in --json)."
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "Native DevToolsTap.Reactor.inc not changed by the PR commit; still hides and locks every text hook (fails closed)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "A password-named helper with no state hides and locks every text hook",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/712f2e176f2411a10f9686bf960a7be302d2ecd6/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.Reactor.inc#L2024",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's newest commit doesn't change the get-state/set-state output shown there."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The newest commit changes two conditions in existing services; no component or flow changed."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "New AFTER clip shows the fixed password case; the earlier before/after recording stays below."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-tested the password fallback and set-state refusal on the PR build."
+    }
+  },
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "cross_round": "not run (all families agreed; no blocking findings)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family delta pass"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family delta pass"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family delta pass"
+    }
+  ],
+  "surfaces": "skipped (delta mode: one reviewer per family; the PR commit changes only two conditions in DevTools services and tests, with no docs, commands, options or packaging)",
+  "live_test": "done",
+  "reason": "AFTER only (delta): reproduced F1's exact scenario on the PR portable exe with a Reactor 0.1.0-preview.19 app; BEFORE not re-run because main hasn't changed and the earlier review recorded it.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 34.1,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "PR build: winapp devtools get-state \"<Login>\" shows [1] state string = <redacted> with tries/pwd as [?]; set-state \"<Login>\" pwd changed is refused"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-1b.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 22,
+    "writing": 5
+  },
+  "problems_hit": [
+    "First Reactor build failed: Component/Element live in Microsoft.UI.Reactor.Core; fixed the using and rebuilt.",
+    "exec calls whose output contained winapp's emoji-prefixed text output timed out in the tool (MCP -32001); worked around by reading the output file with non-ASCII characters replaced, and by running visible commands through term-run.ps1.",
+    "First annotation render failed on an OCR regex; fixed once and re-rendered (ok). finding-1b.png is an identical duplicate of finding-1.png."
+  ],
+  "assumptions": [
+    "The merge commit e89c3510 brings in main only; review scope is the PR commit 712f2e17 and the PR's own diff against main.",
+    "The test app runs unpackaged and self-contained (a side user can't deploy the Windows App Runtime packages); F1's logic is in the CLI's source fallback and doesn't depend on packaging.",
+    "To make Reactor place no hook, the test component's first hook is inside an always-true if branch (Reactor warns REACTOR_HOOKS_001 at build); this matches F1's 'engine names no hooks' condition.",
+    "MSIX not tested: the commits don't change packaging, the manifest, install or the winapp alias."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

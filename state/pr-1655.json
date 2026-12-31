@@ -44,15 +44,35 @@
       "detail": "the review job failure",
       "commentId": null,
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52898192717"
+    },
+    {
+      "runId": "gh-52933379501",
+      "sha": "712f2e176f2411a10f9686bf960a7be302d2ecd6",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T08:42:29.8825187Z",
+      "finishedAt": "2026-12-31T09:13:23.9728778Z",
+      "runDir": null,
+      "prevSha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8249788977",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52933379501",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {
     "712f2e176f2411a10f9686bf960a7be302d2ecd6": 1
   },
   "finals": [
+    "8239034130",
+    "8249788977"
+  ],
+  "hidden": [
     "8239034130"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -65,8 +85,8 @@
       "runId": "gh-52862603462",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "712f2e176f2411a10f9686bf960a7be302d2ecd6"
     },
     {
       "n": 2.0,
@@ -85,16 +105,9 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `712f2e1`** (changes since `4ca9f67`), started 08:42 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "tested": [
-      {
-        "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
-        "kind": "full",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `get-state` no longer labels the hook after `UseIsDarkTheme()` as `dark`; `dark` and `filter` show as `[?]` | ✅ | ✅ |\n| `set-state \"<Counter>\" dark changed` stops with an error instead of changing `filter`; the app's value stays the same | ✅ | ✅ |\n| `set-state \"<Counter>\" 2 some` still works | ✅ | – |\n| A password after a helper hook (`UseCompact()`) gets its own name and shows as `<redacted>`, not `\"hunter2\"` under `compact` | ✅ | ✅ |\n| `get-state --json` marks that password `\"redacted\": true` | ✅ | – |"
-      }
-    ],
     "code": [
       {
         "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
@@ -111,9 +124,26 @@
     ],
     "videos": [
       {
+        "md": "#### Before → after · recorded live\n<sub>PR build at `712f2e1`, portable exe. A Reactor component whose first hook is in a branch, so Reactor can place no hook name, followed by `pwd` used as `PasswordBox(pwd.Trim(), setPwd)`. The earlier review recorded `main`.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR build: winapp devtools get-state \"Login\" shows 1 state string = redacted with tries/pwd as ?; set-state \"Login\" pwd changed is refused](https://github.com/microsoft/winappCli/blob/e06df0c497c14a97ae9fcd19572560b392ae6a7e/pr-1655/712f2e1-52933379501/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e06df0c497c14a97ae9fcd19572560b392ae6a7e/pr-1655/712f2e1-52933379501/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 34 s)](https://github.com/microsoft/winappCli/blob/e06df0c497c14a97ae9fcd19572560b392ae6a7e/pr-1655/712f2e1-52933379501/r1-after.mp4?raw=true)</sub>",
+        "sha": "712f2e176f2411a10f9686bf960a7be302d2ecd6",
+        "kind": "delta"
+      },
+      {
         "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
         "kind": "full",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Reactor app running; terminal runs get-state Counter (hook 2 labeled dark), set-state Counter dark changed (succeeds, changes filter), get-state Login (password shown as \"hunter2\" under compact)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 34 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same commands: hook 2 unnamed with dark and filter as ?, set-state dark refused with the new error, password redacted](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same commands through the MSIX winapp alias on main: same wrong name, set-state changes filter, password shown](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same commands through the MSIX winapp alias on the PR: ? dark/filter, set-state error, password redacted](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| No hook placeable, password used as `PasswordBox(pwd.Trim(), …)`: `get-state` shows `<redacted>` | ✅ | – |\n| Same component, `get-state --json`: no password value, hook not editable | ✅ | – |\n| `set-state \"<Login>\" pwd changed` is refused with \"can't tell which hook\" | ✅ | – |",
+        "sha": "712f2e176f2411a10f9686bf960a7be302d2ecd6",
+        "kind": "delta"
+      },
+      {
+        "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `get-state` no longer labels the hook after `UseIsDarkTheme()` as `dark`; `dark` and `filter` show as `[?]` | ✅ | ✅ |\n| `set-state \"<Counter>\" dark changed` stops with an error instead of changing `filter`; the app's value stays the same | ✅ | ✅ |\n| `set-state \"<Counter>\" 2 some` still works | ✅ | – |\n| A password after a helper hook (`UseCompact()`) gets its own name and shows as `<redacted>`, not `\"hunter2\"` under `compact` | ✅ | ✅ |\n| `get-state --json` marks that password `\"redacted\": true` | ✅ | – |"
       }
     ]
   },
