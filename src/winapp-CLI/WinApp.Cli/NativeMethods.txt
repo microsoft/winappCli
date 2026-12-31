@@ -84,11 +84,6 @@ OpenThread
 GetThreadContext
 CONTEXT
 CONTEXT_FLAGS
-GetStdHandle
-GetHandleInformation
-SetHandleInformation
-STD_HANDLE
-HANDLE_FLAGS
 StartTrace
 EnableTraceEx2
 ControlTrace

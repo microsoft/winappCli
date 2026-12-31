@@ -4,6 +4,7 @@
 extern alias winappcli;
 
 using System.Diagnostics;
+using System.IO.Pipes;
 using System.Text;
 using WinApp.Cli.Services;
 using winappcli::Windows.Win32.System.Threading;
@@ -402,21 +403,21 @@ public class AppLauncherServiceTests
 
     [TestMethod]
     [DoNotParallelize]
-    public async Task LaunchExecutable_SuppressMode_DrainsChattyOutputAndHonorsWorkingDir()
+    public async Task LaunchExecutable_SuppressMode_DiscardsChattyOutputAndHonorsWorkingDir()
     {
         var workingDir = Directory.CreateTempSubdirectory("winapp-launch-suppress-");
         try
         {
             // 500 echoed lines would fill and block on a full stdout pipe if the child's output weren't
-            // drained; the relative `marker.txt` write confirms the working directory + arguments took.
+            // discarded; the relative `marker.txt` write confirms the working directory + arguments took.
             var args = "/c \"echo ok> marker.txt & for /L %i in (1,1,500) do @echo line%i\"";
-            using var launched = _service.LaunchExecutable("cmd.exe", args, workingDir.FullName, LaunchStdioMode.Suppress);
+            using var launched = _service.LaunchExecutable(TestPaths.SystemExecutable("cmd.exe"), args, workingDir.FullName, LaunchStdioMode.Suppress);
 
             Assert.IsTrue(launched.ProcessId > 0);
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
             await launched.WaitForExitAsync(cts.Token);
 
-            Assert.AreEqual(0, launched.ExitCode, "Suppressed launch must drain output and exit, not deadlock on a full pipe");
+            Assert.AreEqual(0, launched.ExitCode, "Suppressed launch must discard output and exit, not deadlock on a full pipe");
             Assert.IsTrue(File.Exists(Path.Join(workingDir.FullName, "marker.txt")),
                 "The child must run in the supplied working directory with the given arguments");
         }
@@ -448,7 +449,7 @@ public class AppLauncherServiceTests
         // H1 regression: point THIS process's STD_OUTPUT at an inheritable pipe, launch a long-lived child
         // in Suppress mode, then close our own write end. If the child inherited a copy of our stdout handle
         // (the CreateProcess(bInheritHandles=TRUE) leak), the read end never reaches EOF while the child is
-        // alive and `run({detach})` would hang. The fix clears inheritance across Start, so we get EOF fast.
+        // alive and `run({detach})` would hang.
         if (!CreatePipe(out var readHandle, out var writeHandle, IntPtr.Zero, 0))
         {
             Assert.Inconclusive("CreatePipe failed; cannot exercise the handle-inheritance path.");
@@ -461,7 +462,7 @@ public class AppLauncherServiceTests
         {
             SetStdHandle(STD_OUTPUT_HANDLE, writeHandle);
             var launched = _service.LaunchExecutable(
-                "cmd.exe", "/c ping 127.0.0.1 -n 60 > nul", null, LaunchStdioMode.Suppress);
+                TestPaths.SystemExecutable("cmd.exe"), "/c ping 127.0.0.1 -n 60 > nul", null, LaunchStdioMode.Suppress);
             child = Process.GetProcessById((int)launched.ProcessId);
         }
         finally
@@ -489,6 +490,63 @@ public class AppLauncherServiceTests
 
     [TestMethod]
     [DoNotParallelize]
+    public async Task LaunchExecutable_SuppressMode_DoesNotKeepCallersOtherPipesOpen()
+    {
+        // A nested PowerShell script leaves inheritable copies of its own pipes in winapp, beyond the
+        // three standard handles. If the app inherits one, the script waits until the app exits.
+        using var callerPipe = new AnonymousPipeServerStream(PipeDirection.In, HandleInheritability.Inheritable);
+        using var launched = _service.LaunchExecutable(
+            TestPaths.SystemExecutable("PING.EXE"), "-n 60 127.0.0.1", null, LaunchStdioMode.Suppress);
+        try
+        {
+            callerPipe.DisposeLocalCopyOfClientHandle();
+
+            var read = callerPipe.ReadAsync(new byte[1]).AsTask();
+            var completed = await Task.WhenAny(read, Task.Delay(TimeSpan.FromSeconds(5)));
+
+            Assert.AreSame(read, completed, "The caller's pipe must reach end of stream while the app runs.");
+            Assert.AreEqual(0, await read, "End of stream reads zero bytes.");
+            Assert.IsFalse(launched.HasExited, "The app must still be running.");
+        }
+        finally
+        {
+            launched.Kill();
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task LaunchExecutable_SuppressMode_AppCanPrintAfterWinappLetsGo()
+    {
+        var workingDir = Directory.CreateTempSubdirectory("winapp-launch-print-");
+        try
+        {
+            // The app prints about two seconds in, after winapp has released everything it holds, as it
+            // does when a --detach run returns. printed.txt is written only if that print succeeded.
+            var ping = TestPaths.SystemExecutable("PING.EXE");
+            var launched = _service.LaunchExecutable(
+                TestPaths.SystemExecutable("cmd.exe"),
+                $"/d /c \"\"{ping}\" -n 3 127.0.0.1 > nul & echo hello && echo ok> printed.txt\"",
+                workingDir.FullName,
+                LaunchStdioMode.Suppress);
+            using var app = Process.GetProcessById((int)launched.ProcessId);
+            _ = app.SafeHandle;
+            launched.Dispose();
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await app.WaitForExitAsync(cts.Token);
+
+            Assert.IsTrue(File.Exists(Path.Join(workingDir.FullName, "printed.txt")),
+                "Printing must still work once winapp no longer holds the launched process.");
+        }
+        finally
+        {
+            try { workingDir.Delete(recursive: true); } catch { /* best-effort cleanup */ }
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
     public async Task LaunchExecutable_SuppressMode_DoesNotShareTheInvokingConsole()
     {
         var consoleProcesses = new uint[64];
@@ -500,7 +558,7 @@ public class AppLauncherServiceTests
         }
 
         using var launched = _service.LaunchExecutable(
-            "cmd.exe", "/c ping 127.0.0.1 -n 60 > nul", null, LaunchStdioMode.Suppress);
+            TestPaths.SystemExecutable("cmd.exe"), "/c ping 127.0.0.1 -n 60 > nul", null, LaunchStdioMode.Suppress);
         try
         {
             await Task.Delay(100);
