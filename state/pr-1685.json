@@ -3,9 +3,9 @@
   "title": "Type into the control you name with ui send-keys --target",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1685",
-  "headSha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481",
+  "headSha": "4b7ec36430912eae465b31994cc6c79c59a51033",
   "ciMode": "full",
-  "ciReason": "run 53037268498 completed/success - CI green",
+  "ciReason": "run 53045022257 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -54,8 +54,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve",
+  "statusShown": "⏳ **New push `4b7ec36`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "videos": [
       {
