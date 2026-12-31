@@ -33,9 +33,20 @@ std::atomic<unsigned long long> g_hotReloadedUnix{0};
 std::wstring g_coordinateError;
 std::map<std::wstring, std::wstring> g_coordinateExclusions;
 std::set<std::wstring> g_excludedSourcePaths;
+// How a source file on disk differs from the one the app was built from: the lines it still starts and ends with.
+struct SourceEdit
+{
+    bool same = false;
+    size_t before = 0, after = 0;       // unchanged lines at the start and at the end
+    bool afterReadsTheSame = false;     // the edit does not put the unchanged end inside a comment, or take it out of one
+    std::vector<std::wstring> changed;  // the lines on disk between them
+};
+struct SourceStamp { unsigned long long write = 0, size = 0; std::shared_ptr<const SourceEdit> edit; };
 struct CoordinateFile
 {
     std::wstring source, sourceHash;
+    std::vector<std::wstring> builtLines;   // the source as built; empty when it had already changed at attach
+    mutable SourceStamp stamp;              // guarded by g_stampLock
     std::vector<DevToolsJson> elements;
     bool payloadVerified = false;
     bool advisory = false;
@@ -230,6 +241,55 @@ bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::ws
     }
     out->push_back(cur);
     return true;
+}
+
+bool EndsInsideComment(const std::vector<std::wstring>& lines, size_t count)
+{
+    bool inside = false;
+    for (size_t i = 0; i < count; ++i)
+        for (size_t at = 0; (at = lines[i].find(inside ? L"-->" : L"<!--", at)) != std::wstring::npos; inside = !inside)
+            at += inside ? 3 : 4;
+    return inside;
+}
+
+SourceEdit CompareWithBuild(const CoordinateFile& file, const std::vector<std::wstring>& lines, const std::wstring& hash)
+{
+    SourceEdit edit;
+    const auto& built = file.builtLines;
+    edit.same = hash == file.sourceHash || lines == built;
+    if (edit.same || built.empty()) return edit;
+    const size_t shorter = (std::min)(built.size(), lines.size());
+    while (edit.before < shorter && built[edit.before] == lines[edit.before]) ++edit.before;
+    while (edit.after < shorter && built[built.size() - 1 - edit.after] == lines[lines.size() - 1 - edit.after]) ++edit.after;
+    // Adding or removing a copy of a neighboring line lets both ends claim it. Neither can say which copy is which.
+    if (edit.before + edit.after > shorter) {
+        const size_t shared = edit.before + edit.after - shorter;
+        edit.before -= shared;
+        edit.after -= shared;
+    }
+    const size_t end = lines.size() - edit.after;
+    edit.afterReadsTheSame = EndsInsideComment(built, built.size() - edit.after) == EndsInsideComment(lines, end);
+    edit.changed.assign(lines.begin() + edit.before, lines.begin() + end);
+    return edit;
+}
+
+// Where the built lines `line` to `endLine` are on disk now, or 0 when that is not certain.
+unsigned int CurrentLine(const CoordinateFile& file, const SourceEdit& edit, unsigned int line, unsigned int endLine)
+{
+    if (edit.same) return line;
+    const auto& built = file.builtLines;
+    if (line == 0 || endLine < line || endLine > built.size()) return 0;
+    const size_t afterStart = built.size() - edit.after;
+    const bool isBefore = endLine <= edit.before;
+    if (!isBefore && (line <= afterStart || !edit.afterReadsTheSame)) return 0;
+    // The lines from the edit to the declaration must not also be among the edited ones: after several edits, the copy
+    // that is left could be the other one.
+    const auto from = built.begin() + (isBefore ? line - 1 : afterStart);
+    const auto to = built.begin() + (isBefore ? edit.before : endLine);
+    const auto changedEnd = built.begin() + afterStart;
+    if (std::search(built.begin() + edit.before, changedEnd, from, to) != changedEnd ||
+        std::search(edit.changed.begin(), edit.changed.end(), from, to) != edit.changed.end()) return 0;
+    return isBefore ? line : static_cast<unsigned int>(line - afterStart + edit.before + edit.changed.size());
 }
 
 const CachedFile& GetFile(const std::wstring& path)
@@ -751,6 +811,8 @@ void DevToolsAuthored_InitCoordinates(const std::wstring& inventoryPath, const s
                 element.GetInt(L"endLine", 0) < element.GetInt(L"line", 0)) return;
         }
         file.elements = elements->arr;
+        std::wstring currentHash;
+        if (!ReadLines(sourcePath, &file.builtLines, &currentHash) || currentHash != file.sourceHash) file.builtLines.clear();
         if (file.likely) {
             if (file.evidence.empty()) return;
             if (!admitted.emplace(resource, std::move(file)).second) return;
@@ -822,8 +884,11 @@ DevToolsAuthoredState DevToolsAuthored_ReadElement(const std::wstring& fileUri, 
     if (coordinates) current.ok = ReadLines(path, &current.lines, &current.hash);
     const CachedFile& f = coordinates ? current : GetFile(path);
     if (!f.ok) return DevToolsAuthoredState::NoFile;
-    if (coordinates ? f.hash != coordinates->sourceHash : f.stale) return DevToolsAuthoredState::Stale;
+    if (!coordinates && f.stale) return DevToolsAuthoredState::Stale;
+    unsigned int shownLine = line;
     if (coordinates) {
+        const SourceEdit edit = CompareWithBuild(*coordinates, f.lines, f.hash);
+        if (!edit.same && coordinates->builtLines.empty()) return DevToolsAuthoredState::Stale;
         if (!column) return DevToolsAuthoredState::Unavailable;
         const DevToolsJson* selected = nullptr;
         for (const auto& element : coordinates->elements) {
@@ -844,16 +909,23 @@ DevToolsAuthoredState DevToolsAuthored_ReadElement(const std::wstring& fileUri, 
             return DevToolsAuthoredState::Unavailable;
         line = static_cast<unsigned int>(selected->GetInt(L"line", 0));
         column = static_cast<unsigned int>(selected->GetInt(L"column", 0));
-        if (authoredLocation) authoredLocation->endLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+        const auto endLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+        const auto parentLine = static_cast<unsigned int>(selected->GetInt(L"parentLine", 0));
+        shownLine = CurrentLine(*coordinates, edit, line, endLine);
+        const unsigned int shownParentLine = CurrentLine(*coordinates, edit, parentLine, parentLine);
+        if (!shownLine || (coordinates->likely && parentLine && !shownParentLine)) return DevToolsAuthoredState::Stale;
+        if (authoredLocation) authoredLocation->endLine = shownLine + (endLine - line);
         if (authoredLocation && coordinates->likely) {
-            authoredLocation->parentLine = static_cast<unsigned int>(selected->GetInt(L"parentLine", 0));
+            authoredLocation->parentLine = shownParentLine;
             authoredLocation->parentType = selected->GetString(L"parentType");
             authoredLocation->parentName = selected->GetString(L"parentName");
             authoredLocation->evidence = coordinates->evidence;
         }
     }
     size_t spanEndLine = 0, spanEndCol = 0;
-    std::wstring span = ElementSpan(f.lines, line, column, &spanEndLine, &spanEndCol);
+    // The text the app was built from, which is what it runs, whatever the file says now.
+    const auto& lines = coordinates && !coordinates->builtLines.empty() ? coordinates->builtLines : f.lines;
+    std::wstring span = ElementSpan(lines, line, column, &spanEndLine, &spanEndCol);
     if (span.empty()) return DevToolsAuthoredState::Unavailable;
     if (!type.empty()) {
         const size_t end = span.find_first_of(L" \t\r\n/>", 1);
@@ -870,11 +942,11 @@ DevToolsAuthoredState DevToolsAuthored_ReadElement(const std::wstring& fileUri, 
     const bool selfClosing = span.size() >= 2 && span.compare(span.size() - 2, 2, L"/>") == 0;
     if (out) *out = std::move(span);
     if (authoredLocation) {
-        authoredLocation->line = line; authoredLocation->column = column;
+        authoredLocation->line = shownLine; authoredLocation->column = column;
         authoredLocation->mapped = coordinates != nullptr;
         authoredLocation->sourceFile = coordinates ? coordinates->source : L"";
         authoredLocation->bodyRead = selfClosing ||
-            ScanElementBody(f.lines, spanEndLine, spanEndCol, &authoredLocation->bodyProperties,
+            ScanElementBody(lines, spanEndLine, spanEndCol, &authoredLocation->bodyProperties,
                             &authoredLocation->bodyContent);
     }
     return coordinates && coordinates->likely ? DevToolsAuthoredState::Likely : DevToolsAuthoredState::Available;
@@ -891,34 +963,29 @@ bool DevToolsAuthored_FindAttribute(const std::wstring& element, const std::wstr
 }
 
 namespace {
-// A source file's hash, recomputed only when its size or write time changes: a tree of thousands of elements asks
-// about the same few files.
-struct SourceStamp { unsigned long long write = 0, size = 0; std::wstring hash; };
-std::map<std::wstring, SourceStamp> g_sourceStamps;
 SRWLOCK g_stampLock = SRWLOCK_INIT;
 
-std::wstring CurrentSourceHash(const std::wstring& path)
+// How a source file differs from the build, compared again only when its size or write time changes: a tree of
+// thousands of elements asks about the same few files. Null when the file can't be read.
+std::shared_ptr<const SourceEdit> CurrentEdit(const CoordinateFile& file, const std::wstring& path)
 {
     WIN32_FILE_ATTRIBUTE_DATA data{};
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return L"";
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return nullptr;
     const unsigned long long write = (static_cast<unsigned long long>(data.ftLastWriteTime.dwHighDateTime) << 32) |
         data.ftLastWriteTime.dwLowDateTime;
     const unsigned long long size = (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
     AcquireSRWLockShared(&g_stampLock);
-    const auto known = g_sourceStamps.find(path);
-    if (known != g_sourceStamps.end() && known->second.write == write && known->second.size == size) {
-        std::wstring hash = known->second.hash;
-        ReleaseSRWLockShared(&g_stampLock);
-        return hash;
-    }
+    const SourceStamp known = file.stamp;
     ReleaseSRWLockShared(&g_stampLock);
-    std::vector<char> bytes;
-    if (!ReadBytes(path, 4 << 20, &bytes)) return L"";
-    SourceStamp stamp{ write, size, HashBytes(bytes) };
+    if (known.edit && known.write == write && known.size == size) return known.edit;
+    std::vector<std::wstring> lines;
+    std::wstring hash;
+    if (!ReadLines(path, &lines, &hash)) return nullptr;
+    const auto edit = std::make_shared<const SourceEdit>(CompareWithBuild(file, lines, hash));
     AcquireSRWLockExclusive(&g_stampLock);
-    g_sourceStamps[path] = stamp;
+    file.stamp = { write, size, edit };
     ReleaseSRWLockExclusive(&g_stampLock);
-    return stamp.hash;
+    return edit;
 }
 }
 
@@ -934,8 +1001,7 @@ bool DevToolsAuthored_Locate(const std::wstring& fileUri, unsigned int line, uns
     const CoordinateFile& coordinates = mapping->second;
     if (!coordinates.payloadVerified || coordinates.likely || coordinates.advisory) return false;
     const std::wstring path = UriToDiskPath(L"ms-appx:///" + coordinates.source);
-    if (path.empty() || g_excludedSourcePaths.count(ResourceKey(path)) ||
-        CurrentSourceHash(path) != coordinates.sourceHash) return false;
+    if (path.empty() || g_excludedSourcePaths.count(ResourceKey(path))) return false;
     const DevToolsJson* selected = nullptr;
     for (const auto& element : coordinates.elements) {
         if (line < static_cast<unsigned int>(element.GetInt(L"line", 0)) ||
@@ -949,8 +1015,14 @@ bool DevToolsAuthored_Locate(const std::wstring& fileUri, unsigned int line, uns
             selected->GetString(L"runtimeClass") != type) ||
         (declaredName != name && !(declaredName.empty() && SelfNamedType(type, name))))
         return false;
-    location->line = static_cast<unsigned int>(selected->GetInt(L"line", 0));
-    location->endLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+    const auto edit = CurrentEdit(coordinates, path);
+    if (!edit) return false;
+    const auto builtLine = static_cast<unsigned int>(selected->GetInt(L"line", 0));
+    const auto builtEndLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+    const unsigned int shownLine = CurrentLine(coordinates, *edit, builtLine, builtEndLine);
+    if (!shownLine) return false;
+    location->line = shownLine;
+    location->endLine = shownLine + (builtEndLine - builtLine);
     location->column = static_cast<unsigned int>(selected->GetInt(L"column", 0));
     location->mapped = true;
     location->sourceFile = coordinates.source;

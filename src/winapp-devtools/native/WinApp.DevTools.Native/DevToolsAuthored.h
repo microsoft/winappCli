@@ -11,7 +11,7 @@ enum class DevToolsAuthoredState
     Available,    // source info present, file read, authored text is trustworthy
     NoSourceInfo, // the runtime stored no file/line for this element (no XBF line info, or the launch could
     NoFile,       // the runtime named a file we could not open (no source root, or not on this machine)
-    Stale,        // the file is NEWER than the built XAML, so its line numbers no longer describe this app
+    Stale,        // the file changed since the build in a way that touches this declaration or leaves its place unsure
     Unavailable,  // coordinates/identity cannot be attributed to one opening tag
     UnverifiedBuild, // compiler/source/payload identity could not be established
     Likely,      // unique source line/identity only; explicit confirmation required for a comment
@@ -65,8 +65,8 @@ inline unsigned int DevToolsAuthored_DisplayLine(DevToolsAuthoredState state, co
         ? location.line : 0;
 }
 
-// The confirmed declaration for a runtime position: only a verified build map with an unchanged source file answers.
-// Reads no source text, so it is cheap enough to call for every element of a tree.
+// The confirmed declaration for a runtime position, at its line on disk now: only a verified build map answers, and
+// only for a declaration that edits since the build left alone. Cheap enough to call for every element of a tree.
 bool DevToolsAuthored_Locate(const std::wstring& fileUri, unsigned int line, unsigned int column,
     const std::wstring& type, const std::wstring& name, DevToolsAuthoredLocation* location);
 
