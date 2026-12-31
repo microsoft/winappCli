@@ -1,0 +1,126 @@
+{
+  "kind": "delta",
+  "previous_sha": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
+  "head_sha": "c7cf755b6b1e2595d67d4fb2e1665e5ad2f70327",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "The covered check in UiInjectionReporting.cs (around line 35) wasn't changed by the new commits."
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "No docs changed; the drag drop-window case adds one more meaning to foreground_not_target."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "The new \"covered\" check still clicks through some overlays",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c7cf755b6b1e2595d67d4fb2e1665e5ad2f70327/src/winapp-CLI/WinApp.Cli/Helpers/UiInjectionReporting.cs#L35",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 1
+    },
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "The foreground_not_target docs still describe only the focus case",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c7cf755b6b1e2595d67d4fb2e1665e5ad2f70327/docs/ui-automation.md#L861",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "The new commits only add a drag refusal message; the main user-visible change is the same."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The new commits add one optional parameter to an existing check; components and flow are unchanged."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "New AFTER clip of the drag drop-window refusal added by the new commits."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-tested the drag and click checks whose shared code changed."
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "role": "Claude family pass (correctness) on the delta",
+      "model": "claude-opus-5.5"
+    },
+    {
+      "name": "gpt-delta",
+      "role": "GPT family pass on the delta",
+      "model": "gpt-6.2-sol"
+    },
+    {
+      "name": "gemini-delta",
+      "role": "Gemini family pass on the delta",
+      "model": "gemini-4-neon"
+    }
+  ],
+  "cross_round": "not run: no family raised a blocking finding",
+  "surfaces": "skipped (delta re-check: one reviewer per family only)",
+  "live_test": "done",
+  "reason": "AFTER portable exe only: new drag drop-window refusal and the shared minimized-click check. BEFORE not re-run (main unchanged); MSIX not re-tested (no packaging changes).",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 30.5,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Two-window WinForms app; DropBin minimized; ui drag SourceItem BinTarget refused naming DropBin's HWND; --json gives foreground_not_target; ui focus -w DropBin; same drag succeeds"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 6,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First test app launch with -WindowStyle Hidden hid the first form shown; relaunched passing -WindowStyle to powershell.exe instead."
+  ],
+  "assumptions": [
+    "The PR build (run 52869917446, version ...focus-foreground-retry.30) is built from head c7cf755.",
+    "Minor nits raised on the changed lines (message says 'Target window' for the drop window; an extra IsIconic call; second gate not covered by a test) are not posted, per the delta rule to report only blocking new findings.",
+    "No annotated image: no previous finding was fixed and there is no new blocking finding."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

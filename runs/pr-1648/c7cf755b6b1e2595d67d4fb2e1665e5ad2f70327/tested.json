@@ -1,0 +1,26 @@
+[
+  {
+    "check": "ui drag from a normal window onto a button in a minimized second window of the same app is refused, names the drop window, nothing dragged",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-after-term.png: 'Target window HWND 1442254 is minimized ... Run winapp ui focus -w 1442254', exit 1; DropBin stayed minimized"
+  },
+  {
+    "check": "Same drag with --json reports error code foreground_not_target",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4: {\"error\":{\"code\":\"foreground_not_target\",...}}"
+  },
+  {
+    "check": "After ui focus -w <drop window>, the same drag goes through",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4: 'left-dragged from (1098, 191) to (1548, 191)', exit 0"
+  },
+  {
+    "check": "ui click on a minimized window is still refused, and works after ui focus (shared check changed)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "exec output: click -w 262524 while minimized -> refused, exit 1; after focus -> 'click on btn-sourceitem' exit 0"
+  }
+]

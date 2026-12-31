@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52845724025",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-52874292364",
+      "sha": "c7cf755b6b1e2595d67d4fb2e1665e5ad2f70327",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T00:54:43.7837999Z",
+      "finishedAt": "2026-12-31T01:03:26.3039075Z",
+      "runDir": null,
+      "prevSha": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8240064409",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52874292364",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8236416590",
+    "8240064409"
+  ],
+  "hidden": [
     "8236416590"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -68,14 +88,14 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `c7cf755`** (changes since `6dd7fce`), started 00:54 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "videos": [
+    "user": [
       {
         "kind": "full",
         "sha": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Notepad in front; a background script runs ui focus (exit 1) and ui click GoButton (exit 1); then opens the dialog and clicks GoButton: exit 0 but 'Last pressed: DeleteAll'](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: ui focus exit 0, click Go lands; with the dialog open, click GoButton exits 1 'Another window is over the target', Status stays 'Last pressed: Go'](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias on main: focus and click exit 1; covered click presses DeleteAll](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias on the PR: focus and click work; covered click refused, Go stays last pressed](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+        "md": "#### What changed, for the user\n![ui focus now works while you use another app, and a click under a dialog is refused instead of pressing the dialog's button](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![On main, ui focus and ui click exit 1 from the background; with the dialog open, ui click GoButton exits 0 but DeleteAll is pressed](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-flow.png?raw=true)\n\n**After · this PR**\n\n![On this PR, ui focus and the click work from the background; with the dialog open, ui click GoButton exits 1 and Go stays the last pressed button](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-flow.png?raw=true)\n</details>"
       }
     ],
     "code": [
@@ -85,18 +105,28 @@
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_focus[\"ui focus\"] --> b_fg[\"Foreground service<br/>asks Windows once\"]\n    b_input[\"ui click / hover / drag<br/>touch / pen / scroll\"] --> b_gate[\"Foreground check<br/>target window in front?\"]\n    b_gate --> b_send[\"SendInput<br/>at the element's point\"]\n    b_send --> b_win[\"Whatever window is<br/>at that point\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_focus[\"✏️ ui focus<br/>asks for a retry\"] --> a_fg[\"✏️ Foreground service<br/>zero-distance mouse move, asks again\"]:::chg\n    a_input[\"✏️ ui click / hover / drag<br/>touch / pen / scroll / send-keys\"]:::chg --> a_gate[\"Foreground check<br/>target window in front?\"]\n    a_gate --> a_reach[\"🆕 Reachability check<br/>not minimized, no window on top\"]:::new\n    a_reach --> a_send[\"SendInput<br/>only if reachable\"]\n    a_send --> a_win[\"Target window<br/>or its own popup\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_focus chg\n```\n\n<details><summary><b>How it flows</b> · 🆕 ui focus retries with a zero-distance mouse move · 🆕 input commands check which window is at the point and send nothing if another window is on top</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant S as Background script\n  participant W as winapp\n  participant OS as Windows\n  participant D as Dialog over Go\n  S->>W: ui focus -w <app>\n  W->>OS: SetForegroundWindow(app)\n  OS-->>W: refused (another app is in use)\n  W-->>S: exit 1 \"not in the foreground\"\n  S->>W: ui click GoButton (dialog open)\n  W->>OS: SendInput click at Go's point\n  OS->>D: click lands on DeleteAll\n  W-->>S: exit 0 \"click on GoButton\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant S as Background script\n  participant W as winapp\n  participant OS as Windows\n  S->>W: ui focus -w <app>\n  W->>OS: SetForegroundWindow(app)\n  OS-->>W: refused\n  W->>OS: 🆕 zero-distance mouse move, then ask again\n  OS-->>W: ✏️ app is in front, exit 0\n  S->>W: ui click GoButton (dialog open)\n  W->>OS: 🆕 which window is at Go's point?\n  W-->>S: 🆕 exit 1 \"Another window is over the target\", nothing sent\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nwinapp clicks buttons by moving the real mouse, so the app has to be in front. When a script or agent ran winapp while you were typing in another app, Windows refused to bring the app forward, so `ui focus` failed and every click after it failed too. Now `ui focus` sends a mouse move of zero distance (the pointer doesn't move), which Windows counts as fresh input, and asks again; that works. Separately, if a dialog sat on top of the button you asked for, winapp used to click the dialog instead and say it worked. Now it checks which window is under that point first, and if it's a different window it sends nothing and tells you what's in the way.\n</details>"
       }
     ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>PR build only (portable exe): one app with two windows, \"DragFrom\" and \"DropBin\". DropBin is minimized, then `ui drag SourceItem BinTarget` is refused (text and `--json`), `ui focus -w <DropBin>` restores it, and the same drag goes through.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Two-window WinForms app; DropBin minimized; ui drag SourceItem BinTarget refused naming DropBin's HWND; --json gives foreground_not_target; ui focus -w DropBin; same drag succeeds](https://github.com/microsoft/winappCli/blob/cfcfaea032293d9052ce303cab83cb6b0d0eddba/pr-1648/c7cf755-52874292364/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/cfcfaea032293d9052ce303cab83cb6b0d0eddba/pr-1648/c7cf755-52874292364/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/cfcfaea032293d9052ce303cab83cb6b0d0eddba/pr-1648/c7cf755-52874292364/r1-after.mp4?raw=true)</sub>",
+        "sha": "c7cf755b6b1e2595d67d4fb2e1665e5ad2f70327",
+        "kind": "delta"
+      },
+      {
+        "kind": "full",
+        "sha": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Notepad in front; a background script runs ui focus (exit 1) and ui click GoButton (exit 1); then opens the dialog and clicks GoButton: exit 0 but 'Last pressed: DeleteAll'](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: ui focus exit 0, click Go lands; with the dialog open, click GoButton exits 1 'Another window is over the target', Status stays 'Last pressed: Go'](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias on main: focus and click exit 1; covered click presses DeleteAll](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias on the PR: focus and click work; covered click refused, Go stays last pressed](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
     "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `ui drag` onto a button in a minimized second window is refused, names that window, nothing is dragged | ✅ | – |\n| Same drag with `--json` returns `foreground_not_target` | ✅ | – |\n| After `ui focus -w <drop window>`, the same drag goes through | ✅ | – |\n| `ui click` on a minimized window is still refused, and works after `ui focus` | ✅ | – |\n\n<sub>MSIX not re-tested: the new commits don't change packaging or install.</sub>",
+        "sha": "c7cf755b6b1e2595d67d4fb2e1665e5ad2f70327",
+        "kind": "delta"
+      },
       {
         "kind": "full",
         "sha": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `ui focus` from a background process while Notepad is in front brings the app forward | ✅ | ✅ |\n| `ui click Go` right after that focus presses Go | ✅ | ✅ |\n| `ui click Go` with a dialog covering it (owned dialog and modal dialog): refused, DeleteAll not pressed | ✅ | ✅ |\n| Covered click with `--json` returns `foreground_not_target`, exit 1 | – | ✅ |\n| Click on a minimized window refused; `ui focus` restores it | – | ✅ |\n| Click on an uncovered button still works | ✅ | ✅ |\n| `ui click Go -w <main>` with a borderless owned panel over Go (minor finding F1; same as main) | ❌ | – |"
-      }
-    ],
-    "user": [
-      {
-        "kind": "full",
-        "sha": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
-        "md": "#### What changed, for the user\n![ui focus now works while you use another app, and a click under a dialog is refused instead of pressing the dialog's button](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![On main, ui focus and ui click exit 1 from the background; with the dialog open, ui click GoButton exits 0 but DeleteAll is pressed](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-before-flow.png?raw=true)\n\n**After · this PR**\n\n![On this PR, ui focus and the click work from the background; with the dialog open, ui click GoButton exits 1 and Go stays the last pressed button](https://github.com/microsoft/winappCli/blob/717877099eca68e84188b5713ee6a6ab9fe88c3a/pr-1648/6dd7fce-52845724025/r1-after-flow.png?raw=true)\n</details>"
       }
     ]
   },
