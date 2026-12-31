@@ -65,6 +65,7 @@ public sealed class GuestDevToolsRunTests : BaseCommandTests
 
     [TestMethod]
     [DataRow("correct")]
+    [DataRow("other-publisher-installed")]
     [DataRow("foreign")]
     [DataRow("missing")]
     [DataRow("unverifiable")]
@@ -98,8 +99,13 @@ public sealed class GuestDevToolsRunTests : BaseCommandTests
         _registrations.FakeDevPackages =
         [
             new(name + "_1.0.0.0_x64__test", name, "1.0.0.0",
-                scenario == "wrong-layout" ? Path.Combine(layout.FullName, "other") : layout.FullName, IsDevelopmentMode: true),
+                scenario == "wrong-layout" ? Path.Combine(layout.FullName, "other") : layout.FullName, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
+        if (scenario == "other-publisher-installed")
+        {
+            _registrations.FakeDevPackages.Add(new(name + "_1.0.0.0_x64__other", name, "1.0.0.0",
+                Path.Combine(layout.FullName, "other"), IsDevelopmentMode: true, Publisher: "CN=Other"));
+        }
         var process = new FakeLaunchedProcess(123, 0)
         {
             HasExited = false, PackageFamilyName = intended.PackageFamilyName,
@@ -117,7 +123,7 @@ public sealed class GuestDevToolsRunTests : BaseCommandTests
         Assert.IsEmpty(parsed.Errors);
         var environment = new Dictionary<string, string?> { ["DOTNET_STARTUP_HOOKS"] = @"C:\guest\Managed.dll" };
         var handler = GetRequiredService<GuestDevToolsLaunchCommand.Handler>();
-        if (scenario == "correct")
+        if (scenario is "correct" or "other-publisher-installed")
         {
             using var launched = await handler.LaunchPackageAsync(parsed, name, environment, TestContext.CancellationToken);
             Assert.AreSame(process, launched);

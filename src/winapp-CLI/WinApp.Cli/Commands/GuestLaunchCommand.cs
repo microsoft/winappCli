@@ -16,14 +16,18 @@ namespace WinApp.Cli.Commands;
 internal class GuestLaunchCommand : Command, IShortDescription
 {
     internal static string? RegistrationError(
-        IPackageRegistrationService registrations, string packageName, string expectedLayout)
+        IPackageRegistrationService registrations, string packageName, string publisher, string expectedLayout)
     {
-        var candidates = registrations.FindDevPackages(packageName).Where(candidate => candidate.IsDevelopmentMode).ToList();
+        // Windows keeps same-name packages from different publishers side by side.
+        var candidates = registrations.FindDevPackages(packageName)
+            .Where(candidate => candidate.IsDevelopmentMode &&
+                string.Equals(candidate.Publisher, publisher, StringComparison.OrdinalIgnoreCase))
+            .ToList();
         if (candidates.Count != 1)
         {
             return candidates.Count == 0
-                ? $"No development-mode package named '{packageName}' is registered. Expected it registered from '{expectedLayout}'."
-                : $"{candidates.Count} development-mode packages named '{packageName}' are registered; expected exactly one, from '{expectedLayout}'.";
+                ? $"No development-mode package named '{packageName}' from publisher '{publisher}' is registered. Expected it registered from '{expectedLayout}'."
+                : $"{candidates.Count} development-mode packages named '{packageName}' from publisher '{publisher}' are registered; expected exactly one, from '{expectedLayout}'.";
         }
         var installed = candidates[0].InstallLocation;
         var matches = false;

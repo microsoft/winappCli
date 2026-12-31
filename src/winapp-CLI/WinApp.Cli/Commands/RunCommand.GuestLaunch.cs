@@ -35,11 +35,11 @@ internal partial class RunCommand
             var familyName = appLauncherService.ComputePackageFamilyName(packageName, publisher);
             var aumid = $"{familyName}!{applicationId}";
 
-            // Exactly one dev-mode package registered under this name, from exactly the layout the
-            // caller's own registration phase just used. Anything else -- zero, more than one, a
+            // Exactly one dev-mode package registered under this name and publisher, from exactly the
+            // layout the caller's own registration phase just used. Anything else -- zero, more than one, a
             // non-dev-mode registration, or a different install location -- is refused outright.
             // There is no fallback path here that registers or unregisters to "fix" a mismatch.
-            if (GuestLaunchCommand.RegistrationError(packageRegistrationService, packageName, expectedLayout.FullName) is { } registrationError)
+            if (GuestLaunchCommand.RegistrationError(packageRegistrationService, packageName, publisher, expectedLayout.FullName) is { } registrationError)
             {
                 return Fail(registrationError, isJson);
             }

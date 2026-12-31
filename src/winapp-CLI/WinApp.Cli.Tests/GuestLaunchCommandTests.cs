@@ -108,7 +108,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__abc123", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__abc123", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
 
         var handler = GetRequiredService<RunCommand.Handler>();
@@ -139,7 +139,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__wait", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__wait", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
         _fakeAppLauncherService.FakeProcessId = uint.MaxValue;
 
@@ -178,7 +178,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_2.0.0.0_x64__def456", "Pkg", "2.0.0.0", layoutB, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_2.0.0.0_x64__def456", "Pkg", "2.0.0.0", layoutB, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
 
         var handler = GetRequiredService<RunCommand.Handler>();
@@ -223,8 +223,8 @@ public class GuestLaunchCommandTests : BaseCommandTests
         // guess which one is "right" by mutating toward it -- it refuses.
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__aaa", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
-            new DevPackageInfo("Pkg_1.0.0.0_arm64__bbb", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__aaa", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
+            new DevPackageInfo("Pkg_1.0.0.0_arm64__bbb", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
 
         var handler = GetRequiredService<RunCommand.Handler>();
@@ -239,6 +239,54 @@ public class GuestLaunchCommandTests : BaseCommandTests
     }
 
     [TestMethod]
+    public async Task SameNameFromAnotherPublisher_IsIgnored_AndThisAppLaunches()
+    {
+        var layout = Path.Join(_tempDirectory.FullName, "layout");
+
+        _fakePackageRegistrationService.FakeDevPackages =
+        [
+            new DevPackageInfo("Pkg_1.0.0.0_x64__other", "Pkg", "1.0.0.0",
+                Path.Join(_tempDirectory.FullName, "otherLayout"), IsDevelopmentMode: true, Publisher: "CN=Other"),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__mine", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
+        ];
+
+        var parsed = Parse("Pkg", "CN=Test", "App", layout, Path.Join(_tempDirectory.FullName, "payload"));
+        var exitCode = await GetRequiredService<RunCommand.Handler>()
+            .InvokeAsync(parsed.Value, TestContext.CancellationToken);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.HasCount(1, _fakeAppLauncherService.LaunchCalls);
+        AssertNoMutationCalls();
+    }
+
+    [TestMethod]
+    [DataRow(true, "is registered from", DisplayName = "This app is registered from another folder")]
+    [DataRow(false, "No development-mode package named 'Pkg' from publisher 'CN=Test'", DisplayName = "Only the other publisher's app is registered")]
+    public async Task AnotherPublisherAtTheExpectedLayout_DoesNotSatisfyTheCheck(bool thisAppElsewhere, string expectedError)
+    {
+        var layout = Path.Join(_tempDirectory.FullName, "layout");
+
+        _fakePackageRegistrationService.FakeDevPackages =
+        [
+            new DevPackageInfo("Pkg_1.0.0.0_x64__other", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Other"),
+        ];
+        if (thisAppElsewhere)
+        {
+            _fakePackageRegistrationService.FakeDevPackages.Add(new DevPackageInfo("Pkg_1.0.0.0_x64__mine", "Pkg", "1.0.0.0",
+                Path.Join(_tempDirectory.FullName, "elsewhere"), IsDevelopmentMode: true, Publisher: "CN=Test"));
+        }
+
+        var parsed = Parse("Pkg", "CN=Test", "App", layout, Path.Join(_tempDirectory.FullName, "payload"));
+        var exitCode = await GetRequiredService<RunCommand.Handler>()
+            .InvokeAsync(parsed.Value, TestContext.CancellationToken);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains(expectedError, ConsoleStdErr.ToString());
+        Assert.IsEmpty(_fakeAppLauncherService.LaunchCalls);
+        AssertNoMutationCalls();
+    }
+
+    [TestMethod]
     public async Task NonDevelopmentModeRegistration_IsNotTreatedAsAMatch_RefusesToLaunch()
     {
         // A non-dev-mode (e.g. Store-installed) package under the same identity name must not be
@@ -248,7 +296,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__ccc", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: false),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__ccc", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: false, Publisher: "CN=Test"),
         ];
 
         var handler = GetRequiredService<RunCommand.Handler>();
@@ -270,7 +318,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__ddd", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__ddd", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
 
         var handler = GetRequiredService<RunCommand.Handler>();
@@ -293,7 +341,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
         var payload = _tempDirectory.CreateSubdirectory("inferredAliasPayload").FullName;
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__ddd", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__ddd", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
 
         var parsed = Parse("Pkg", "CN=Test", "App", layout, payload, preferAlias: true, detach: false);
@@ -319,7 +367,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_2.0.0.0_x64__eee", "Pkg", "2.0.0.0", layoutB, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_2.0.0.0_x64__eee", "Pkg", "2.0.0.0", layoutB, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
 
         var handler = GetRequiredService<RunCommand.Handler>();
@@ -348,7 +396,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__fff", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__fff", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
         _fakeAppLauncherService.LaunchByAumidThrows = new InvalidOperationException("activation refused");
 
@@ -388,7 +436,7 @@ public class GuestLaunchCommandTests : BaseCommandTests
 
         _fakePackageRegistrationService.FakeDevPackages =
         [
-            new DevPackageInfo("Pkg_1.0.0.0_x64__ggg", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true),
+            new DevPackageInfo("Pkg_1.0.0.0_x64__ggg", "Pkg", "1.0.0.0", layout, IsDevelopmentMode: true, Publisher: "CN=Test"),
         ];
         _fakeAppLauncherService.LaunchByAumidThrows = new InvalidOperationException("activation refused");
 
