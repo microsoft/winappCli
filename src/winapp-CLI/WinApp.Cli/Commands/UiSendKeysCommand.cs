@@ -30,13 +30,14 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                       "The last key of a combo can be a single character (ctrl+,) or a punctuation key name: plus, minus, " +
                       "comma, period, slash, backslash, semicolon, quote, backtick, lbracket, rbracket, or the matching " +
                       "VK names oem_plus, oem_minus, oem_comma, oem_period, oem_1 to oem_7 (ctrl+plus, alt+shift+minus). " +
+                      "Combos with ctrl, shift, or win require --via send-input. " +
                       "Hold capslock or insert for screen-reader commands (ctrl+capslock+f12 toggles Narrator " +
-                      "developer mode); these require --via send-input. " +
+                      "developer mode); these also require --via send-input. " +
                       "Use text=<literal> to type a single value verbatim when it would otherwise be read as a key " +
                       "name or combo (text=enter types \"enter\"; text=ctrl+a types \"ctrl+a\"); backslash escapes \\s \\t " +
                       "\\n \\r \\\\ are supported (text=a\\s\\sb types \"a  b\"). To type the whole argument literally " +
                       "without escaping each token, pass --verbatim instead. " +
-                      "Quote multi-token strings, e.g. \"ctrl+a delete\".",
+                      "Quote multi-token strings, e.g. \"down down enter\".",
         Arity = ArgumentArity.ZeroOrOne
     };
 
@@ -49,8 +50,8 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
     {
         Description = "Transport: post-message (default, HWND-targeted, bypasses UIPI; typed text raises TextChanged " +
                       "but not a per-character KeyDown) or send-input (OS-wide; typed text raises a real per-character " +
-                      "KeyDown + TextChanged). Named keys and combos raise KeyDown on both, but keyboard " +
-                      "accelerators/shortcuts (KeyboardAccelerator, e.g. ctrl+t) only fire via send-input. " +
+                      "KeyDown + TextChanged). Named keys raise KeyDown on both, but ctrl/shift/win combos and " +
+                      "keyboard accelerators (KeyboardAccelerator, e.g. ctrl+t) need send-input. " +
                       "post-message targets the focused child control and works for classic Win32/WinForms controls, " +
                       "but WinUI 3 / UWP / XAML controls are windowless and ignore posted messages — use send-input " +
                       "for those (a warning is emitted when the target looks like a XAML app).",
@@ -81,7 +82,8 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                "modifier combos (ctrl+shift+t), raw virtual keys (vk=0xNN), and literal text. " +
                "Use --verbatim to type the whole argument literally, or --target to focus an element first. " +
                "Two transports via --via: post-message (default, HWND-targeted, bypasses UIPI) or send-input (OS-wide). " +
-               "For per-keystroke KeyDown on typed text (e.g. a WinUI 3/WPF TextBox), use --via send-input.")
+               "Use --via send-input for combos with ctrl, shift, or win, and for per-keystroke KeyDown on typed text " +
+               "(e.g. a WinUI 3/WPF TextBox).")
     {
         Arguments.Add(KeysArgument);
         Options.Add(SharedUiOptions.AppOption);
@@ -105,6 +107,10 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
         IInteractiveDesktopLock desktopLock,
         ILogger<UiSendKeysCommand> logger) : UiCoordinatedAction(desktopLock, logger)
     {
+        private const ushort VkShift = 0x10;
+        private const ushort VkControl = 0x11;
+        private const ushort VkLWin = 0x5B;
+
         protected override string Operation => "ui send-keys";
 
         /// <remarks>
@@ -176,6 +182,24 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                 return 1;
             }
 
+            // Posting a key message doesn't change the key state apps read for modifiers, so they'd act on the
+            // bare key. Alt is different: it travels in the message itself (WM_SYSKEYDOWN).
+            if (transport == KeyTransport.PostMessage && actions.OfType<KeyChord>().Any(c => c.Modifiers.Any(m => m is VkControl or VkShift or VkLWin)))
+            {
+                var message =
+                    "Key combos with ctrl, shift, or win need --via send-input. With post-message the app doesn't see " +
+                    "those keys held, so ctrl+a would type \"a\". No keys were sent.";
+                var systemCombos = SystemKeyGuard.FindSystemCombos(actions);
+                if (systemCombos.Count > 0)
+                {
+                    message += $" Also pass --allow-system-keys for {string.Join(", ", systemCombos)}.";
+                }
+
+                logger.LogError("{Symbol} {Message}", UiSymbols.Error, message);
+                UiJsonError.Emit(json, UiJsonError.CodeInvalidArguments, message);
+                return 1;
+            }
+
             if (transport == KeyTransport.SendInput)
             {
                 var neverBypassable = SystemKeyGuard.FindNeverBypassableCombos(actions);
@@ -234,11 +258,11 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
             {
                 logger.LogWarning(
                     "{Symbol} --allow-system-keys only applies to --via send-input and has no effect with " +
-                    "--via post-message (post-message is already window-scoped and never blocks system combos).",
+                    "--via post-message (post-message is already window-scoped).",
                     UiSymbols.Warning);
                 warnings.Add(
                     "--allow-system-keys only applies to --via send-input and has no effect with " +
-                    "--via post-message (post-message is already window-scoped and never blocks system combos).");
+                    "--via post-message (post-message is already window-scoped).");
             }
 
             // Preflight already proved this parses.
