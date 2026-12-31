@@ -13,6 +13,7 @@ import {
   dotnetPathOrderWarning,
   findDotnetWithSdk,
   formatWingetCommand,
+  orderDotnetHosts,
   pythonVersionProbe,
 } from '../src/dependency-utils';
 import {
@@ -79,6 +80,20 @@ test('findDotnetWithSdk keeps checking hosts after one without the SDK', () => {
   );
   assert.equal(findDotnetWithSdk('11', Object.keys(sdks), listSdks), null);
   assert.equal(findDotnetWithSdk('10', ['C:\\x86\\dotnet\\dotnet.exe'], listSdks), null);
+});
+
+test('orderDotnetHosts checks the terminal dotnet first, so a working host wins over another with the same SDK', () => {
+  const dev = 'C:\\dev\\dotnet\\dotnet.exe';
+  const x64 = 'C:\\Program Files\\dotnet\\dotnet.exe';
+  const sdks: Record<string, string> = { [dev]: '10.0.100 [C:\\dev\\dotnet\\sdk]', [x64]: '10.0.101 [x]' };
+
+  // After a PATH refresh, Program Files comes first, but the terminal still starts C:\dev\dotnet.
+  const ordered = orderDotnetHosts(dev, [x64, 'c:\\DEV\\dotnet\\dotnet.exe']);
+  assert.deepEqual(ordered, [dev, x64]);
+  const sdkHost = findDotnetWithSdk('10', ordered, (dotnet) => sdks[dotnet]);
+  assert.equal(sdkHost, dev);
+  assert.equal(dotnetPathOrderWarning('10', sdkHost, dev), null);
+  assert.deepEqual(orderDotnetHosts(undefined, [x64]), [x64]);
 });
 
 test('dotnetPathOrderWarning compares the SDK host with the first dotnet on the terminal PATH', () => {

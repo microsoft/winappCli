@@ -108,15 +108,32 @@ export function dotnetPathOrderWarning(
 }
 
 /**
+ * The order to check dotnet hosts in: the terminal's own dotnet first, so a host that already works for
+ * `npm run build-csAddon` is chosen over another one with the same SDK, then the rest without duplicates.
+ */
+export function orderDotnetHosts(terminalDotnet: string | undefined, candidates: string[]): string[] {
+  const ordered = terminalDotnet ? [terminalDotnet, ...candidates] : [...candidates];
+  return ordered.filter(
+    (host, index) => ordered.findIndex((other) => other.toLowerCase() === host.toLowerCase()) === index
+  );
+}
+
+/**
  * Checks if dotnet SDK is installed and available
  * @param version - Version of the .NET SDK to check for
  * @param verbose - Enable verbose logging
  */
 async function checkDotnetSdk(version: string, verbose: boolean): Promise<boolean> {
+  const terminalDotnet = findAllOnPath('dotnet', ['.exe'], {
+    env: { PATH: terminalPath },
+    cwd: process.cwd(),
+    exists: fileExists,
+  })[0];
+
   // Refresh PATH to pick up any newly installed tools
   refreshPath();
 
-  const candidates = findDotnetCandidates();
+  const candidates = orderDotnetHosts(terminalDotnet, findDotnetCandidates());
   const sdkHost = findDotnetWithSdk(version, candidates, (dotnet) =>
     execFileSync(dotnet, ['--list-sdks'], {
       encoding: 'utf8',
@@ -127,11 +144,6 @@ async function checkDotnetSdk(version: string, verbose: boolean): Promise<boolea
     return false;
   }
 
-  const terminalDotnet = findAllOnPath('dotnet', ['.exe'], {
-    env: { PATH: terminalPath },
-    cwd: process.cwd(),
-    exists: fileExists,
-  })[0];
   const warning = dotnetPathOrderWarning(version, sdkHost, terminalDotnet);
   if (warning) {
     console.warn(warning);
