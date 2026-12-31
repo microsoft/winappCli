@@ -63,9 +63,6 @@ static TapReactorStatus TapReactorStatusNow()
         status.reason = answer.GetString(L"reason");
         if (const DevToolsJson* sourceMap = answer.Find(L"sourceMap"); sourceMap && sourceMap->type == DevToolsJsonType::Bool)
             status.sourceMap = sourceMap->b ? 1 : 0;
-        if (const DevToolsJson* reloaded = answer.Find(L"hotReloadedAt"); reloaded && reloaded->type == DevToolsJsonType::Number &&
-            reloaded->num > 0)
-            DevToolsAuthored_SetHotReloaded(static_cast<unsigned long long>(reloaded->num));
         status.present = state == L"ok" || state == L"unavailable";
         status.agent = state == L"unavailable" ? L"unavailable" : L"ok";
         if (status.agent == L"ok") status.annotations = L"agent";
@@ -1299,8 +1296,6 @@ struct ReactorSource
     bool onDisk = false;
     std::vector<std::wstring> ambiguous; // when the recorded path names a file in more than one of the app's projects
     std::wstring code;          // the statement at the call site, secrets redacted
-    std::wstring site;          // DevToolsReactorNames::SiteState: "" (holds), "stale" or "pastEnd"
-    size_t lineCount = 0;       // lines in the file on disk
 };
 
 static bool TapReactorMapFile(const std::wstring& file, std::wstring* onDisk, std::vector<std::wstring>* ambiguous);
@@ -1311,9 +1306,7 @@ static bool TapReactorSourceFor(InstanceHandle ih, ReactorSource* out, bool read
     *out = ReactorSource{};
     if (!TapReactorAnnotationFor(ih, true, &out->node, &out->exact, &out->ih, /*requireFile*/ true)) return false;
     out->onDisk = TapReactorMapFile(out->node.file, &out->path, &out->ambiguous);
-    if (readCode && out->onDisk)
-        DevToolsAuthored_ReadCSharp(out->path, out->node.line, out->node.column, &out->code, out->node.element, &out->site,
-            &out->lineCount);
+    if (readCode && out->onDisk) DevToolsAuthored_ReadCSharp(out->path, out->node.line, out->node.column, &out->code);
     return true;
 }
 
@@ -1760,6 +1753,15 @@ static bool TapReactorDefinitionSource(const DevToolsJson& answer, std::wstring*
     return true;
 }
 
+// The hashes of the source the app runs (DevToolsContentHash) in an agent answer's `compiled`.
+static std::vector<std::wstring> TapReactorCompiled(const DevToolsJson& answer)
+{
+    std::vector<std::wstring> compiled;
+    if (const DevToolsJson* hashes = answer.Find(L"compiled"))
+        for (const auto& hash : hashes->arr) compiled.push_back(hash.str);
+    return compiled;
+}
+
 // The build's PDB keeps where a definition was, and its file's checksum, after .NET Hot Reload applies an edit. The
 // agent's `compiled` hashes say what the component's assembly runs now, so they decide `stale`: when the edited file is
 // that source, says where the render body is now. An edit that wasn't applied (undoing an applied one included), or a
@@ -1768,9 +1770,7 @@ static void TapReactorFollowHotReload(DevToolsJson& answer)
 {
     const auto entry = answer.obj.find(L"definition");
     if (entry == answer.obj.end()) return;
-    std::vector<std::wstring> compiled;
-    if (const DevToolsJson* hashes = entry->second.Find(L"compiled"))
-        for (const auto& hash : hashes->arr) compiled.push_back(hash.str);
+    const std::vector<std::wstring> compiled = TapReactorCompiled(entry->second);
     entry->second.obj.erase(L"compiled");   // between the agent and here only
     std::wstring path;
     std::vector<std::wstring> lines;
@@ -2131,7 +2131,15 @@ static std::wstring TapReactorSourceAnswer(unsigned long long wire)
         if (!ResolveWire_nolock(wire, &ih, &error)) return {};
     }
     ReactorSource source;
-    if (!TapReactorSourceFor(ih, &source, true)) return {};
+    if (!TapReactorSourceFor(ih, &source, false)) return {};
+    std::wstring site;      // DevToolsReactorNames::SiteState: "" (holds), "stale" or "pastEnd"
+    size_t lineCount = 0;   // lines in the file on disk
+    if (source.onDisk) {
+        DevToolsJson running;
+        DevToolsJsonParse(CmdReactorAgent(source.node.wire, L"reactorcompiled", source.node.file), running);
+        DevToolsAuthored_ReadCSharp(source.path, source.node.line, source.node.column, &source.code, source.node.element,
+            &site, &lineCount, TapReactorCompiled(running));
+    }
     std::wstring out = L"{\"handle\":" + std::to_wstring(wire);
     out += L",\"kind\":\"csharp\"";
     out += L",\"fileName\":\"" + DevToolsJsonEscape(source.path) + L"\"";
@@ -2140,12 +2148,12 @@ static std::wstring TapReactorSourceAnswer(unsigned long long wire)
     if (source.path != source.node.file) out += L",\"compiledFileName\":\"" + DevToolsJsonEscape(source.node.file) + L"\"";
     out += source.onDisk ? L",\"onDisk\":true" : L",\"onDisk\":false";
     // Same meaning as for XAML: whether the authored text could be read from here, and whether it is still the code the
-    // app was built from ("stale": edited since; "pastEnd": a #line directive names a line this file does not have).
-    out += !source.site.empty() ? L",\"authoredState\":\"" + source.site + L"\""
+    // app runs ("stale": edited since; "pastEnd": a #line directive names a line this file does not have).
+    out += !site.empty() ? L",\"authoredState\":\"" + site + L"\""
          : !source.code.empty() ? L",\"authoredState\":\"available\""
          : !source.ambiguous.empty() ? L",\"authoredState\":\"ambiguous\""
          : source.onDisk ? L",\"authoredState\":\"noSourceInfo\"" : L",\"authoredState\":\"noFile\"";
-    if (!source.site.empty()) out += L",\"lineCount\":" + std::to_wstring(source.lineCount);
+    if (!site.empty()) out += L",\"lineCount\":" + std::to_wstring(lineCount);
     if (!source.ambiguous.empty()) {
         out += L",\"candidates\":[";
         for (size_t i = 0; i < source.ambiguous.size(); ++i)

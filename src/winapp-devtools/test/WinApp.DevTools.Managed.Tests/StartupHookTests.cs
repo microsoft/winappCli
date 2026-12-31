@@ -350,6 +350,9 @@ public sealed class StartupHookTests
                 Assert.Contains("the selected object is not a FrameworkElement", response,
                     "A real native COM packet must reach actual projection and consumer, not fail authentication/parsing.");
             }
+            await child.StandardInput.WriteLineAsync("native:reactorcompiled");
+            Assert.Contains("\"compiled\":[]", (await child.StandardOutput.ReadLineAsync().WaitAsync(TimeSpan.FromSeconds(20)))!,
+                "get-source's question about a file is answered without reading the element.");
         });
     }
 

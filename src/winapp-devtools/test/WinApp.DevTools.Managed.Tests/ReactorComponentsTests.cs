@@ -33,6 +33,39 @@ public sealed class ReactorComponentsTests
         Assert.Contains("public Action Lambda()", line);
     }
 
+    [TestMethod]
+    public void Open_LeavesThePdbFreeForTheNextBuild()
+    {
+        var built = typeof(ReactorComponentsTests).Assembly.Location;
+        var folder = Directory.CreateTempSubdirectory("winapp-pdb-").FullName;
+        try
+        {
+            var assembly = Path.Combine(folder, Path.GetFileName(built));
+            var pdb = Path.ChangeExtension(assembly, ".pdb");
+            File.Copy(built, assembly);
+            File.Copy(Path.ChangeExtension(built, ".pdb"), pdb);
+            using (var beside = ReactorPdb.Open(assembly))
+            {
+                Assert.IsNotNull(beside);
+                File.WriteAllText(pdb, "rebuilt");
+                Assert.AreNotEqual(0, beside.GetMetadataReader().Documents.Count, "it still answers for the running build");
+            }
+
+            // As in a packaged app, only the path the build recorded leads to the PDB now.
+            File.Delete(pdb);
+            using var recorded = ReactorPdb.Open(assembly);
+            Assert.IsNotNull(recorded);
+            using var stream = File.OpenRead(assembly);
+            using var pe = new System.Reflection.PortableExecutable.PEReader(stream);
+            var entry = pe.ReadDebugDirectory().First(item => item.Type == System.Reflection.PortableExecutable.DebugDirectoryEntryType.CodeView);
+            using var writer = new FileStream(pe.ReadCodeViewDebugDirectoryData(entry).Path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // What Reactor's source generator emits for each call site. The data is a real one, for a Badge.cs.
     [AttributeUsage(AttributeTargets.Method, AllowMultiple = true)]
     private sealed class FakeInterceptsLocationAttribute(int version, string data) : Attribute
@@ -80,6 +113,21 @@ public sealed class ReactorComponentsTests
         Assert.AreSame(hashes, ReactorPdb.CompiledHashes(module, "Badge.cs"), "they are read once");
         ReactorEvents.ClearCache(null);
         Assert.AreNotSame(hashes, ReactorPdb.CompiledHashes(module, "Badge.cs"), "until Hot Reload applies an edit");
+    }
+
+    [TestMethod]
+    public void CallSiteHashes_ComeFromWhicheverAssemblyHasTheFile()
+    {
+        var assemblies = new[] { typeof(string).Assembly, typeof(ReactorSourceMapInterceptors).Assembly };
+        Assert.AreEqual("46A39C84F51225E48C7E1E313FB334B7", ReactorPdb.CallSiteHashes(assemblies, "badge.cs").Single());
+        Assert.HasCount(1, ReactorPdb.CallSiteHashes(assemblies, "Twice.cs"), "a file with a call site is one of those named so");
+        Assert.IsEmpty(ReactorPdb.CallSiteHashes(assemblies, "Missing.cs"));
+
+        // The agent stands in for Reactor here: this assembly references it, as an app references Reactor.
+        var api = ReactorApi.ForAssembly(typeof(ReactorPdb).Assembly);
+        Assert.AreEqual("{\"state\":\"ok\",\"compiled\":[\"46A39C84F51225E48C7E1E313FB334B7\"]}",
+            ReactorProvider.DescribeCompiled(api, assemblies, @"C:\src\Badge.cs"), "the engine reads this answer");
+        Assert.IsFalse(api.IsUsedBy(typeof(string).Assembly), "only assemblies that use Reactor are read");
     }
 
     [TestMethod]

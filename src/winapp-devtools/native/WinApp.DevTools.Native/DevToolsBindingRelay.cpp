@@ -226,7 +226,7 @@ bool DevToolsBindingRelay_IsAllowedOp(const std::wstring& op)
         || op == L"restoreoriginal" || op == L"restoreoriginalconfirmed" || op == L"clear"
         || op == L"writesource" || op == L"writesourceprotocol" || op == L"reactor" || op == L"reactorelement" || op == L"reactorcomponent"
         || op == L"reactorsetstate" || op == L"reactorrerender" || op == L"reactorinvoke" || op == L"reactorrenders" || op == L"resourceget"
-        || op == L"resourceset" || op == L"reactorreferences";
+        || op == L"resourceset" || op == L"reactorreferences" || op == L"reactorcompiled";
 }
 
 size_t DevToolsBindingRelay_MaxReplyBytes(const std::wstring& op)

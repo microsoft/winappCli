@@ -633,7 +633,7 @@ public class DevToolsJsonParityTests
             using var doc = JsonDocument.Parse(jsonOut);
             Assert.AreEqual("stale", doc.RootElement.GetProperty("authoredState").GetString());
             Assert.Contains("changed since the app was built", doc.RootElement.GetProperty("csharpChanged").GetString()!);
-            Assert.Contains("no longer holds the Button call", doc.RootElement.GetProperty("csharpChanged").GetString()!);
+            Assert.Contains("may no longer hold the Button call", doc.RootElement.GetProperty("csharpChanged").GetString()!);
             Assert.AreEqual(0, exit, output);
             Assert.Contains("changed since the app was built", output);
         }

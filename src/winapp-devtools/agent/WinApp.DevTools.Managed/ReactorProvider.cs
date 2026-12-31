@@ -76,11 +76,6 @@ internal static class ReactorProvider
                 {
                     w.WriteBoolean("sourceMap", enabled);
                 }
-                // A file written before this still matches the running code, so its call sites are current.
-                if (ReactorEvents.HotReloadedAt is > 0 and var reloaded)
-                {
-                    w.WriteNumber("hotReloadedAt", reloaded);
-                }
                 w.WriteEndObject();
             }
             return System.Text.Encoding.UTF8.GetString(stream.ToArray());
@@ -177,6 +172,36 @@ internal static class ReactorProvider
             {
                 Pinned.Dequeue();
             }
+        }
+        return System.Text.Encoding.UTF8.GetString(stream.ToArray());
+    }
+
+    /// <summary>
+    /// The compiler's hashes of the source the app runs now for the C# file of a call site, for the engine to compare
+    /// with the file on this machine. The element isn't needed, so this stays off the UI thread.
+    /// </summary>
+    public static string RunCompiled(BindingTarget target, string file)
+    {
+        target.Dispose();
+        var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+        return DescribeCompiled(ReactorApi.TryLoad(assemblies), assemblies, file);
+    }
+
+    internal static string DescribeCompiled(ReactorApi? api, IEnumerable<Assembly> assemblies, string file)
+    {
+        var hashes = api is null ? [] : ReactorPdb.CallSiteHashes(assemblies.Where(api.IsUsedBy), ReactorPdb.FileName(file));
+        using var stream = new MemoryStream();
+        using (var w = new Utf8JsonWriter(stream))
+        {
+            w.WriteStartObject();
+            w.WriteString("state", "ok");
+            w.WriteStartArray("compiled");
+            foreach (var hash in hashes)
+            {
+                w.WriteStringValue(hash);
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
         }
         return System.Text.Encoding.UTF8.GetString(stream.ToArray());
     }
@@ -628,6 +653,14 @@ internal sealed partial class ReactorApi
     }
 
     internal static ReactorApi ForAssembly(Assembly assembly) => new(assembly);
+
+    /// <summary>Whether <paramref name="assembly"/> can hold Reactor call sites: it references Reactor, or is Reactor.</summary>
+    internal bool IsUsedBy(Assembly assembly)
+    {
+        var reactor = reactorAssembly.GetName().Name;
+        return assembly == reactorAssembly ||
+            (!assembly.IsDynamic && assembly.GetReferencedAssemblies().Any(reference => reference.Name == reactor));
+    }
 
     private const BindingFlags AnyInstance = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance;
 

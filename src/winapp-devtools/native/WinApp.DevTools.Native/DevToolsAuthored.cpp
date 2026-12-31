@@ -9,7 +9,6 @@
 #pragma comment(lib, "bcrypt.lib")
 
 #include <algorithm>
-#include <atomic>
 #include <cstring>
 #include <map>
 #include <memory>
@@ -29,7 +28,6 @@ namespace {
 
 std::wstring g_sourceRoot;
 unsigned long long g_buildTimeUnix = 0;
-std::atomic<unsigned long long> g_hotReloadedUnix{0};
 std::wstring g_coordinateError;
 std::map<std::wstring, std::wstring> g_coordinateExclusions;
 std::set<std::wstring> g_excludedSourcePaths;
@@ -522,11 +520,6 @@ void DevToolsAuthored_Init(const std::wstring& sourceRoot, unsigned long long bu
     ReleaseSRWLockExclusive(&g_indexLock);
 }
 
-void DevToolsAuthored_SetHotReloaded(unsigned long long unixTime)
-{
-    g_hotReloadedUnix.store(unixTime);
-}
-
 bool DevToolsAuthored_HasSourceRoot()
 {
     AcquireSRWLockShared(&g_lock);
@@ -541,23 +534,28 @@ bool DevToolsAuthored_IsProjectSource(const std::wstring& fileUri)
 }
 
 bool DevToolsAuthored_ReadCSharp(const std::wstring& path, unsigned int line, unsigned int column, std::wstring* out,
-                                 const std::wstring& kind, std::wstring* site, size_t* lineCount)
+                                 const std::wstring& kind, std::wstring* site, size_t* lineCount,
+                                 const std::vector<std::wstring>& compiled)
 {
     if (!out) return false;
     out->clear();
     if (site) site->clear();
     if (lineCount) *lineCount = 0;
     std::vector<std::wstring> lines;
-    std::wstring hash;
-    if (path.empty() || !ReadLines(path, &lines, &hash)) return false;
+    std::wstring hash, contentHash;
+    if (path.empty() || !ReadLines(path, &lines, &hash, compiled.empty() ? nullptr : &contentHash)) return false;
     if (lineCount) *lineCount = lines.size();
     if (site) {
-        AcquireSRWLockShared(&g_lock);
-        const unsigned long long built = g_buildTimeUnix;
-        ReleaseSRWLockShared(&g_lock);
-        const unsigned long long written = built ? LastWriteUnix(path) : 0;
-        *site = DevToolsReactorNames::SiteState(lines, line, column, kind,
-            DevToolsReactorNames::ChangedSinceRunning(written, built, g_hotReloadedUnix.load()));
+        bool changed = false;
+        if (contentHash.empty()) {
+            AcquireSRWLockShared(&g_lock);
+            const unsigned long long built = g_buildTimeUnix;
+            ReleaseSRWLockShared(&g_lock);
+            changed = DevToolsReactorNames::ChangedSinceBuild(built ? LastWriteUnix(path) : 0, built);
+        } else {
+            changed = std::find(compiled.begin(), compiled.end(), contentHash) == compiled.end();
+        }
+        *site = DevToolsReactorNames::SiteState(lines, line, column, kind, changed);
     }
     *out = DevToolsCSharpSource::Statement(lines, line, column);
     DevToolsCSharpSource::Redact(*out);
