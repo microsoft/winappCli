@@ -3141,8 +3141,8 @@ internal sealed partial class UiAutomationService : IUiAutomation
     /// <remarks>
     /// An app can show content that another process keeps in a separate, unowned top-level window, as
     /// a composition-hosted web view does. UIA places that content inside the app's window, which is
-    /// the one on screen that takes focus and input. When no window belongs to the app, this returns
-    /// the nearest one so callers' target checks still refuse it.
+    /// the one on screen that shows it and takes clicks. When no window belongs to the app, this
+    /// returns the nearest one so callers' target checks still refuse it.
     /// </remarks>
     internal static (nint App, nint Nearest) SelectAppWindow(
         IEnumerable<nint> windowsFromElementUp,
