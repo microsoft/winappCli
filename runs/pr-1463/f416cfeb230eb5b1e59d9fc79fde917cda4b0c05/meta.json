@@ -1,0 +1,143 @@
+{
+  "kind": "delta",
+  "previous_sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+  "head_sha": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05",
+  "verdict": "changes requested",
+  "blocking": 1,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F7",
+      "title": "With Debug and Release both built, `winapp unregister .` misses a `--unique-identity` run from the Release folder",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/f416cfeb230eb5b1e59d9fc79fde917cda4b0c05/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L391",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "record_n": 7.0
+    },
+    {
+      "id": "F3",
+      "previous_id": "F3",
+      "title": "Bare `winapp unregister` (no input) in a MAUI folder still says \"No manifest found\"",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f416cfeb230eb5b1e59d9fc79fde917cda4b0c05/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L470",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3
+    },
+    {
+      "id": "F5",
+      "previous_id": "F5",
+      "title": "The \"more than one package\" error doesn't list the manifest paths",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f416cfeb230eb5b1e59d9fc79fde917cda4b0c05/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L338",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 5
+    }
+  ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Staged AppX copy is skipped and the build output folder's unique name is checked; the Debug+Release remainder is new finding F7."
+    },
+    {
+      "id": "F2",
+      "status": "fixed",
+      "note": "The not-built test now asserts the placeholder message."
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "The no-input branch is unchanged."
+    },
+    {
+      "id": "F4",
+      "status": "fixed",
+      "note": "Read and parse errors now name the manifest file."
+    },
+    {
+      "id": "F5",
+      "status": "open",
+      "note": "Publisher is added when names repeat, but manifest paths are still not listed."
+    },
+    {
+      "id": "F6",
+      "status": "no-longer-applies",
+      "note": "CI hasn't run on this head; the samples failure came from a workflow this PR doesn't change."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's main user flow (unregister . in a built MAUI project) is unchanged by the new commit."
+    },
+    "code": {
+      "action": "carry",
+      "why": "The new commit refines the same components (built-manifest lookup in unregister); no new components or flow steps."
+    },
+    "videos": {
+      "action": "carry",
+      "why": "Recorded on 7f259bd; this head could not be tested live because CI hasn't built it."
+    },
+    "tested": {
+      "action": "carry",
+      "why": "Tested on 7f259bd; the --unique-identity row predates the fix and was not re-run because CI hasn't built this head."
+    }
+  },
+  "models_used": {
+    "claude_correctness": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 6,
+  "surfaces": "skipped (delta re-check: one reviewer per family on the delta only; the delta changes only UnregisterCommand.cs and its tests)",
+  "cross_round": "Run because families disagreed on F7: gpt and gemini confirm-blocking, claude confirm-minor (not a regression; passing the run folder works).",
+  "live_test": "skipped",
+  "reason": "Eligibility is static only: no approved CI build exists for this head.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "safe",
+  "ci_approval_reasons": [
+    "Only src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs, src/winapp-CLI/WinApp.Cli.Tests/UnregisterCommandTests.cs and docs/usage.md change",
+    "Tests write temp files and use a fake registration service; no process launches or network",
+    "No workflows, scripts, MSBuild targets or package.json touched"
+  ],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 8,
+    "live test": 0,
+    "writing": 4
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "CI is waiting for maintainer approval (fork PR with no build checks on this head), so the action_required code-only line is used.",
+    "F7 is kept blocking under the cross-family rule (gpt raised, gemini confirmed) despite claude rating it minor, because it gives silent wrong output in the same flow as the previous blocking finding.",
+    "Directory enumeration on NTFS lists bin\\Debug before bin\\Release, so a Release-folder run is the one missed."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

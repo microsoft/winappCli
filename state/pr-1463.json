@@ -28,13 +28,33 @@
       "commentId": "8168328073",
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52408421993",
       "blocking": 1
+    },
+    {
+      "runId": "gh-52887716955",
+      "sha": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05",
+      "kind": "delta",
+      "mode": "static",
+      "status": "done",
+      "startedAt": "2026-12-31T02:37:59.9294756Z",
+      "finishedAt": "2026-12-31T02:47:23.2507341Z",
+      "runDir": null,
+      "prevSha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8242206831",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52887716955",
+      "blocking": 1,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8168328073",
+    "8242206831"
+  ],
+  "hidden": [
     "8168328073"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -47,8 +67,8 @@
       "runId": "gh-52408421993",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05"
     },
     {
       "n": 2.0,
@@ -61,8 +81,8 @@
       "runId": "gh-52408421993",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05"
     },
     {
       "n": 3.0,
@@ -89,8 +109,8 @@
       "runId": "gh-52408421993",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05"
     },
     {
       "n": 5.0,
@@ -117,25 +137,39 @@
       "runId": "gh-52408421993",
       "commentId": null,
       "repo": null,
+      "status": "gone",
+      "fixedIn": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05"
+    },
+    {
+      "n": 7.0,
+      "title": "With Debug and Release both built, `winapp unregister .` misses a `--unique-identity` run from the Release folder",
+      "severity": "blocking",
+      "rule": "cross-family",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/f416cfeb230eb5b1e59d9fc79fde917cda4b0c05/src/winapp-CLI/WinApp.Cli/Commands/UnregisterCommand.cs#L391",
+      "sha": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05",
+      "runId": "gh-52887716955",
+      "commentId": null,
+      "repo": null,
       "status": "open",
       "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `f416cfe`** (changes since `7f259bd`), started 02:37 UTC. This comment is replaced when it's done. A maintainer needs to approve its CI run for a live re-test.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "changes",
   "carry": {
-    "videos": [
+    "code": [
       {
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Count MAUI packages (1), winapp unregister . - 'No manifest found', count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Count MAUI packages (1), winapp unregister . - 'Unregistered com.contoso.mauidemo_…', count 0](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps via the MSIX alias: 'No manifest found', count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps via the MSIX alias: the PR resolves com.contoso.mauidemo_1.0.0.0_x64__4r9bfdnpw0066, then Windows' remove fails with 0x80073D19 (same failure on main's MSIX with --manifest; environment), count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.mp4?raw=true)</sub>\n\n</details>\n\n<sub>With the MSIX install, the PR finds the right package, but Windows' remove step fails with 0x80073D19 on this test machine. main's MSIX fails the same way with `--manifest`, so this comes from the test environment, not the PR.</sub>",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp unregister &lt;folder or .csproj&gt;\"] --> b_find[\"Manifest lookup<br/>appxmanifest.xml / Package.appxmanifest in the folder\"]\n    b_find --> b_err[\"'No manifest found' error\"]\n    b_find --> b_pkg[\"Package lookup by name\"]\n    b_pkg --> b_win[\"Windows package manager\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp unregister &lt;folder or .csproj&gt;\"] --> a_find[\"Manifest lookup<br/>appxmanifest.xml / Package.appxmanifest in the folder\"]\n    a_find --> a_maui[\"🆕 MAUI check<br/>Platforms\\Windows\\Package.appxmanifest\"]:::new\n    a_maui --> a_bin[\"🆕 Built manifest search<br/>AppxManifest.xml files under bin\"]:::new\n    a_bin --> a_pkg[\"Package lookup by name\"]\n    a_maui --> a_err[\"🆕 'Build the project first' and<br/>'more than one package' errors\"]:::new\n    a_pkg --> a_win[\"Windows package manager\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 checks Platforms\\Windows for a MAUI manifest · 🆕 reads the package name from the built AppxManifest.xml under bin</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant C as winapp unregister\n  participant F as MAUI project folder\n  participant W as Windows package manager\n  U->>C: winapp unregister . (in a built MAUI project)\n  C->>F: look for appxmanifest.xml / Package.appxmanifest in the folder\n  F-->>C: none (MAUI keeps it in Platforms\\Windows)\n  C->>F: look in the current directory\n  F-->>C: none\n  C-->>U: \"No manifest found…\" exit 1, app stays installed\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant C as winapp unregister\n  participant F as MAUI project folder\n  participant W as Windows package manager\n  U->>C: winapp unregister . (in a built MAUI project)\n  C->>F: look for appxmanifest.xml / Package.appxmanifest in the folder\n  F-->>C: none\n  C->>F: 🆕 Platforms\\Windows\\Package.appxmanifest exists? yes\n  C->>F: 🆕 find AppxManifest.xml files under bin, read their package names\n  F-->>C: 🆕 one name: com.contoso.mauidemo (two names → \"more than one package\" error)\n  C->>W: find and remove the dev package with that name\n  C-->>U: \"Unregistered com.contoso.mauidemo_…\" exit 0\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp unregister` removes a dev copy of an app from Windows, and it needs the app's manifest to know the package name. A .NET MAUI project keeps its manifest in `Platforms\\Windows`, and that file holds only a placeholder name until the app is built. So on main, `winapp unregister .` in a MAUI project said no manifest was found. Now it notices a MAUI project and reads the real name from the manifest the build wrote under `bin`. If the project hasn't been built yet, it tells you to build first.\n</details>",
         "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
         "kind": "full"
       }
     ],
-    "code": [
+    "videos": [
       {
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp unregister &lt;folder or .csproj&gt;\"] --> b_find[\"Manifest lookup<br/>appxmanifest.xml / Package.appxmanifest in the folder\"]\n    b_find --> b_err[\"'No manifest found' error\"]\n    b_find --> b_pkg[\"Package lookup by name\"]\n    b_pkg --> b_win[\"Windows package manager\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp unregister &lt;folder or .csproj&gt;\"] --> a_find[\"Manifest lookup<br/>appxmanifest.xml / Package.appxmanifest in the folder\"]\n    a_find --> a_maui[\"🆕 MAUI check<br/>Platforms\\Windows\\Package.appxmanifest\"]:::new\n    a_maui --> a_bin[\"🆕 Built manifest search<br/>AppxManifest.xml files under bin\"]:::new\n    a_bin --> a_pkg[\"Package lookup by name\"]\n    a_maui --> a_err[\"🆕 'Build the project first' and<br/>'more than one package' errors\"]:::new\n    a_pkg --> a_win[\"Windows package manager\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 checks Platforms\\Windows for a MAUI manifest · 🆕 reads the package name from the built AppxManifest.xml under bin</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant C as winapp unregister\n  participant F as MAUI project folder\n  participant W as Windows package manager\n  U->>C: winapp unregister . (in a built MAUI project)\n  C->>F: look for appxmanifest.xml / Package.appxmanifest in the folder\n  F-->>C: none (MAUI keeps it in Platforms\\Windows)\n  C->>F: look in the current directory\n  F-->>C: none\n  C-->>U: \"No manifest found…\" exit 1, app stays installed\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant C as winapp unregister\n  participant F as MAUI project folder\n  participant W as Windows package manager\n  U->>C: winapp unregister . (in a built MAUI project)\n  C->>F: look for appxmanifest.xml / Package.appxmanifest in the folder\n  F-->>C: none\n  C->>F: 🆕 Platforms\\Windows\\Package.appxmanifest exists? yes\n  C->>F: 🆕 find AppxManifest.xml files under bin, read their package names\n  F-->>C: 🆕 one name: com.contoso.mauidemo (two names → \"more than one package\" error)\n  C->>W: find and remove the dev package with that name\n  C-->>U: \"Unregistered com.contoso.mauidemo_…\" exit 0\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp unregister` removes a dev copy of an app from Windows, and it needs the app's manifest to know the package name. A .NET MAUI project keeps its manifest in `Platforms\\Windows`, and that file holds only a placeholder name until the app is built. So on main, `winapp unregister .` in a MAUI project said no manifest was found. Now it notices a MAUI project and reads the real name from the manifest the build wrote under `bin`. If the project hasn't been built yet, it tells you to build first.\n</details>",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Count MAUI packages (1), winapp unregister . - 'No manifest found', count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Count MAUI packages (1), winapp unregister . - 'Unregistered com.contoso.mauidemo_…', count 0](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps via the MSIX alias: 'No manifest found', count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps via the MSIX alias: the PR resolves com.contoso.mauidemo_1.0.0.0_x64__4r9bfdnpw0066, then Windows' remove fails with 0x80073D19 (same failure on main's MSIX with --manifest; environment), count still 1](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 28 s)](https://github.com/microsoft/winappCli/blob/9b493fe7130db4555129913351ba1ffe4387cf94/pr-1463/7f259bd-52408421993/r1-after-msix.mp4?raw=true)</sub>\n\n</details>\n\n<sub>With the MSIX install, the PR finds the right package, but Windows' remove step fails with 0x80073D19 on this test machine. main's MSIX fails the same way with `--manifest`, so this comes from the test environment, not the PR.</sub>",
         "sha": "7f259bd19b8cd028c6adb59269a96dd284d8d413",
         "kind": "full"
       }
