@@ -54,7 +54,7 @@
     'asked-before-admin': 'The agent safely stopped before an admin step. Not counted as a failure.',
   };
 
-  const state = { release: null, tab: 'overview', appMetric: 'qualityRate', series: 'dev', trendModel: '', trendMetric: 'qualityRate' };
+  const state = { release: null, tab: 'overview', appMetric: 'qualityRate', series: 'release', trendModel: '', trendMetric: 'qualityRate' };
 
   // ---------- formatting ----------
   function esc(s) {
@@ -485,7 +485,7 @@
 
   function renderTrends() {
     const T = D.trends?.[state.series]?.apps;
-    const seriesOpts = [['dev', 'Development runs'], ['release', 'Releases']].map(([k, v]) => `<option value="${k}"${k === state.series ? ' selected' : ''}>${v}</option>`).join('');
+    const seriesOpts = [['release', 'Releases'], ['dev', 'Development runs']].map(([k, v]) => `<option value="${k}"${k === state.series ? ' selected' : ''}>${v}</option>`).join('');
     const pts = T?.points ?? [];
     const models = [...new Set(pts.flatMap((p) => p.info.models))];
     if (!models.includes(state.trendModel)) state.trendModel = models[0] ?? '';
@@ -835,7 +835,7 @@
       return;
     }
     const params = new URLSearchParams(location.hash.slice(1));
-    // Entries arrive most recent run first, so the first one is the default.
+    // Entries arrive with releases newest-first (followed by dev runs), so the first one is the default.
     state.release = D.releases.some((r) => r.id === params.get('release')) ? params.get('release') : D.releases[0].id;
     const sel = $('release');
     sel.innerHTML = D.releases.map((r) => `<option value="${esc(r.id)}">${esc(entryName(r))}</option>`).join('');

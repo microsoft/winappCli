@@ -1,6 +1,6 @@
-// Trends across runs: one point per dropdown entry (run or release), ordered by date, with
-// method changes marked between points. Pure functions over aggregateRelease() output.
-import { BASE_ARM, SKILLS_ARM } from './aggregate.mjs';
+// Trends across runs: one point per dropdown entry (run or release), ordered by release version
+// (oldest to newest) for releases and by date for dev runs, with method changes marked between points.
+import { BASE_ARM, SKILLS_ARM, compareReleases } from './aggregate.mjs';
 
 // If barebones (the control) moves more than this between comparable runs, something other
 // than the skills changed. Also used to flag apps that get easier for barebones over time.
@@ -108,9 +108,11 @@ function point(entry, b, exclude = new Set()) {
 }
 
 // One benchmark's trend over entries (already filtered to one series).
-export function trendSeries(entries, benchmark, methodChanges = []) {
+export function trendSeries(entries, benchmark, methodChanges = [], { byRelease = false } = {}) {
   const withB = entries.filter((e) => e.benchmarks[benchmark])
-    .sort((a, b) => (a.benchmarks[benchmark].firstStartedAt ?? '').localeCompare(b.benchmarks[benchmark].firstStartedAt ?? ''));
+    .sort((a, b) => (byRelease
+      ? compareReleases(b.id, a.id)
+      : (a.benchmarks[benchmark].firstStartedAt ?? '').localeCompare(b.benchmarks[benchmark].firstStartedAt ?? '')));
   const stepChanges = [];
   for (let i = 1; i < withB.length; i++) stepChanges.push(changesBetween(withB[i - 1], withB[i], benchmark, methodChanges));
   const excluded = trendExcludedChecks(stepChanges);
@@ -161,7 +163,7 @@ export function buildTrends(entries, methodChanges = []) {
   const out = {};
   for (const [name, list] of Object.entries(series)) {
     out[name] = {};
-    for (const b of ['apps', 'tasks']) out[name][b] = trendSeries(list, b, methodChanges);
+    for (const b of ['apps', 'tasks']) out[name][b] = trendSeries(list, b, methodChanges, { byRelease: name === 'release' });
   }
   return out;
 }

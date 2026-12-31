@@ -90,8 +90,13 @@ function orderBy(values, order) {
   });
 }
 
-// Most recent run first, by the latest startedAt in the entry; ties fall back to release order.
+const isVersionedRelease = (e) => isReleaseName(e.id) && e.id !== 'dev';
+
+// Releases first, newest to oldest by version; dev/labeled runs follow, most recent first.
 export function compareEntries(a, b) {
+  const ra = isVersionedRelease(a), rb = isVersionedRelease(b);
+  if (ra && rb) return compareReleases(a.id, b.id);
+  if (ra !== rb) return ra ? -1 : 1;
   return (b.lastStartedAt ?? '').localeCompare(a.lastStartedAt ?? '') || compareReleases(a.id, b.id);
 }
 
