@@ -51,12 +51,13 @@ namespace DevToolsInspector
     }
 
     // Infinity in these sizes crashes the app. WinUI refuses it or handles it everywhere else, and MaxWidth/MaxHeight need it.
+    // WinUI stores sizes as float, so 1e39 becomes infinity there.
     inline bool CrashingInfinity(const std::wstring& property, const std::wstring& value)
     {
         if (property != L"MinWidth" && property != L"MinHeight" &&
             property != L"ItemWidth" && property != L"ItemHeight" && property != L"OpenPaneLength") return false;
         double number = 0.0;
-        return ParseNumber(value, &number) && std::isinf(number);
+        return ParseNumber(value, &number) && std::isinf(static_cast<float>(number));
     }
 
     inline std::wstring InvalidValueMessage(const std::wstring& property, const std::wstring& type,

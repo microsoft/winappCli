@@ -66,7 +66,8 @@ static int RunInspectorAcceptanceSuite(bool legacyOracle)
         {L"MinWidth", L"Double", L"Infinity", false}, {L"MinHeight", L"Double", L"Infinity", false},
         {L"ItemWidth", L"Double", L"Infinity", false}, {L"ItemHeight", L"Double", L"Infinity", false},
         {L"OpenPaneLength", L"Double", L"Infinity", false}, {L"MinWidth", L"Double", L"1e999", false},
-        {L"MinWidth", L"Single", L"Infinity", false}, {L"MinWidth", L"Double", L"1e9", true},
+        {L"MinWidth", L"Single", L"Infinity", false}, {L"MinWidth", L"Double", L"1e39", false},
+        {L"MinWidth", L"Single", L"1e39", false}, {L"MinWidth", L"Double", L"3e38", true},
         {L"ItemWidth", L"Double", L"NaN", true}, {L"MaxWidth", L"Double", L"Infinity", true},
         {L"MaxHeight", L"Double", L"Infinity", true},
     };
