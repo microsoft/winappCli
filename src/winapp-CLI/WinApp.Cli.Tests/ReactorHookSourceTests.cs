@@ -216,6 +216,50 @@ public class ReactorHookSourceTests
     [TestMethod]
     public void Apply_LeavesHooksAlone_WhenTheBodyUsesNoPassword() => Assert.IsNull(ApplyTo("token"));
 
+    // Reactor recorded `pwd` but DevTools couldn't place it, and only the CLI finds the file.
+    [TestMethod]
+    [DataRow("PasswordBox(pwd, setPwd)", true, true)]
+    [DataRow("TextBox(pwd, setPwd).Enabled(Props.HasPassword)", true, false)]
+    [DataRow("PasswordBox(pwd ?? \"\")", false, true)]
+    public void Apply_HidesTextHooks_WhenAnUnplacedHookHoldsAPassword(string element, bool countNamed, bool hidden)
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"winapp-hooks-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(file, $$"""
+            class Login4 : Component
+            {
+                public override Element Render()
+                {
+                    var (count, setCount) = UseState(3);
+                    var dark = UseIsDarkTheme();
+                    var (pwd, setPwd) = UseState("hunter2");
+                    return {{element}};
+                }
+            }
+            """);
+        try
+        {
+            var json = $$"""
+                {"state":"ok","component":{"name":"Login4","kind":"class"},
+                 "definition":{"file":{{System.Text.Json.JsonSerializer.Serialize(file)}},"line":4,"column":5},
+                 "hooks":[{"index":0,"kind":"state","type":"int","value":"3","canSet":true,"editable":true{{(countNamed ? ",\"name\":\"count\"" : "")}}},
+                          {"index":1,"kind":"state","type":"string","value":"\"hunter2\"","canSet":true,"editable":true}],
+                 "unindexedHooks":[{"name":"dark"},{"name":"pwd"}]}
+                """;
+            var applied = ReactorHookSource.Apply(ReactorComponentState.Parse(json).State!, json);
+            Assert.AreEqual(hidden, applied is not null);
+            if (applied is { } result)
+            {
+                Assert.IsTrue(result.State.Hooks[1].Redacted && !result.State.Hooks[1].Editable && result.State.Hooks[1].Name is null);
+                Assert.AreEqual(countNamed ? "count" : null, result.State.Hooks[0].Name);
+                Assert.DoesNotContain("hunter2", result.Json);
+            }
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+
     private static readonly string[] PwdOnly = ["pwd"];
     private static readonly string[] FormAndPin = ["form", "pin"];
 

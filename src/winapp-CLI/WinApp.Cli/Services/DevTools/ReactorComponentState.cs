@@ -54,8 +54,8 @@ internal sealed record ReactorComponentState(
     IReadOnlyList<ReactorContextInfo> Contexts)
 {
     /// <summary>
-    /// Hooks Reactor named whose index is not known statically (after a hook in a branch, a loop or a composite
-    /// hook): listed by name, but not matched to a live hook, so set-state cannot address them by name.
+    /// Hooks Reactor named whose index is not known statically (a hook in a branch, a loop or a composite hook, and
+    /// those after it): listed by name, but not matched to a live hook, so set-state cannot address them by name.
     /// </summary>
     public IReadOnlyList<(string Name, int Line)> UnindexedHooks { get; init; } = [];
 
@@ -78,11 +78,11 @@ internal sealed record ReactorComponentState(
                 : (null, $"<{Name}> has no hook {index}.");
         }
         var named = Hooks.Where(h => string.Equals(h.Name, text, StringComparison.Ordinal)).ToList();
-        if (named.Count == 0)
+        if (named.Count == 0 && !UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase)))
         {
             named = [.. Hooks.Where(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase))];
         }
-        if (named.Count == 1)
+        if (named.Count == 1 && !UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.Ordinal)))
         {
             return (named[0], null);
         }
@@ -92,8 +92,9 @@ internal sealed record ReactorComponentState(
         }
         if (UnindexedHooks.Any(h => string.Equals(h.Name, text, StringComparison.OrdinalIgnoreCase)))
         {
-            return (null, $"'{text}' is declared after a hook in a branch, a loop or a composite hook, so its index is not known " +
-                "statically. Use the index `get-state` lists for it.");
+            return (null, $"DevTools can't tell which hook '{text}' is: it is, or comes after, a hook in a branch or a loop, or one that " +
+                "combines other hooks (such as UseIsDarkTheme). Use the index of the hook that holds its value. If none does, it " +
+                "has no state to set.");
         }
         return (null, Hooks.Any(h => h.Name is not null)
             ? $"<{Name}> has no hook named '{text}'."

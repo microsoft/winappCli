@@ -13,7 +13,8 @@
 // is the component whose render created the element; `mounts` is the component a component element mounts; `root` is
 // the root component a host renders into this control; `name` is the C# variable or member the element was assigned
 // to; `hooks` (on component and root controls) lists the component's hooks as `index:name@line;...`, where the index
-// is `?` once it is no longer known statically (after a hook in a branch, loop or composite hook). Unknown fields are ignored so
+// is `?` once it is no longer known statically (after a hook in a branch, loop or composite hook); see
+// DropUncertainIndexes for the indexes that are not to be trusted. Unknown fields are ignored so
 // Reactor can add some without breaking older readers. '%' and '|' inside a value are written as %25 and %7C
 // (Windows paths cannot contain '|', keys can).
 //
@@ -137,13 +138,27 @@ inline std::vector<Hook> ParseHooks(const std::wstring& text)
             rest.resize(at);
         }
         if (rest.empty()) continue;
-        bool duplicate = false;
-        for (const auto& known : hooks) duplicate = duplicate || (hook.indexed && known.indexed && known.index == hook.index);
-        if (duplicate) continue;
         hook.name = std::move(rest);
         hooks.push_back(std::move(hook));
     }
     return hooks;
+}
+
+// Makes every hook whose published index may be another hook's a `?` entry. Reactor gives each hook the next index, also
+// one that adds no live hook. `var dark = UseIsDarkTheme(); var (filter, setFilter) = UseState("all");` is
+// `0:dark;?:filter` though live hook 0 is `filter`, and a custom hook that calls no hooks repeats its index
+// (`0:compact;0:filter`). So an index followed by one that isn't higher is never kept, and one followed by `?` only when
+// `sourceNames` (the live hooks' names by index, read from the C#) has the same name there, as for UsePersisted, whose size
+// Reactor doesn't know.
+inline void DropUncertainIndexes(std::vector<Hook>& hooks, const std::vector<std::wstring>& sourceNames = {})
+{
+    for (size_t i = 0; i + 1 < hooks.size(); ++i) {
+        Hook& hook = hooks[i];
+        const Hook& next = hooks[i + 1];
+        if (!hook.indexed || (next.indexed && next.index > hook.index)) continue;
+        if (!next.indexed && hook.index < sourceNames.size() && sourceNames[hook.index] == hook.name) continue;
+        hook.indexed = false;
+    }
 }
 
 // The name of hook `index`, or empty when Reactor published none for it.

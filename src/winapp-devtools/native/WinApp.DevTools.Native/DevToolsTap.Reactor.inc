@@ -1690,6 +1690,18 @@ static void TapReactorApplyHookName(DevToolsJson& hook, const std::wstring& name
     TapReactorSetHookLine(hook, line);
 }
 
+// Hides a hook that holds a password under another name, as TapReactorApplyHookName hides one named as a secret.
+static void TapReactorRedactHook(DevToolsJson& hook)
+{
+    if (hook.Find(L"value")) {
+        DevToolsJson redacted; redacted.type = DevToolsJsonType::String; redacted.str = kDevToolsRedacted;
+        hook.obj[L"value"] = redacted;
+    }
+    DevToolsJson yes; yes.type = DevToolsJsonType::Bool; yes.b = true;
+    hook.obj[L"redacted"] = yes;
+    if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
+}
+
 // When DevTools cannot tell which hook holds a password, hides every hook holding text (or a value of unknown type),
 // as a hook named as a secret is hidden; they are then not editable, and Reactor.setState refuses them.
 static void TapReactorRedactTextHooks(DevToolsJson& hooks)
@@ -1699,17 +1711,13 @@ static void TapReactorRedactTextHooks(DevToolsJson& hooks)
         std::wstring type = hook.GetString(L"type");
         for (auto& c : type) c = static_cast<wchar_t>(towlower(c));
         if (!type.empty() && type.find(L"string") == std::wstring::npos) continue;
-        DevToolsJson redacted; redacted.type = DevToolsJsonType::String; redacted.str = kDevToolsRedacted;
-        hook.obj[L"value"] = redacted;
-        DevToolsJson yes; yes.type = DevToolsJsonType::Bool; yes.b = true;
-        hook.obj[L"redacted"] = yes;
-        if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
+        TapReactorRedactHook(hook);
     }
 }
 
 // Whether Reactor named a password hook it could not place (one after a composite hook such as UseIsDarkTheme): a hook
-// named as a password, or one the body passes where a password goes (`passwords`). Then it may be any of the hooks, and
-// the names of those before it may be off too, so every text value is hidden.
+// named as a password, or one the body passes where a password goes (`passwords`). Then it may be any of the hooks, so
+// every text value is hidden.
 static bool TapReactorSecretUnplaced(const std::vector<DevToolsReactorPublished::Hook>& named,
                                      const std::vector<std::wstring>& passwords = {})
 {
@@ -1817,14 +1825,34 @@ static void TapReactorRedactPasswordVariables(const std::vector<std::wstring>& v
         if (!hook.IsObject() || hook.GetBool(L"redacted", false)) continue;
         const std::wstring name = hook.GetString(L"name");
         if (name.empty() || std::find(variables.begin(), variables.end(), name) == variables.end()) continue;
-        if (hook.Find(L"value")) {
-            DevToolsJson redacted; redacted.type = DevToolsJsonType::String; redacted.str = kDevToolsRedacted;
-            hook.obj[L"value"] = redacted;
-        }
-        DevToolsJson yes; yes.type = DevToolsJsonType::Bool; yes.b = true;
-        hook.obj[L"redacted"] = yes;
-        if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
+        TapReactorRedactHook(hook);
     }
+}
+
+// The live hooks' kinds in index order; false when their indexes are not 0, 1, 2...
+static bool TapReactorHookKinds(const DevToolsJson& hooks, std::vector<std::wstring>* kinds)
+{
+    for (size_t i = 0; i < hooks.arr.size(); ++i) {
+        const DevToolsJson& hook = hooks.arr[i];
+        const DevToolsJson* index = hook.IsObject() ? hook.Find(L"index") : nullptr;
+        if (!index || index->type != DevToolsJsonType::Number || index->num != static_cast<double>(i)) return false;
+        kinds->push_back(hook.GetString(L"kind"));
+    }
+    return true;
+}
+
+// Drops the published indexes that may be another hook's (DropUncertainIndexes), checking them against the component's
+// C# when that is still the source the app runs.
+static void TapReactorDropUncertainIndexes(const DevToolsJson& answer, const DevToolsJson& hooks,
+                                           std::vector<DevToolsReactorPublished::Hook>& named)
+{
+    std::wstring path;
+    unsigned int line = 0, column = 0;
+    std::vector<std::wstring> kinds, names;
+    if (TapReactorDefinitionSource(answer, &path, &line, &column) &&
+        !answer.Find(L"definition")->GetBool(L"stale", true) && TapReactorHookKinds(hooks, &kinds))
+        DevToolsAuthored_CSharpHookNames(path, line, column, kinds, &names, true);
+    DevToolsReactorPublished::DropUncertainIndexes(named, names);
 }
 
 // After a late attach Reactor published no hook names: read them from the component's render body, where the PDB says
@@ -1836,12 +1864,7 @@ static void TapReactorNameHooksFromSource(const DevToolsJson& answer, DevToolsJs
     unsigned int line = 0, column = 0;
     if (!TapReactorDefinitionSource(answer, &path, &line, &column)) return;
     std::vector<std::wstring> kinds;
-    for (size_t i = 0; i < hooks.arr.size(); ++i) {
-        const DevToolsJson& hook = hooks.arr[i];
-        const DevToolsJson* index = hook.IsObject() ? hook.Find(L"index") : nullptr;
-        if (!index || index->type != DevToolsJsonType::Number || index->num != static_cast<double>(i)) return;
-        kinds.push_back(hook.GetString(L"kind"));
-    }
+    if (!TapReactorHookKinds(hooks, &kinds)) return;
     std::vector<std::wstring> names;
     if (!DevToolsAuthored_CSharpHookNames(path, line, column, kinds, &names)) {
         // The hooks can't be placed (a hook DevTools doesn't know, a branch): if the body uses a password, any may hold it.
@@ -1969,8 +1992,10 @@ static bool TapReactorNameHooks(unsigned long long wire, DevToolsJson& answer)
         TapReactorRedactNamedContexts(answer, hooks->second);
         return found;
     }
-    // Hooks after one whose position is not fixed (in a branch, a loop or a composite hook) have no static index:
-    // they are listed by name only.
+    // A hook whose position is not fixed (in a branch, a loop or a composite hook), and those after it, have no static
+    // index: they are listed by name only.
+    const auto published = named;
+    TapReactorDropUncertainIndexes(answer, hooks->second, named);
     DevToolsJson unindexed; unindexed.type = DevToolsJsonType::Array;
     for (const auto& hook : named) {
         if (hook.indexed) continue;
@@ -1988,6 +2013,10 @@ static bool TapReactorNameHooks(unsigned long long wire, DevToolsJson& answer)
         const DevToolsJson* index = hook.Find(L"index");
         if (!index || index->type != DevToolsJsonType::Number || index->num < 0) continue;
         unsigned int line = 0;
+        // A dropped index may still be right, so a password's is hidden there whatever the value's type.
+        for (size_t i = 0; i < named.size(); ++i)
+            if (published[i].indexed && !named[i].indexed && published[i].index == static_cast<unsigned int>(index->num) &&
+                TapReactorSecretUnplaced({ named[i] }, passwords)) TapReactorRedactHook(hook);
         const std::wstring hookName = DevToolsReactorPublished::HookName(named, static_cast<unsigned int>(index->num), &line);
         if (hookName.empty()) continue;
         TapReactorApplyHookName(hook, hookName, line);

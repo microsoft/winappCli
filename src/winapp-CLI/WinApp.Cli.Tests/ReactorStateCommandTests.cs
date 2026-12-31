@@ -231,7 +231,15 @@ public class ReactorStateCommandTests
         {
             var (exit, output) = await Run(new DevToolsSetStateCommand(), agent, ["42", "filter", "x"]);
             Assert.AreEqual(1, exit);
-            Assert.Contains("not known", output);
+            Assert.Contains("can't tell which hook 'filter' is", output);
+        }
+        // `Count` is listed as [?]: neither it nor `COUNT` is `count` for certain. Nor is `count` when another `count` is [?].
+        foreach (var (unplaced, name) in new[] { ("Count", "Count"), ("Count", "COUNT"), ("count", "count") })
+        {
+            using var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", NamedCounter.Replace("\"filter\"", $"\"{unplaced}\"", StringComparison.Ordinal));
+            var (exit, output) = await Run(new DevToolsSetStateCommand(), agent, ["42", name, "1"]);
+            Assert.AreEqual(1, exit, output);
+            Assert.Contains($"can't tell which hook '{name}' is", output);
         }
         using (var agent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", Counter))
         {
@@ -318,6 +326,13 @@ public class ReactorStateCommandTests
                 var (_, upToDate) = await Run(new DevToolsGetStateCommand(), current, ["42"]);
                 Assert.Contains("[1] count state int = 3 settable", upToDate);
                 Assert.DoesNotContain("Hook names read from", upToDate, "names from the code that runs need no caution");
+            }
+
+            using (var published = new FakeDevToolsProtocolAgent().Answer("Reactor.component",
+                LateAttachLogin(path).Replace("\"contexts\"", "\"unindexedHooks\":[{\"name\":\"dark\"}],\"contexts\"", StringComparison.Ordinal)))
+            {
+                var (_, unplaced) = await Run(new DevToolsGetStateCommand(), published, ["42"]);
+                Assert.Contains("[1] state int = 3 settable", unplaced, "names Reactor recorded but DevTools couldn't place are not read again");
             }
 
             using var jsonAgent = new FakeDevToolsProtocolAgent().Answer("Reactor.component", LateAttachLogin(path));

@@ -590,12 +590,12 @@ std::wstring DevToolsAuthored_CSharpName(const std::wstring& path, unsigned int 
 }
 
 bool DevToolsAuthored_CSharpHookNames(const std::wstring& path, unsigned int line, unsigned int column,
-    const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names)
+    const std::vector<std::wstring>& kinds, std::vector<std::wstring>* names, bool start)
 {
     std::vector<std::wstring> lines;
     std::wstring hash;
     if (!names || path.empty() || !ReadLines(path, &lines, &hash)) return false;
-    return DevToolsCSharpSource::HookNames(lines, line, column, kinds, names);
+    return DevToolsCSharpSource::HookNames(lines, line, column, kinds, names, start);
 }
 bool DevToolsAuthored_CSharpBodyNamesSecret(const std::wstring& path, unsigned int line, unsigned int column,
     bool (*isSecret)(const std::wstring&))

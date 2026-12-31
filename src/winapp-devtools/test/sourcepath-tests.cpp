@@ -278,6 +278,11 @@ int RunSourcePathTests()
             return name.size() >= 8 && _wcsicmp(name.c_str() + name.size() - 8, L"password") == 0;
         };
         const auto dark = body(L"        var dark = UseIsDarkTheme();\n        var (password, setPassword) = UseState(\"hunter2\");");
+        const auto persisted = body(L"        var (draft, setDraft) = UsePersisted(\"k\", \"\");\n        var dark = UseIsDarkTheme();\n        var (a, setA) = UseState(0);");
+        Check(!HookNames(persisted, 4, 5, {L"persisted", L"state"}, &names) &&
+              HookNames(persisted, 4, 5, {L"persisted", L"state"}, &names, true) && names == std::vector<std::wstring>{L"draft"},
+              "only the hooks before one it can't place are named, when asked for those");
+        Check(!HookNames(persisted, 4, 5, {L"state", L"persisted"}, &names, true), "and only when their kinds line up");
         Check(!HookNames(dark, 4, 5, {L"state", L"state"}, &names) && BodyNamesSecret(dark, 4, 5, secret),
               "a body the hooks can't be placed in still says it uses a password");
         Check(!BodyNamesSecret(body(L"        var dark = UseIsDarkTheme();\n        var (token, setToken) = UseState(\"Password\");"), 4, 5, secret),
