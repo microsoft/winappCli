@@ -1148,6 +1148,57 @@ internal sealed partial class UiAutomationService : IUiAutomation
         return Task.CompletedTask;
     }
 
+    public bool? IsFocusWithin(UiTarget uiTarget, UiElement element, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        try
+        {
+            var target = GetAutomationElement(uiTarget, element, ct: ct);
+            var focused = s_getFocusedElement(this);
+            if (target is null || focused is null)
+            {
+                return null;
+            }
+
+            if (SelfAndRawAncestors(focused, ct).Any(e => s_compareElements(this, e, target)))
+            {
+                return true;
+            }
+
+            // Some apps report focus only on the window or panel around the focused control.
+            if (SelfAndRawAncestors(target, ct).Any(e => s_compareElements(this, e, focused)))
+            {
+                return null;
+            }
+
+            var focusedHwnd = SelfAndRawAncestors(focused, ct)
+                .Select(e => (long)(nint)e.get_CurrentNativeWindowHandle())
+                .FirstOrDefault(hwnd => hwnd != 0);
+            var focusedRoot = focusedHwnd == 0 ? 0 : SystemUiQuery.s_getRootWindow(focusedHwnd);
+            return focusedRoot != 0 && focusedRoot == SystemUiQuery.s_getRootWindow(element.WindowHandle ?? uiTarget.WindowHandle)
+                ? false
+                : null;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        {
+            _logger.LogDebug("Could not read keyboard focus: {Message}", ex.Message);
+            return null;
+        }
+    }
+
+    private IEnumerable<IUIAutomationElement> SelfAndRawAncestors(IUIAutomationElement element, CancellationToken ct)
+    {
+        const int maxDepth = 256;
+        var walker = s_getRawViewWalker(this);
+        IUIAutomationElement? current = element;
+        for (var depth = 0; current is not null && depth < maxDepth; depth++)
+        {
+            ct.ThrowIfCancellationRequested();
+            yield return current;
+            current = walker.GetParentElement(current);
+        }
+    }
+
     public Task<string?> GetTextAsync(UiTarget uiTarget, UiElement element, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();

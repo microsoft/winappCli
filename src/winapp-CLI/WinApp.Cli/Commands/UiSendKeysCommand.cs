@@ -4,6 +4,7 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -101,10 +102,14 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
         IForegroundGuard foregroundGuard,
         IDesktopForegroundService desktopForeground,
         ISystemUiQuery systemQuery,
+        IPollDelay pollDelay,
         IAnsiConsole ansiConsole,
         IInteractiveDesktopLock desktopLock,
         ILogger<UiSendKeysCommand> logger) : UiCoordinatedAction(desktopLock, logger)
     {
+        private const int FocusTimeoutMs = 500;
+        private const int FocusPollIntervalMs = 50;
+
         protected override string Operation => "ui send-keys";
 
         /// <remarks>
@@ -331,6 +336,19 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                         return 1;
                     }
 
+                    // Apps apply a focus request on their own time. Until then the previous control still
+                    // has focus, and the keys would be posted to it.
+                    if (transport == KeyTransport.PostMessage && targetElement is not null
+                        && await FocusStayedElsewhereAsync(uiTarget, targetElement, cancellationToken))
+                    {
+                        var message = $"Typed nothing: another control still had keyboard focus {FocusTimeoutMs} ms after focus was " +
+                            $"requested for '{target}'. Check for a dialog blocking it, or target the control that takes typing.";
+                        logger.LogError("{Symbol} {Message}", UiSymbols.Error, message);
+                        UiJsonError.Emit(json, UiJsonError.CodeFocusNotAcquired, message, target,
+                            errorOut: parseResult.InvocationConfiguration.Error);
+                        return 1;
+                    }
+
                     // PostMessage posts to a specific HWND's message queue; a top-level window does NOT
                     // forward keyboard messages to its focused child control, so posting there silently
                     // drops the input for classic Win32 child controls (e.g. an edit box).
@@ -481,6 +499,25 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
             {
                 UiErrors.GenericError(logger, ex, json);
                 return 1;
+            }
+        }
+
+        /// <summary>
+        /// Waits for focus to reach <paramref name="element"/>. Returns true only when a different control
+        /// in the same window kept it; when focus can't be read, the caller types as if it had moved.
+        /// </summary>
+        private async Task<bool> FocusStayedElsewhereAsync(UiTarget uiTarget, UiElement element, CancellationToken cancellationToken)
+        {
+            var waiting = Stopwatch.StartNew();
+            for (var waitedMs = 0; ; waitedMs += FocusPollIntervalMs)
+            {
+                var focusWithin = uiAutomation.IsFocusWithin(uiTarget, element, cancellationToken);
+                if (focusWithin == true || waitedMs >= FocusTimeoutMs || waiting.ElapsedMilliseconds >= FocusTimeoutMs)
+                {
+                    return focusWithin == false;
+                }
+
+                await pollDelay.DelayAsync(FocusPollIntervalMs, cancellationToken);
             }
         }
 
