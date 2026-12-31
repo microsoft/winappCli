@@ -1,6 +1,8 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.ComponentModel;
+using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using WinApp.Cli.Helpers;
 using Windows.Management.Deployment;
@@ -9,8 +11,9 @@ namespace WinApp.Cli.Services;
 
 /// <summary>
 /// Manages MSIX package registration, unregistration, and installation using
-/// the Windows <see cref="PackageManager"/> WinRT API directly, without
-/// shelling out to PowerShell.
+/// the Windows <see cref="PackageManager"/> WinRT API directly, falling back
+/// to Windows PowerShell <c>Add-AppxPackage</c> when <see cref="PackageManager"/>
+/// fails with <c>0x80073D19</c> (secondary logon).
 /// </summary>
 internal sealed class PackageRegistrationService(ILogger<PackageRegistrationService> logger) : IPackageRegistrationService
 {
@@ -35,6 +38,8 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
 
     internal Func<Uri, bool, CancellationToken, Task<InstallOutcome>> AddPackageImpl { get; set; } = DefaultAddPackage;
 
+    internal Func<PowerShellFallbackRequest, CancellationToken, Task<PowerShellFallbackOutcome>> RunAddAppxPackageFallbackImpl { get; set; } = DefaultRunAddAppxPackageFallback;
+
     /// <inheritdoc />
     public async Task RegisterLooseLayoutAsync(string manifestPath, CancellationToken cancellationToken = default)
     {
@@ -43,7 +48,8 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
 
         // WinRT PackageManager doesn't support paths exceeding MAX_PATH or symlinks.
         // Convert to 8.3 short path as a workaround; throw if shortening fails.
-        var manifestUri = new Uri(LongPathHelper.GetShortPathOrThrow(fullPath));
+        var shortPath = LongPathHelper.GetShortPathOrThrow(fullPath);
+        var manifestUri = new Uri(shortPath);
 
         try
         {
@@ -51,6 +57,19 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
 
             if (!result.IsRegistered)
             {
+                if (result.ExtendedErrorHResult == ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF)
+                {
+                    await RunAddAppxPackageFallbackOrThrowAsync(
+                        new PowerShellFallbackRequest(PowerShellFallbackKind.RegisterLoose, shortPath),
+                        "Failed to register package",
+                        result.ErrorText,
+                        packageIdentityName: TryReadIdentityName(fullPath),
+                        inner: null,
+                        cancellationToken);
+                    logger.LogDebug("Package registered from loose layout via PowerShell fallback: {ManifestPath}", manifestPath);
+                    return;
+                }
+
                 throw BuildRegistrationException(
                     "Failed to register package",
                     result.ErrorText,
@@ -65,6 +84,17 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
             throw new InvalidOperationException(
                 "Sideloading is blocked by Group Policy on this machine. " +
                 "Contact your IT administrator to allow trusted app sideloading.", ex);
+        }
+        catch (Exception ex) when (IsUserLoggedOffError(ex))
+        {
+            await RunAddAppxPackageFallbackOrThrowAsync(
+                new PowerShellFallbackRequest(PowerShellFallbackKind.RegisterLoose, shortPath),
+                "Failed to register package",
+                ex.Message,
+                packageIdentityName: TryReadIdentityName(fullPath),
+                inner: ex,
+                cancellationToken);
+            logger.LogDebug("Package registered from loose layout via PowerShell fallback: {ManifestPath}", manifestPath);
         }
         catch (Exception ex) when (ex is not InvalidOperationException && ex is not OperationCanceledException)
         {
@@ -87,7 +117,8 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
 
         // WinRT PackageManager doesn't support paths exceeding MAX_PATH or symlinks.
         // Convert to 8.3 short paths as a workaround; throw if shortening fails.
-        var manifestUri = new Uri(LongPathHelper.GetShortPathOrThrow(fullManifestPath));
+        var shortManifestPath = LongPathHelper.GetShortPathOrThrow(fullManifestPath);
+        var manifestUri = new Uri(shortManifestPath);
         var shortExternalPath = LongPathHelper.GetShortPathOrThrow(fullExternalPath + Path.DirectorySeparatorChar);
         // Documented coverage ceiling: this re-append runs only when Win32 GetShortPathName strips
         // the trailing separator, which depends on 8.3 short-name generation being enabled on the
@@ -105,6 +136,19 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
 
             if (!result.IsRegistered)
             {
+                if (result.ExtendedErrorHResult == ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF)
+                {
+                    await RunAddAppxPackageFallbackOrThrowAsync(
+                        new PowerShellFallbackRequest(PowerShellFallbackKind.RegisterSparse, shortManifestPath, ExternalLocation: shortExternalPath),
+                        "Failed to register sparse package",
+                        result.ErrorText,
+                        packageIdentityName: TryReadIdentityName(fullManifestPath),
+                        inner: null,
+                        cancellationToken);
+                    logger.LogDebug("Sparse package registered via PowerShell fallback: {ManifestPath} (external: {ExternalLocation})", manifestPath, externalLocation);
+                    return;
+                }
+
                 throw BuildRegistrationException(
                     "Failed to register sparse package",
                     result.ErrorText,
@@ -119,6 +163,17 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
             throw new InvalidOperationException(
                 "Sideloading is blocked by Group Policy on this machine. " +
                 "Contact your IT administrator to allow trusted app sideloading.", ex);
+        }
+        catch (Exception ex) when (IsUserLoggedOffError(ex))
+        {
+            await RunAddAppxPackageFallbackOrThrowAsync(
+                new PowerShellFallbackRequest(PowerShellFallbackKind.RegisterSparse, shortManifestPath, ExternalLocation: shortExternalPath),
+                "Failed to register sparse package",
+                ex.Message,
+                packageIdentityName: TryReadIdentityName(fullManifestPath),
+                inner: ex,
+                cancellationToken);
+            logger.LogDebug("Sparse package registered via PowerShell fallback: {ManifestPath} (external: {ExternalLocation})", manifestPath, externalLocation);
         }
         catch (Exception ex) when (ex is not InvalidOperationException && ex is not OperationCanceledException)
         {
@@ -147,15 +202,7 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
 
         foreach (var pkg in matchingPackages)
         {
-            var fullName = pkg.FullName;
-            logger.LogDebug("Removing package: {PackageFullName} (preserveAppData={PreserveAppData})", fullName, preserveAppData);
-
-            var result = await RemovePackageImpl(fullName, preserveAppData, cancellationToken);
-
-            if (!string.IsNullOrEmpty(result.ErrorText))
-            {
-                logger.LogWarning("Warning removing package {PackageFullName}: {Error}", fullName, result.ErrorText);
-            }
+            await UnregisterByFullNameAsync(pkg.FullName, preserveAppData, cancellationToken);
         }
 
         return true;
@@ -166,15 +213,41 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
     {
         logger.LogDebug("Removing package: {PackageFullName} (preserveAppData={PreserveAppData})", packageFullName, preserveAppData);
 
-        var result = await RemovePackageImpl(packageFullName, preserveAppData, cancellationToken);
-
-        if (!string.IsNullOrEmpty(result.ErrorText))
+        try
         {
-            logger.LogWarning("Warning removing package {PackageFullName}: {Error}", packageFullName, result.ErrorText);
-            return false;
-        }
+            var result = await RemovePackageImpl(packageFullName, preserveAppData, cancellationToken);
 
-        return true;
+            var hasError = !string.IsNullOrEmpty(result.ErrorText)
+                || (result.ExtendedErrorHResult is int hr && hr != 0);
+
+            if (hasError)
+            {
+                if (result.ExtendedErrorHResult == ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF)
+                {
+                    return await TryRunRemoveAppxPackageFallbackAsync(
+                        packageFullName,
+                        preserveAppData,
+                        result.ErrorText,
+                        cancellationToken);
+                }
+
+                logger.LogWarning(
+                    "Warning removing package {PackageFullName}: {Error}",
+                    packageFullName,
+                    !string.IsNullOrEmpty(result.ErrorText) ? result.ErrorText : $"0x{result.ExtendedErrorHResult:X8}");
+                return false;
+            }
+
+            return true;
+        }
+        catch (Exception ex) when (IsUserLoggedOffError(ex))
+        {
+            return await TryRunRemoveAppxPackageFallbackAsync(
+                packageFullName,
+                preserveAppData,
+                ex.Message,
+                cancellationToken);
+        }
     }
 
     /// <inheritdoc />
@@ -194,17 +267,67 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
 
         // WinRT PackageManager doesn't support paths exceeding MAX_PATH or symlinks.
         // Convert to 8.3 short path as a workaround; throw if shortening fails.
-        var packageUri = new Uri(LongPathHelper.GetShortPathOrThrow(fullPath));
+        var shortPath = LongPathHelper.GetShortPathOrThrow(fullPath);
+        var packageUri = new Uri(shortPath);
+        var prefix = $"Failed to install package '{Path.GetFileName(packagePath)}'";
 
-        var result = await AddPackageImpl(packageUri, forceApplicationShutdown, cancellationToken);
-
-        if (!string.IsNullOrEmpty(result.ErrorText))
+        try
         {
-            throw new InvalidOperationException(
-                $"Failed to install package '{Path.GetFileName(packagePath)}': {result.ErrorText} (0x{result.ExtendedErrorHResult:X8})");
-        }
+            var result = await AddPackageImpl(packageUri, forceApplicationShutdown, cancellationToken);
 
-        logger.LogDebug("Installed package: {PackagePath}", packagePath);
+            var hasError = !string.IsNullOrEmpty(result.ErrorText)
+                || (result.ExtendedErrorHResult is int hr && hr != 0);
+
+            if (hasError)
+            {
+                if (result.ExtendedErrorHResult == ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF)
+                {
+                    await RunAddAppxPackageFallbackOrThrowAsync(
+                        new PowerShellFallbackRequest(
+                            PowerShellFallbackKind.InstallPackage,
+                            shortPath,
+                            ForceApplicationShutdown: forceApplicationShutdown),
+                        prefix,
+                        result.ErrorText,
+                        packageIdentityName: null,
+                        inner: null,
+                        cancellationToken);
+                    logger.LogDebug("Installed package via PowerShell fallback: {PackagePath}", packagePath);
+                    return;
+                }
+
+                throw BuildRegistrationException(
+                    prefix,
+                    result.ErrorText,
+                    result.ExtendedErrorHResult,
+                    includeLayoutMaxPathHint: false);
+            }
+
+            logger.LogDebug("Installed package: {PackagePath}", packagePath);
+        }
+        catch (Exception ex) when (IsUserLoggedOffError(ex))
+        {
+            await RunAddAppxPackageFallbackOrThrowAsync(
+                new PowerShellFallbackRequest(
+                    PowerShellFallbackKind.InstallPackage,
+                    shortPath,
+                    ForceApplicationShutdown: forceApplicationShutdown),
+                prefix,
+                ex.Message,
+                packageIdentityName: null,
+                inner: ex,
+                cancellationToken);
+            logger.LogDebug("Installed package via PowerShell fallback: {PackagePath}", packagePath);
+        }
+        catch (Exception ex) when (ex is not InvalidOperationException && ex is not OperationCanceledException)
+        {
+            throw BuildRegistrationException(
+                prefix,
+                ex.Message,
+                ex.HResult,
+                inner: ex,
+                includeLayoutMaxPathHint: false);
+        }
     }
 
     /// <inheritdoc />
@@ -449,6 +572,18 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         return ex.HResult == ERROR_ACCESS_DISABLED_BY_POLICY;
     }
 
+    internal static bool IsUserLoggedOffError(Exception ex)
+    {
+        return ex.HResult == ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF;
+    }
+
+    // HRESULT 0x80073D19 — ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF ("An error occurred because
+    // a user was logged off"). Under a secondary logon (runas, Start-Process -Credential,
+    // CreateProcessWithLogonW), in-process WinRT PackageManager calls from winapp can fail with
+    // 0x80073D19 even while Add-AppxPackage in Windows PowerShell succeeds for the same user and
+    // files (#1489).
+    internal const int ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF = unchecked((int)0x80073D19);
+
     // HRESULT 0x80073CFB — most commonly raised when a package with the same identity is
     // already installed (e.g., via a signed MSIX) and cannot be re-registered as dev-mode
     // loose files. Officially: "Reinstallation of the package was blocked."
@@ -477,7 +612,8 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         string? errorText,
         int? hresult,
         string? packageIdentityName = null,
-        Exception? inner = null)
+        Exception? inner = null,
+        bool includeLayoutMaxPathHint = true)
     {
         var sb = new System.Text.StringBuilder();
         sb.Append(prefix).Append(": ");
@@ -500,7 +636,7 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
             sb.AppendLine();
             sb.Append("  Get-AppxPackage ").Append(identityToken).Append(" | Remove-AppxPackage");
         }
-        else if (hresult == ERROR_INSTALL_FAILED)
+        else if (includeLayoutMaxPathHint && hresult == ERROR_INSTALL_FAILED)
         {
             // Kept flow-agnostic on purpose: this builder also serves the sparse path
             // (winapp create-debug-identity), which has no --output-appx-directory and no
@@ -516,6 +652,14 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
                 "validated before registration, but a nested payload file in a deep " +
                 "build-output folder can still exceed it. Try staging the layout under a " +
                 "shorter path; with winapp run, use --output-appx-directory.");
+        }
+        else if (hresult == ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF)
+        {
+            sb.AppendLine();
+            sb.Append(
+                "Hint: package deployment failed for this logon session. If you started " +
+                "winapp with runas or as a different user, try an unpackaged run with " +
+                "--property WindowsPackageType=None.");
         }
 
         return inner is null
@@ -643,7 +787,7 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
             ? RemovalOptions.PreserveApplicationData
             : RemovalOptions.None;
         var result = await OffDeploymentCallbackAsync(pm.RemovePackageAsync(packageFullName, removalOptions).AsTask(cancellationToken));
-        return new RemovalOutcome(result.ErrorText);
+        return new RemovalOutcome(result.ErrorText, result.ExtendedErrorCode?.HResult);
     }
 
     private static async Task<InstallOutcome> DefaultAddPackage(
@@ -662,11 +806,216 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         return new InstallOutcome(result.ErrorText, result.ExtendedErrorCode?.HResult);
     }
 
+    private async Task<bool> TryRunRemoveAppxPackageFallbackAsync(
+        string packageFullName,
+        bool preserveAppData,
+        string? originalErrorText,
+        CancellationToken cancellationToken)
+    {
+        logger.LogDebug(
+            "WinRT package removal failed with 0x80073D19; retrying via Remove-AppxPackage in Windows PowerShell ({PackageFullName}, preserveAppData={PreserveAppData})",
+            packageFullName,
+            preserveAppData);
+
+        var fallback = await RunAddAppxPackageFallbackImpl(
+            new PowerShellFallbackRequest(
+                PowerShellFallbackKind.RemovePackage,
+                packageFullName,
+                PreserveApplicationData: preserveAppData),
+            cancellationToken);
+
+        if (fallback.Succeeded)
+        {
+            logger.LogDebug("Removed package via PowerShell fallback: {PackageFullName}", packageFullName);
+            return true;
+        }
+
+        var error = string.IsNullOrWhiteSpace(fallback.ErrorText)
+            ? (!string.IsNullOrWhiteSpace(originalErrorText) ? originalErrorText : "0x80073D19")
+            : fallback.ErrorText;
+        logger.LogWarning("Warning removing package {PackageFullName}: {Error}", packageFullName, error);
+        return false;
+    }
+
+    private async Task RunAddAppxPackageFallbackOrThrowAsync(
+        PowerShellFallbackRequest request,
+        string prefix,
+        string? originalErrorText,
+        string? packageIdentityName,
+        Exception? inner,
+        CancellationToken cancellationToken)
+    {
+        logger.LogDebug(
+            "WinRT package deployment failed with 0x80073D19; retrying via Add-AppxPackage in Windows PowerShell ({Kind}: {Path})",
+            request.Kind,
+            request.Path);
+
+        var fallback = await RunAddAppxPackageFallbackImpl(request, cancellationToken);
+        if (fallback.Succeeded)
+        {
+            return;
+        }
+
+        var combinedError = string.IsNullOrWhiteSpace(fallback.ErrorText)
+            ? originalErrorText
+            : string.IsNullOrWhiteSpace(originalErrorText)
+                ? fallback.ErrorText
+                : $"{originalErrorText} (PowerShell Add-AppxPackage fallback also failed: {fallback.ErrorText})";
+
+        throw BuildRegistrationException(
+            prefix,
+            combinedError,
+            ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF,
+            packageIdentityName: packageIdentityName,
+            inner: inner,
+            includeLayoutMaxPathHint: request.Kind != PowerShellFallbackKind.InstallPackage);
+    }
+
+    internal static string BuildAddAppxPackageFallbackScript(PowerShellFallbackRequest request) => request.Kind switch
+    {
+        // Add-AppxPackage has no -LiteralPath and expands PowerShell wildcards in -Path, so a
+        // path containing '[' or ']' matches zero files and exits 0 without deploying anything.
+        PowerShellFallbackKind.RegisterLoose =>
+            "Add-AppxPackage -Register -Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ForceApplicationShutdown -ErrorAction Stop",
+        PowerShellFallbackKind.RegisterSparse =>
+            "Add-AppxPackage -Register -Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ExternalLocation $env:WINAPP_APPX_EXTERNAL_LOCATION -ForceUpdateFromAnyVersion -ErrorAction Stop",
+        PowerShellFallbackKind.InstallPackage when request.ForceApplicationShutdown =>
+            "Add-AppxPackage -Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ForceApplicationShutdown -ErrorAction Stop",
+        PowerShellFallbackKind.InstallPackage =>
+            "Add-AppxPackage -Path ([System.Management.Automation.WildcardPattern]::Escape($env:WINAPP_APPX_PATH)) -ErrorAction Stop",
+        PowerShellFallbackKind.RemovePackage when request.PreserveApplicationData =>
+            "Remove-AppxPackage -Package $env:WINAPP_APPX_PACKAGE -PreserveApplicationData -ErrorAction Stop",
+        PowerShellFallbackKind.RemovePackage =>
+            "Remove-AppxPackage -Package $env:WINAPP_APPX_PACKAGE -ErrorAction Stop",
+        _ => throw new ArgumentOutOfRangeException(nameof(request)),
+    };
+
+    private static async Task<PowerShellFallbackOutcome> DefaultRunAddAppxPackageFallback(
+        PowerShellFallbackRequest request,
+        CancellationToken cancellationToken)
+    {
+        // Use the absolute Windows PowerShell path so a powershell.exe planted on PATH or in cwd
+        // cannot be executed instead.
+        var systemRoot = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+        var powershellPath = Path.Combine(systemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+        if (!File.Exists(powershellPath))
+        {
+            return new PowerShellFallbackOutcome(false, "Windows PowerShell (powershell.exe) was not found.");
+        }
+
+        var psi = new ProcessStartInfo
+        {
+            FileName = powershellPath,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            UseShellExecute = false,
+            CreateNoWindow = true,
+        };
+        psi.ArgumentList.Add("-NoProfile");
+        psi.ArgumentList.Add("-NonInteractive");
+        psi.ArgumentList.Add("-InputFormat");
+        psi.ArgumentList.Add("None");
+        psi.ArgumentList.Add("-Command");
+        psi.ArgumentList.Add(BuildAddAppxPackageFallbackScript(request));
+
+        // Pass paths and package names via environment variables instead of interpolating into
+        // -Command so spaces, quotes, `$`, backticks, and Unicode apostrophes cannot break quoting
+        // or inject commands.
+        if (request.Kind == PowerShellFallbackKind.RemovePackage)
+        {
+            psi.Environment["WINAPP_APPX_PACKAGE"] = request.Path;
+            psi.Environment.Remove("WINAPP_APPX_PATH");
+            psi.Environment.Remove("WINAPP_APPX_EXTERNAL_LOCATION");
+        }
+        else
+        {
+            psi.Environment["WINAPP_APPX_PATH"] = request.Path;
+            psi.Environment.Remove("WINAPP_APPX_PACKAGE");
+            if (request.ExternalLocation is not null)
+            {
+                psi.Environment["WINAPP_APPX_EXTERNAL_LOCATION"] = request.ExternalLocation;
+            }
+            else
+            {
+                psi.Environment.Remove("WINAPP_APPX_EXTERNAL_LOCATION");
+            }
+        }
+
+        Process? process;
+        try
+        {
+            process = Process.Start(psi);
+        }
+        catch (Win32Exception ex)
+        {
+            return new PowerShellFallbackOutcome(false, $"Failed to start Windows PowerShell: {ex.Message}");
+        }
+
+        if (process is null)
+        {
+            return new PowerShellFallbackOutcome(false, "Failed to start Windows PowerShell.");
+        }
+
+        using var startedProcess = process;
+        var stdoutTask = startedProcess.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = startedProcess.StandardError.ReadToEndAsync(cancellationToken);
+
+        try
+        {
+            await startedProcess.WaitForExitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            try
+            {
+                startedProcess.Kill(entireProcessTree: true);
+            }
+            catch
+            {
+                // Best-effort cleanup on cancellation.
+            }
+
+            throw;
+        }
+
+        var stdout = (await stdoutTask).Trim();
+        var stderr = (await stderrTask).Trim();
+
+        if (startedProcess.ExitCode == 0)
+        {
+            return new PowerShellFallbackOutcome(true, null);
+        }
+
+        var errorText = !string.IsNullOrEmpty(stderr)
+            ? stderr
+            : !string.IsNullOrEmpty(stdout)
+                ? stdout
+                : $"powershell.exe exited with code {startedProcess.ExitCode}";
+        return new PowerShellFallbackOutcome(false, errorText);
+    }
+
+    internal enum PowerShellFallbackKind
+    {
+        RegisterLoose,
+        RegisterSparse,
+        InstallPackage,
+        RemovePackage,
+    }
+
+    internal readonly record struct PowerShellFallbackRequest(
+        PowerShellFallbackKind Kind,
+        string Path,
+        string? ExternalLocation = null,
+        bool ForceApplicationShutdown = false,
+        bool PreserveApplicationData = false);
+
+    internal readonly record struct PowerShellFallbackOutcome(bool Succeeded, string? ErrorText);
+
     /// <summary>Outcome of a package register/deploy operation, decoupled from WinRT types.</summary>
     internal readonly record struct DeploymentOutcome(bool IsRegistered, string? ErrorText, int? ExtendedErrorHResult);
 
     /// <summary>Outcome of a package removal, decoupled from WinRT types.</summary>
-    internal readonly record struct RemovalOutcome(string? ErrorText);
+    internal readonly record struct RemovalOutcome(string? ErrorText, int? ExtendedErrorHResult = null);
 
     /// <summary>Outcome of a package install/add, decoupled from WinRT types.</summary>
     internal readonly record struct InstallOutcome(string? ErrorText, int? ExtendedErrorHResult);
