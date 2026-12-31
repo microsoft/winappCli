@@ -115,6 +115,35 @@ public partial class RealUiAutomationTests
     }
 
     [TestMethod]
+    [DataRow("save", true)]
+    [DataRow("sav", true)]
+    [DataRow("save", false)]
+    [DataRow("sav", false)]
+    public async Task ExplicitSelection_ElementListedTwiceInOneWindow_IsAmbiguousOnlyWhenDifferent(string query, bool sameElement)
+    {
+        using var tree = new SlugCollisionTree(sameElement: sameElement);
+        var svc = NewService();
+        Task<UiElement?> Find() => svc.FindSingleElementAsync(
+            tree.Target, new UiSelector { Query = query }, requireUnique: true, CancellationToken.None);
+        Task InvokeById() => svc.InvokeAsync(tree.Target,
+            new UiElement { AutomationId = "save", Selector = "save" }, UiInvokeAction.Invoke, CancellationToken.None);
+
+        if (sameElement)
+        {
+            Assert.AreEqual("save", (await Find())!.AutomationId);
+            await InvokeById();
+            Assert.AreEqual(1, tree.Invocations);
+        }
+        else
+        {
+            var error = await Assert.ThrowsExactlyAsync<UiAmbiguousSelectorException>(Find);
+            Assert.Contains("Selector matched 2 elements", error.Message);
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(InvokeById);
+            Assert.AreEqual(0, tree.Invocations);
+        }
+    }
+
+    [TestMethod]
     [DataRow(true)]
     [DataRow(false)]
     public async Task ExplicitSelection_SameNameParentAndChild_NeverPrefersInvokable(bool childInvokable)

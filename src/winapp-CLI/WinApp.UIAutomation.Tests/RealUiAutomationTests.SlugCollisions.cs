@@ -381,18 +381,19 @@ public partial class RealUiAutomationTests
             ProcessId = Environment.ProcessId, ProcessName = "fake", WindowHandle = 42, IsExplicitWindow = true,
         };
 
-        public SlugCollisionTree(bool nameless = false)
+        public SlugCollisionTree(bool nameless = false, bool sameElement = false)
         {
             var automationId = nameless ? "" : "save";
             Slug = SlugGenerator.GenerateSlugFromSafeArray("Button", automationId, null, _firstId);
             Assert.AreEqual(nameless ? "btn-0210" : "btn-save-0210", Slug);
             Assert.AreEqual(Slug, SlugGenerator.GenerateSlugFromSafeArray("Button", automationId, null, _secondId));
             First = MakeElement(automationId, "First", _firstId);
-            Second = MakeElement(automationId, "Second", _secondId);
+            Second = MakeElement(automationId, "Second", sameElement ? _firstId : _secondId);
             Root = MakeElement("root", "Root", _firstId);
             Boundary = MakeElement("boundary", "Boundary", _firstId);
             Assert.AreEqual("0210", SlugGenerator.ComputeHashFromSafeArray(First.GetRuntimeId()));
             Assert.AreEqual("0210", SlugGenerator.ComputeHashFromSafeArray(Second.GetRuntimeId()));
+            // Second sits in another branch than First, like an open ComboBox under its popup and in the page.
             var walker = ComProxy<IUIAutomationTreeWalker>((method, args) => method.Name switch
             {
                 "GetFirstChildElement" => ReferenceEquals(args![0], Root) ? Boundary
@@ -460,9 +461,19 @@ public partial class RealUiAutomationTests
                 _ => ThrowCom(),
             });
             var element = (IUIAutomationElement)Activator.CreateInstance(ElementProxyType)!;
-            ElementProxyType.GetField("RuntimeId")!.SetValue(element, (nint)runtimeId);
+            // UIA callers own and free each returned array, so hand out copies of the fixture's.
+            ElementProxyType.GetField("RuntimeId")!.SetValue(element, () => CopySafeArray((nint)runtimeId));
             ElementProxyType.GetField("Inner")!.SetValue(element, proxy);
             return element;
+        }
+
+        [DllImport("oleaut32.dll")]
+        private static extern int SafeArrayCopy(nint source, out nint copy);
+
+        private static nint CopySafeArray(nint source)
+        {
+            Marshal.ThrowExceptionForHR(SafeArrayCopy(source, out var copy));
+            return copy;
         }
 
         private static Type CreateElementProxyType()
@@ -479,7 +490,7 @@ public partial class RealUiAutomationTests
             }
             var module = assembly.DefineDynamicModule("Main");
             var type = module.DefineType("SlugElementProxy", TypeAttributes.Public, typeof(object), [typeof(IUIAutomationElement)]);
-            var field = type.DefineField("RuntimeId", typeof(nint), FieldAttributes.Public);
+            var field = type.DefineField("RuntimeId", typeof(Func<nint>), FieldAttributes.Public);
             var inner = type.DefineField("Inner", typeof(IUIAutomationElement), FieldAttributes.Public);
             foreach (var member in typeof(IUIAutomationElement).GetMethods())
             {
@@ -489,7 +500,11 @@ public partial class RealUiAutomationTests
                 var il = method.GetILGenerator();
                 il.Emit(OpCodes.Ldarg_0);
                 il.Emit(OpCodes.Ldfld, member.Name == "GetRuntimeId" ? field : inner);
-                if (member.Name != "GetRuntimeId")
+                if (member.Name == "GetRuntimeId")
+                {
+                    il.Emit(OpCodes.Callvirt, typeof(Func<nint>).GetMethod("Invoke")!);
+                }
+                else
                 {
                     for (var i = 0; i < parameters.Length; i++) { il.Emit(OpCodes.Ldarg, i + 1); }
                     il.Emit(OpCodes.Callvirt, member);
