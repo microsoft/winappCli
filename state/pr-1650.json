@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1650",
   "headSha": "0eca8dcdfb2be364c780d8dee431814e568b320e",
   "ciMode": "full",
-  "ciReason": "run 53046975170 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "ciReason": "run 53046975170 completed/success - CI green",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -71,7 +71,7 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **`0eca8dc`:** the review run failed; retrying.",
+  "statusShown": "🔁 **Re-checking `0eca8dc`** (changes since `fd5a5eb`), started 23:32 UTC. This comment is replaced when it's done.",
   "aiLabelKey": "reviewing",
   "carry": {
     "videos": [
