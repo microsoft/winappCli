@@ -1,0 +1,26 @@
+{
+  "number": 1662,
+  "title": "Say when a failed winapp run removed the installed app",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1662",
+  "headSha": "17750ef2e874a701f5f654ae83492582980c9be6",
+  "ciMode": null,
+  "ciReason": "run 52868162126 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8239418867"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `17750ef` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
