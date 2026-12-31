@@ -57,6 +57,24 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         return found.Length == 0 && cutShort is not null ? throw cutShort : found;
     }
 
+    public async Task<UiScrollableContainer[]> FindScrollableContainersAsync(UiTarget uiTarget, UiSelector? rootSelector, CancellationToken ct)
+    {
+        if (rootSelector is null)
+        {
+            return await inner.FindScrollableContainersAsync(uiTarget, null, ct);
+        }
+
+        try
+        {
+            var (translated, _) = await TranslateAsync(uiTarget, rootSelector, ct);
+            return await inner.FindScrollableContainersAsync(uiTarget, translated, ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return [];
+        }
+    }
+
     // A selector DevTools can't place in the app keeps its `winapp ui` meaning, so `ui wait-for` keeps polling for an
     // element that isn't there yet. Any DevTools failure (an ambiguous selector, an app that couldn't fully answer, an
     // element UI Automation can't find) throws tagged, so `--gone` never reports it gone.

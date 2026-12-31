@@ -20,6 +20,8 @@ namespace WinApp.Cli.Helpers;
 [JsonSerializable(typeof(UiInspectWindowInfo))]
 [JsonSerializable(typeof(UiInspectWindowInfo[]))]
 [JsonSerializable(typeof(UiSearchResult))]
+[JsonSerializable(typeof(UiScrollableContainer))]
+[JsonSerializable(typeof(UiScrollableContainer[]))]
 [JsonSerializable(typeof(UiPropertyResult))]
 [JsonSerializable(typeof(Dictionary<string, string?>))]
 [JsonSerializable(typeof(UiInvokeResult))]
@@ -122,6 +124,7 @@ internal sealed class UiSearchResult
     public int MatchCount { get; set; }
     public bool HasMore { get; set; }
     public UiElement[] Matches { get; set; } = [];
+    public UiScrollableContainer[]? ScrollableContainers { get; set; }
 }
 
 internal sealed class UiPropertyResult

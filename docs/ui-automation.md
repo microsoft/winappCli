@@ -516,6 +516,8 @@ Slugs shown in output (e.g., `btn-minimize-d1a0`) can be used directly with othe
 winapp ui invoke btn-minimize-d1a0 -a notepad
 ```
 
+Virtualized lists (such as WinUI 3 `ListView`) only expose visible rows to UI Automation. When a search scope contains a scrollable container with off-screen content, `search` prints a note naming each container and the `winapp ui scroll` command to reveal more items, and includes a `scrollableContainers` array in `--json` output (omitted when none exist). `hasMore` continues to indicate whether matches were truncated by `--max`.
+
 ### get-property
 Read property values from an element. Includes pattern-specific state (ToggleState, Value, IsSelected, etc.).
 ```bash
@@ -1377,7 +1379,7 @@ if ($property.element.isOffscreen) { throw "Counter is offscreen" }
 The JSON envelopes are:
 
 - `inspect`: `{ "depth", "interactive", "hideDisabled", "hideOffscreen", "windows": [...] }`
-- `search`: `{ "matchCount", "hasMore", "matches": [...] }`
+- `search`: `{ "matchCount", "hasMore", "matches": [...], "scrollableContainers"?: [...] }`
 - `wait-for`: `{ "found", "waitedMs", "element"?, "timedOut" }`
 - `get-property`: `{ "elementId", "element", "properties": { ... } }`
 

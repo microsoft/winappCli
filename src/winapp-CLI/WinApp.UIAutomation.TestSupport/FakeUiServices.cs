@@ -11,6 +11,7 @@ public class FakeUiAutomationService : IUiAutomation
 {
     public UiElement[] InspectResult { get; set; } = [];
     public UiElement[] SearchResult { get; set; } = [];
+    public UiScrollableContainer[] ScrollableContainersResult { get; set; } = [];
     public UiElement? FindSingleResult { get; set; }
     public Exception? FindUniqueThrow { get; set; }
     public List<bool> FindSingleRequireUniqueCalls { get; } = [];
@@ -157,6 +158,11 @@ public class FakeUiAutomationService : IUiAutomation
         Queries.Add(selector);
         if (SearchThrow is not null) { throw SearchThrow; }
         return Task.FromResult(SearchResult.Take(maxResults).ToArray());
+    }
+
+    public Task<UiScrollableContainer[]> FindScrollableContainersAsync(UiTarget uiTarget, UiSelector? rootSelector, CancellationToken ct)
+    {
+        return Task.FromResult(ScrollableContainersResult);
     }
 
     public Task<UiElement?> FindSingleElementAsync(UiTarget uiTarget, UiSelector selector, bool requireUnique, CancellationToken ct)

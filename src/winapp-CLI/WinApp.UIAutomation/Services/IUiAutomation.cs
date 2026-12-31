@@ -55,6 +55,17 @@ public interface IUiAutomation
     /// <returns>The matching elements, or an empty array when nothing matched.</returns>
     Task<UiElement[]> SearchAsync(UiTarget uiTarget, UiSelector selector, int maxResults, CancellationToken ct);
 
+    /// <summary>
+    /// Finds scrollable containers within the search scope (the resolved <paramref name="rootSelector"/> subtree,
+    /// or the target window(s) when <see langword="null"/>) that currently have off-screen scrollable content.
+    /// </summary>
+    /// <param name="uiTarget">The app or window to inspect.</param>
+    /// <param name="rootSelector">Optional root scope (such as <c>--root</c>); <see langword="null"/> checks the target window(s).</param>
+    /// <param name="ct">Cancels the lookup.</param>
+    /// <returns>Scrollable containers with off-screen content, or an empty array when none exist.</returns>
+    Task<UiScrollableContainer[]> FindScrollableContainersAsync(UiTarget uiTarget, UiSelector? rootSelector, CancellationToken ct)
+        => Task.FromResult<UiScrollableContainer[]>([]);
+
     /// <summary>Finds the one element matching <paramref name="selector"/>.</summary>
     /// <param name="uiTarget">The app or window to search.</param>
     /// <param name="selector">What to match. When a text query matches several elements, an exact AutomationId
