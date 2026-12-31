@@ -1,0 +1,163 @@
+{
+  "kind": "delta",
+  "previous_sha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481",
+  "verdict": "no-blocking-findings",
+  "blocking": 0,
+  "nonBlocking": 3,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "IsFocusWithin and the new focus pre-read catch UnauthorizedAccessException; covered by IsFocusWithin_FocusAccessDenied_ReportsUnknown. Not verified live (needs an elevated window)."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F2",
+      "title": "When the target hands focus to another control, the text goes there and the command succeeds",
+      "severity": "needs-check",
+      "link": "https://github.com/microsoft/winappCli/blob/4b7ec36430912eae465b31994cc6c79c59a51033/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L523",
+      "raised_by": "gpt",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "Same-control check compares selector text, so a rename during the wait makes it type anyway",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/4b7ec36430912eae465b31994cc6c79c59a51033/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L523",
+      "raised_by": "gemini",
+      "confirmed_by": [
+        "gpt"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "Guard is skipped when focus can't be read before the request",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/4b7ec36430912eae465b31994cc6c79c59a51033/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L331",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gemini",
+        "gpt"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 4.0
+    }
+  ],
+  "sections": {
+    "surface": {
+      "action": "carry",
+      "why": "These commits add no command, option or public API; surface-diff.json shows no CLI changes."
+    },
+    "user": {
+      "action": "carry",
+      "why": "What users see for the main fix is unchanged; click-to-edit behavior is shown in the new clip."
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "The commits add a pre-request focus read and change when the command fails."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "New AFTER clip covering click-to-edit and the re-checked focus cases; earlier before/after recording stays folded."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-ran the checks whose code changed and added click-to-edit and focus-redirect checks."
+    }
+  },
+  "models_used": {
+    "claude_delta": "claude-opus-5.5",
+    "gpt_delta": "gpt-6.2-sol",
+    "gemini_delta": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "result": "no blocking; 2 minor"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "result": "1 blocking (focus redirect / selector change)"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "result": "no blocking; 2 minor"
+    },
+    {
+      "name": "cross-claude",
+      "model": "claude-opus-5.5",
+      "result": "disputed GPT blocking"
+    },
+    {
+      "name": "cross-gemini",
+      "model": "gemini-4-neon",
+      "result": "disputed GPT blocking"
+    },
+    {
+      "name": "cross-gpt",
+      "model": "gpt-6.2-sol",
+      "result": "confirmed both minors as minor"
+    }
+  ],
+  "surfaces": "skipped (delta touches only send-keys internals and tests; no docs, options, output text or packaging changes)",
+  "live_test": "done",
+  "reason": "AFTER only (delta rules): re-ran the focus checks whose code changed, plus click-to-edit and focus-redirect cases, on the PR's portable exe.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 38.7,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "WinForms test window, Go button focused: send-keys --target EditMe (click-to-edit) types hi into EditorBox, exit 0; send-keys --target MainBox types hi; send-keys --target TrapBox (hands focus back) types nothing, exit 1."
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 6,
+    "live_test": 7,
+    "writing": 5
+  },
+  "problems_hit": [
+    "First form launch used Start-Process -WindowStyle Hidden, which also hid the WinForms window; relaunched with powershell's own -WindowStyle Hidden argument."
+  ],
+  "assumptions": [
+    "Delta review only; BEFORE not re-run, per the re-check rules.",
+    "MSIX not re-tested: the commits don't touch packaging, the manifest, install or the alias.",
+    "F1 could not be reproduced live: it needs an elevated window holding focus, and side users have no admin.",
+    "F2 was reproduced live but kept as needs-check: the behavior is a deliberate trade-off with click-to-edit, it isn't worse than main, and two of three families disputed it as blocking in the cross round.",
+    "The test app is a PowerShell-hosted WinForms form (MainBox, TrapBox, OtherBox, Go, click-to-edit EditMe/EditorBox, RedirectBox), recreated because the earlier review's app wasn't kept.",
+    "No annotated images: F1 wasn't verified live and there are no blocking findings with live evidence."
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

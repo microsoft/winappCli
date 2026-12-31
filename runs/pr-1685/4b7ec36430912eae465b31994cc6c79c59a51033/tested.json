@@ -1,0 +1,8 @@
+[
+  { "check": "Click-to-edit field (button that swaps itself for EditorBox on focus): send-keys text=hi --target EditMe, then get-value EditorBox (new in 4ccc9ed)", "exe": "pass", "msix": "n/a", "evidence": "exit 0, EditorBox = hi; media/r1-after.mp4 ~5-10 s" },
+  { "check": "WinForms window, Go button focused: send-keys text=hi --target MainBox, then get-value MainBox", "exe": "pass", "msix": "n/a", "evidence": "exit 0, MainBox = hi; media/r1-after.mp4 ~12-16 s" },
+  { "check": "Control that hands focus back to the previously focused MainBox (TrapBox): still types nothing and exits 1", "exe": "pass", "msix": "n/a", "evidence": "Typed nothing: another control still had keyboard focus 500 ms ..., exit 1, MainBox unchanged; media/r1-after.mp4 ~18-25 s" },
+  { "check": "Fresh Character Map, send-keys text=hi --target 104, then get-value 104 (the PR's repro), 3 tries", "exe": "pass", "msix": "n/a", "evidence": "3 of 3: exit 0, value hi" },
+  { "check": "Control that hands focus to a third control (RedirectBox -> OtherBox): send-keys text=hi --target RedirectBox", "exe": "n/a", "msix": "n/a", "evidence": "exit 0, text typed into OtherBox, RedirectBox empty (at 55d4ae7 this exited 1). Reported as a needs-check item, not pass/fail." },
+  { "check": "Reading focus is denied (elevated window keeps focus), previous finding F1", "exe": "n/a", "msix": "n/a", "evidence": "Needs an elevated window; side users have no admin. Fixed in code and covered by new unit tests." }
+]

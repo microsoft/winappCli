@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53041651663",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-53050124096",
+      "sha": "4b7ec36430912eae465b31994cc6c79c59a51033",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T22:41:58.6201675Z",
+      "finishedAt": "2026-12-31T22:52:50.5732349Z",
+      "runDir": null,
+      "prevSha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8267397116",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53050124096",
+      "blocking": 0,
+      "needsCheck": 1
     }
   ],
   "attempts": {},
   "finals": [
+    "8266283991",
+    "8267397116"
+  ],
+  "hidden": [
     "8266283991"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -48,26 +68,66 @@
       "runId": "gh-53041651663",
       "commentId": null,
       "repo": null,
+      "status": "fixed",
+      "fixedIn": "4b7ec36430912eae465b31994cc6c79c59a51033"
+    },
+    {
+      "n": 2.0,
+      "title": "When the target hands focus to another control, the text goes there and the command succeeds",
+      "severity": "needs-check",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/4b7ec36430912eae465b31994cc6c79c59a51033/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L523",
+      "sha": "4b7ec36430912eae465b31994cc6c79c59a51033",
+      "runId": "gh-53050124096",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "Same-control check compares selector text, so a rename during the wait makes it type anyway",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gemini",
+      "link": "https://github.com/microsoft/winappCli/blob/4b7ec36430912eae465b31994cc6c79c59a51033/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L523",
+      "sha": "4b7ec36430912eae465b31994cc6c79c59a51033",
+      "runId": "gh-53050124096",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "Guard is skipped when focus can't be read before the request",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/4b7ec36430912eae465b31994cc6c79c59a51033/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L331",
+      "sha": "4b7ec36430912eae465b31994cc6c79c59a51033",
+      "runId": "gh-53050124096",
+      "commentId": null,
+      "repo": null,
       "status": "open",
       "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `4b7ec36`** (changes since `55d4ae7`), started 22:41 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "human-check",
   "carry": {
-    "videos": [
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Click-to-edit field: `send-keys text=hi --target EditMe` → `EditorBox` = hi, exit 0 | ✅ | – |\n| Go button focused: `send-keys text=hi --target MainBox` → `MainBox` = hi | ✅ | – |\n| Field that hands focus back to `MainBox`: types nothing, exit 1 | ✅ | – |\n| Fresh Character Map, `send-keys text=hi --target 104` (3 tries) | ✅ 3 of 3 | – |\n| Field that hands focus to a third control: text goes there, exit 0 (see 🟡 above) | – | – |\n| Reading focus denied by an elevated window (needs admin) | – | – |\n\n<sub>MSIX not re-tested: these commits don't touch packaging or install.</sub>",
+        "kind": "delta",
+        "sha": "4b7ec36430912eae465b31994cc6c79c59a51033"
+      },
       {
         "kind": "full",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: send-keys --target MainBox reports Posted, but get-value MainBox prints an empty line; send-keys --target TrapBox reports Posted and the text lands in MainBox](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: send-keys --target MainBox types hi (get-value prints hi); send-keys --target TrapBox types nothing and prints the 'Typed nothing' error](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same three commands with the main MSIX alias: same wrong-control behavior as portable](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same three commands with the PR MSIX alias: MainBox gets hi, TrapBox fails with the 'Typed nothing' message](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
-        "sha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481"
-      }
-    ],
-    "code": [
-      {
-        "kind": "full",
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"ui send-keys --target\"] --> b_focus[\"UiAutomationService<br/>FocusAsync\"]\n    b_cmd --> b_query[\"SystemUiQuery<br/>focused window right away\"]\n    b_query --> b_post[\"PostMessage<br/>to that window\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ ui send-keys --target<br/>waits up to 500 ms for focus\"] --> a_focus[\"UiAutomationService<br/>FocusAsync\"]\n    a_cmd --> a_within[\"🆕 IUiAutomation.IsFocusWithin<br/>yes / no / can't tell\"]:::new\n    a_within --> a_err[\"🆕 focus_not_acquired<br/>exit 1, nothing typed\"]:::new\n    a_cmd --> a_query[\"SystemUiQuery<br/>focused window after the wait\"]\n    a_query --> a_post[\"PostMessage<br/>to that window\"]\n  end\n  BEFORE ~~~ AFTER\n  class a_cmd chg\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n**How it works now**\n- ✏️ `UiSendKeysCommand`: requested focus, then read the focused window right away → with `--target` and post-message, it polls focus every 50 ms for up to 500 ms before it picks the window to post to.\n- 🆕 `UiAutomationService.IsFocusWithin`: walks up from the focused element. Focus on the target or inside it → yes. Another control in the same top-level window → no. Focus on a parent of the target, in another window, or unreadable (for example on a locked PC) → can't tell, and the command types anyway.\n- 🆕 New exit-1 path: if the answer is still \"no\" after 500 ms, nothing is typed and the command reuses the existing `focus_not_acquired` JSON code from `ui focus`.\n- ✏️ `DevToolsSelectorUiAutomation` and the test fake forward the new member. `--via send-input`, runs without `--target`, and `ui focus` are unchanged.\n\n<details><summary><b>How it flows</b> · 🆕 wait for focus to reach the target · 🆕 fail with focus_not_acquired instead of typing into the wrong control</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as ui send-keys\n  participant A as App window\n  U->>C: send-keys text=hi --target MainBox\n  C->>A: ask UIA to focus MainBox\n  C->>A: which control has focus? (right away)\n  A-->>C: the Go button (focus not moved yet)\n  C->>A: post \"hi\" to the Go button\n  C-->>U: Posted 1 key action(s), exit 0\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as ui send-keys\n  participant A as App window\n  U->>C: send-keys text=hi --target MainBox\n  C->>A: ask UIA to focus MainBox\n  loop 🆕 every 50 ms, up to 500 ms\n    C->>A: 🆕 is focus inside MainBox?\n  end\n  alt focus arrived (or can't tell)\n    C->>A: which control has focus? (after the wait)\n    C->>A: post \"hi\" to MainBox\n    C-->>U: Posted 1 key action(s), exit 0\n  else 🆕 another control kept focus\n    C-->>U: 🆕 Typed nothing ... exit 1 (focus_not_acquired)\n  end\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp ui send-keys --target MainBox` first asks the app to put the cursor in MainBox, then types. Apps move the cursor a moment later, but winapp typed right away, so the text went to whatever had the cursor before, or was lost, while the command still reported success. Now winapp waits up to half a second for the cursor to reach MainBox before it types. If another control keeps the cursor, winapp types nothing and exits 1 with a message saying so.\n</details>",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| WinForms window, button focused: `send-keys text=hi --target MainBox` lands in MainBox (main lost it in 8 of 8 starts) | ✅ | ✅ |\n| Box that hands focus back to the button: main typed into the previous box and exited 0; PR types nothing and exits 1 with `focus_not_acquired` | ✅ | ✅ |\n| No `--target`: types right away (no wait); `--via send-input` unchanged | ✅ | – |\n| WinUI sample TextBox: still types correctly (same as main) | ✅ | – |\n| `main`: fresh Character Map, `send-keys text=hi --target 104`, `get-value 104` (the PR's repro) (1 of 2 runs) | ❌ 1 of 10 typed into the box; the other run saw 5 of 5 work on x64 | ❌ box empty |\n| This PR: same Character Map steps | ✅ 10 of 10 (other run: 5 of 5) | ✅ 6 of 6 |\n| No added delay in the normal case (main 247–279 ms, PR 271–304 ms per call) | ✅ | – |\n| Targets that can't take focus (label, disabled button) behave as on `main` | ✅ | – |\n| Elevated window keeping focus (minor finding) | – | – |",
         "sha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481"
       }
     ],
@@ -78,6 +138,13 @@
         "sha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481"
       }
     ],
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui send-keys --target\"] --> b_uia[\"UiAutomationService<br/>FocusAsync\"]\n    b_cmd --> b_hwnd[\"Focused window lookup<br/>(right after the focus request)\"]\n    b_hwnd --> b_post[\"PostMessage to the focused control\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ winapp ui send-keys --target<br/>reads focus before, waits up to 500 ms\"]:::chg --> a_uia[\"UiAutomationService<br/>FocusAsync\"]\n    a_cmd --> a_within[\"🆕 IUiAutomation.IsFocusWithin<br/>yes / no / can't tell\"]:::new\n    a_cmd --> a_prev[\"🆕 Focused control before the request<br/>(its selector)\"]:::new\n    a_cmd --> a_err[\"🆕 focus_not_acquired error<br/>exit 1, nothing typed\"]:::new\n    a_cmd --> a_hwnd[\"Focused window lookup<br/>(after focus arrives)\"]\n    a_hwnd --> a_post[\"PostMessage to the focused control\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n**How it works now**\n- ✏️ `UiSendKeysCommand` (post-message with `--target`): looked up the focused window right after asking for focus → reads which control has focus, asks for focus, then polls until focus is on the target or 500 ms pass.\n- 🆕 `IUiAutomation.IsFocusWithin`: returns yes when focus is on the target or inside it. It returns no when another control in the same window has focus, and \"can't tell\" when focus can't be read (locked PC, access denied). It has a default body, so existing implementers still compile.\n- 🆕 `FocusNeverMovedAsync`: after the wait, exits 1 with `focus_not_acquired` only when the control that had focus before still has it. Focus on a new control (a click-to-edit editor) or \"can't tell\" → types as before.\n- ✏️ `UiAutomationService.IsFocusWithin`: also treats \"access denied\" as \"can't tell\" instead of failing the command.\n- `--via send-input`, `ui focus` and `send-keys` without `--target` are unchanged.\n\n<details><summary><b>How it flows</b> · 🆕 read focus before the request · 🆕 wait until focus arrives · 🆕 exit 1 if the old control kept focus</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as send-keys\n  participant A as UI Automation\n  participant App as App\n  U->>C: send-keys text=hi --target MainBox\n  C->>A: FocusAsync(MainBox)\n  A->>App: SetFocus (app applies it a few ms later)\n  C->>App: which control has focus? (still the old one)\n  C->>App: PostMessage \"hi\" to the old control\n  C-->>U: Posted, exit 0\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as send-keys\n  participant A as UI Automation\n  participant App as App\n  U->>C: send-keys text=hi --target MainBox\n  C->>A: 🆕 read the focused control (before)\n  C->>A: FocusAsync(MainBox)\n  A->>App: SetFocus\n  loop 🆕 every few ms, up to 500 ms\n    C->>A: IsFocusWithin(MainBox)?\n  end\n  alt ✏️ focus on MainBox, moved to another control, or can't tell\n    C->>App: PostMessage \"hi\" to the focused control\n    C-->>U: Posted, exit 0\n  else 🆕 the control from before still has focus\n    C-->>U: Typed nothing, exit 1 (focus_not_acquired)\n  end\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen you ask winapp to type into a box, it first asks the app to put the cursor in that box. Apps take a moment to do that, and winapp used to start typing before the cursor had moved, so the text landed in the wrong place or was lost. Now winapp waits until the cursor is in the box. If the cursor never leaves the old spot, winapp types nothing and says so. If the cursor jumps somewhere new, for example a field that turns into a text box when you click it, winapp types there.\n</details>",
+        "kind": "delta",
+        "sha": "4b7ec36430912eae465b31994cc6c79c59a51033"
+      }
+    ],
     "surface": [
       {
         "kind": "full",
@@ -85,10 +152,15 @@
         "sha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481"
       }
     ],
-    "tested": [
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>This PR's portable exe on `4b7ec36`: click-to-edit field, a text box while a button has focus, and a field that hands focus back. `main` wasn't re-run; the earlier recording below shows it.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: WinForms test window, Go button focused: send-keys --target EditMe (click-to-edit) types hi into EditorBox, exit 0; send-keys --target MainBox types hi; send-keys --target TrapBox (hands focus back) types nothing, exit 1.](https://github.com/microsoft/winappCli/blob/363f9d32acbde7437d43fcbaa5161f34436f6687/pr-1685/4b7ec36-53050124096/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/363f9d32acbde7437d43fcbaa5161f34436f6687/pr-1685/4b7ec36-53050124096/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/363f9d32acbde7437d43fcbaa5161f34436f6687/pr-1685/4b7ec36-53050124096/r1-after.mp4?raw=true)</sub>",
+        "kind": "delta",
+        "sha": "4b7ec36430912eae465b31994cc6c79c59a51033"
+      },
       {
         "kind": "full",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| WinForms window, button focused: `send-keys text=hi --target MainBox` lands in MainBox (main lost it in 8 of 8 starts) | ✅ | ✅ |\n| Box that hands focus back to the button: main typed into the previous box and exited 0; PR types nothing and exits 1 with `focus_not_acquired` | ✅ | ✅ |\n| No `--target`: types right away (no wait); `--via send-input` unchanged | ✅ | – |\n| WinUI sample TextBox: still types correctly (same as main) | ✅ | – |\n| `main`: fresh Character Map, `send-keys text=hi --target 104`, `get-value 104` (the PR's repro) (1 of 2 runs) | ❌ 1 of 10 typed into the box; the other run saw 5 of 5 work on x64 | ❌ box empty |\n| This PR: same Character Map steps | ✅ 10 of 10 (other run: 5 of 5) | ✅ 6 of 6 |\n| No added delay in the normal case (main 247–279 ms, PR 271–304 ms per call) | ✅ | – |\n| Targets that can't take focus (label, disabled button) behave as on `main` | ✅ | – |\n| Elevated window keeping focus (minor finding) | – | – |",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: send-keys --target MainBox reports Posted, but get-value MainBox prints an empty line; send-keys --target TrapBox reports Posted and the text lands in MainBox](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: send-keys --target MainBox types hi (get-value prints hi); send-keys --target TrapBox types nothing and prints the 'Typed nothing' error](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same three commands with the main MSIX alias: same wrong-control behavior as portable](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 21 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same three commands with the PR MSIX alias: MainBox gets hi, TrapBox fails with the 'Typed nothing' message](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/983d9eb6d9fbf43fbd129dba624b2bd0738adc50/pr-1685/55d4ae7-53041651663/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "sha": "55d4ae75f8ef8720c46e1c0a1ccf04c011d47481"
       }
     ]
