@@ -1,0 +1,131 @@
+{
+  "verdict": "approve recommended",
+  "verdict_emoji": "✅",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "winapp run --detach rejects a drive-relative RunCommand that works without --detach",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63/src/winapp-CLI/WinApp.Cli/Helpers/OutlivingProcess.cs#L114",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "surfaces (security)": "claude-opus-5.5",
+    "gpt pass": "gpt-6.2-sol",
+    "gemini pass": "gemini-4-neon",
+    "necessity": "skipped: no new user-facing surface or abstraction beyond a small private helper",
+    "cross round": "skipped: no findings to confirm or dispute"
+  },
+  "subagents_launched": 5,
+  "surfaces_covered": [
+    "security"
+  ],
+  "surfaces_skipped": {
+    "cli-ux": "no commands, options or output changed",
+    "ship-surfaces": "no docs, samples, skills or packaging changed"
+  },
+  "live_test": "done",
+  "reason": "Both symptoms reproduced on main (exe and MSIX) and fixed on the PR (exe and MSIX).",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 36.7,
+      "strip_check": "pass",
+      "key_moment": 30,
+      "what": "Show launch.ps1, run it through cmd /c redirect with Measure-Command (returns after 17 s), then show prints.log: every print FAILED (error 232)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 39.7,
+      "strip_check": "pass",
+      "key_moment": 13,
+      "what": "Same steps on the PR: script returns after 2 s, prints.log shows print 1-8 ok"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 35.1,
+      "strip_check": "pass",
+      "key_moment": 30,
+      "what": "Same steps through the MSIX winapp alias on main: returns after 17 s, every print FAILED (error 232)"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 36.7,
+      "strip_check": "pass",
+      "key_moment": 13,
+      "what": "Same steps through the MSIX winapp alias on the PR: returns after 2 s, print 1-8 ok"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 25,
+    "live test": 55,
+    "writing": 15
+  },
+  "problems_hit": [
+    "A plain `pwsh -File launch.ps1 *> file` capture did not reproduce the wait on main; the cmd /c redirect of a nested pwsh did (17 s).",
+    "The first before.mp4 take ended before prints.log was shown; re-recorded.",
+    "The first after.mp4 and after-msix.mp4 takes only showed the end state; re-recorded so the whole flow is visible.",
+    "First whatchanged.png render matched the format-string line for mark 1 and only one print line for mark 2; fixed the regexes and re-rendered."
+  ],
+  "assumptions": [
+    "A C# test app calling WriteFile on its stdout handle stands in for C++ puts / Rust println!.",
+    "DevTools were off (--devtools off); DevTools-on and packaged-app launches were checked in code only.",
+    "x64 runner only.",
+    "Other Suppress callers (inspector alias, guest DevTools host, perf capture) were checked in code: all pass absolute paths, as OutlivingProcess.Create requires."
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": [
+      "#1466 capturing-script wait: run 1 reproduced it on main (17 s via cmd /c redirect of nested pwsh); run 2's plain *> capture returned in about 2 s on main too. Both runs agree the PR returns promptly."
+    ]
+  }
+}

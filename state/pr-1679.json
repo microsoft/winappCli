@@ -11,16 +11,87 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8262370098"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-53021723499",
+      "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T19:01:54.8365225Z",
+      "finishedAt": "2026-12-31T19:44:20.8909269Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8263835070",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53021723499",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8263835070"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "winapp run --detach rejects a drive-relative RunCommand that works without --detach",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63/src/winapp-CLI/WinApp.Cli/Helpers/OutlivingProcess.cs#L114",
+      "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+      "runId": "gh-53021723499",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `c9c4662` (code review plus a live before → after test on a throwaway VM), started 19:01 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_run[\"winapp run --detach\"] --> b_launch[\"AppLauncherService<br/>Suppress mode\"]\n    b_launch --> b_start[\"Process.Start<br/>stdout/stderr redirected to pipes winapp drains\"]\n    b_launch --> b_clear[\"🗑️ ClearStdHandleInheritance<br/>hides winapp's own handles while starting\"]:::del\n    b_start --> b_app[\"Your app<br/>writes into winapp's pipes\"]\n    b_run --> b_caller[\"Calling script's pipe<br/>could leak into the app\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_run[\"winapp run --detach\"] --> a_launch[\"✏️ AppLauncherService<br/>Suppress mode calls OutlivingProcess\"]:::chg\n    a_launch --> a_out[\"🆕 OutlivingProcess.StartDiscardingOutput<br/>stdin/stdout/stderr = NUL\"]:::new\n    a_out --> a_create[\"✏️ OutlivingProcess.Create<br/>passes Arguments; only NUL handles inherited\"]:::chg\n    a_create --> a_app[\"Your app<br/>writes to NUL, never fails\"]\n    a_run --> a_caller[\"Calling script's pipe<br/>closes when winapp exits\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n**How it works now**\n- ✏️ `AppLauncherService` (Suppress mode, used by `--detach`, `--json` and DevTools launches): before, it redirected the app's stdout and stderr into pipes that winapp drained, so prints failed once winapp exited. Now it calls `OutlivingProcess.StartDiscardingOutput`.\n- 🆕 `OutlivingProcess.StartDiscardingOutput`: opens NUL and passes it as the app's stdin, stdout and stderr. The app can print for its whole life, and the output is discarded.\n- ✏️ `OutlivingProcess.Create`: before, any inheritable handle in winapp could leak into the app, including a copy of the calling script's pipe. Now an explicit handle list lets only those three NUL handles through, so the script's pipe closes when winapp exits. It also passes `ProcessStartInfo.Arguments` through now.\n- 🗑️ `ClearStdHandleInheritance` / `RestoreStdHandleInheritance` and their Win32 imports (`GetStdHandle`, `Get/SetHandleInformation`): no longer needed, because the handle list replaces them.\n\n<details><summary><b>How it flows</b> · 🆕 the app starts with NUL handles only · ✏️ the script's pipe closes when winapp exits · ✏️ the app's prints succeed</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant S as Script (captures output)\n  participant W as winapp run --detach --json\n  participant A as Your app\n  S->>W: start, stdout = pipe P\n  W->>A: start, stdout/stderr = winapp's own pipes\n  Note over A: also inherits pipe P from the script\n  W-->>S: prints JSON and exits\n  A->>W: print -> fails (error 232, pipe closed)\n  Note over S: P stays open while the app runs\n  S-->>S: waits until the app closes\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant S as Script (captures output)\n  participant W as winapp run --detach --json\n  participant A as Your app\n  S->>W: start, stdout = pipe P\n  W->>A: 🆕 start with stdin/stdout/stderr = NUL, only those handles inherited\n  W-->>S: prints JSON and exits\n  Note over S: ✏️ P closes now, script continues\n  A->>A: ✏️ print -> goes to NUL, succeeds\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp run --detach` starts your app and should return right away. Before this PR, the app was wired to winapp's own output channel. When winapp exited, that channel closed. After that, any `printf` or `println!` in the app failed, which could crash some apps. The app could also keep hold of the calling script's output channel, so a script that captured winapp's output sat waiting until you closed the app. Now winapp gives the app the Windows \"nowhere\" device (NUL) for its output and hands it nothing else. Prints always succeed, and the script continues as soon as winapp is done.\n</details>",
+        "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+        "kind": "full"
+      }
+    ],
+    "surface": [
+      {
+        "md": "#### Public surface\nNo public surface changes.",
+        "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Show launch.ps1, run it through cmd /c redirect with Measure-Command (returns after 17 s), then show prints.log: every print FAILED (error 232)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps on the PR: script returns after 2 s, prints.log shows print 1-8 ok](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 40 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps through the MSIX winapp alias on main: returns after 17 s, every print FAILED (error 232)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps through the MSIX winapp alias on the PR: returns after 2 s, print 1-8 ok](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+        "kind": "full"
+      }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![A script that captures winapp run --detach --json output now returns in 1 s instead of 17 s, and the app's prints succeed instead of failing with error 232](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: script returned after 17 s, and print 1-8 FAILED (error 232)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: script returned after 1 s, and print 1-8 ok](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after-term.png?raw=true)\n</details>",
+        "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| A script that captures `winapp run --detach --json` output returns right away (17 s → 1-2 s; one run reproduced the wait on `main` via a `cmd /c` redirect, the other's plain `*>` capture returned promptly on `main` too) | ✅ | ✅ |\n| The detached app can still print after winapp exits (error 232 → ok) | ✅ | ✅ |\n| `--detach --json` output is still only `{\"ProcessId\": N}` | ✅ | ✅ |\n| Foreground `winapp run` still shows the app's output | ✅ | – |\n| `winapp run --json` without `--detach` still prints only JSON | ✅ | – |\n| Live repro of the minor finding (drive-relative `RunCommand` with `--detach`): not run, test runner stopped responding | – | – |",
+        "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }

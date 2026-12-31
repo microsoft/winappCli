@@ -1,0 +1,38 @@
+[
+  {
+    "check": "Script that captures `winapp run --detach --json` output returns right away",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1 (cmd /c redirect of nested pwsh): main returned after 17 s (the app's lifetime) on exe and MSIX; PR 1-2 s on both. media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4. Run 2 (pwsh -File launch.ps1 *> launch.log): PR returned in about 2 s on exe and MSIX, but main also returned in about 2 s, so the #1466 wait was not reproduced on main there."
+  },
+  {
+    "check": "Detached app can still write to stdout after winapp exits",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: main print 1-15 FAILED (error 232, pipe closed); PR all ok. media/r1-whatchanged.png. Run 2: main 20 of 20 prints failed with Win32 error 232, PR 0 of 20 failed, portable and MSIX."
+  },
+  {
+    "check": "--detach --json output stays JSON only",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 2: launch.log holds only {\"ProcessId\": N} on both builds."
+  },
+  {
+    "check": "Foreground `winapp run` (no --detach) still shows the app's output in the terminal",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1, PR exe: `winapp run .\\Printer.csproj --devtools off` printed tick 1..3 inline. Run 2: not run (exec tool stopped responding)."
+  },
+  {
+    "check": "`winapp run --json` without --detach still prints only valid JSON",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1, PR exe: output parsed with ConvertFrom-Json, exit 0"
+  },
+  {
+    "check": "Drive-relative RunCommand with --detach (minor finding F1)",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Run 2: not run, the AFTER side's exec tool stopped responding (request timeout) after the recorded runs."
+  }
+]
