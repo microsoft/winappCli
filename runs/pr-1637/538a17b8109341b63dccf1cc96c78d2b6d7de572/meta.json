@@ -1,0 +1,105 @@
+{
+  "kind": "delta",
+  "previous_sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+  "head_sha": "538a17b8109341b63dccf1cc96c78d2b6d7de572",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "The check tries the terminal's own dotnet first and warns, naming both folders, when the SDK is only in another dotnet. Verified live on 538a17b. 2 of 3 families said fixed; GPT called it open because the check warns instead of failing, which is a design choice, not a defect."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "This PR's main user-visible change (no shell, full tool paths) is unchanged; the new .NET PATH warning is shown in the Since-the-last-review block"
+    },
+    "code": {
+      "action": "carry",
+      "why": "Same components; the new commits only change how the .NET check picks and reports a dotnet host"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "New AFTER clip of the earlier finding's steps on 538a17b"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Live checks of the new .NET PATH warning on 538a17b"
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_round": "skipped (no blocking finding; families disagreed only on whether the minor F1 counts as fixed)",
+    "surfaces": "skipped (delta re-check: one reviewer per family only)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "result": "F1 fixed; no new blocking findings"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "result": "F1 still open (warning only); no new blocking findings"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "result": "F1 fixed; no new blocking findings"
+    }
+  ],
+  "live_test": "done",
+  "reason": "AFTER only, as allowed for a delta. The CI builds contain no npm package, so the PR's .NET check code (copied verbatim from windows-tools.ts and dependency-utils.ts at 538a17b) ran with node 22 as rvafter. The MSIX wasn't tested because the commits don't touch packaging, the manifest, install or the winapp alias.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 27.4,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "A runtime-only dotnet is put first on PATH. The PR's .NET 10 check passes and warns that the SDK is in C:\\Program Files\\dotnet but this terminal starts the other dotnet. dotnet --version then fails with 'No .NET SDKs were found'."
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 15,
+    "writing": 5
+  },
+  "problems_hit": [
+    "The exec tool timed out whenever its output contained the ⚠️ emoji; reading output with non-ASCII characters replaced worked around it",
+    "The first attempt copied the full x86 dotnet folder (940 MB) and timed out; a minimal copy (dotnet.exe + host) was used instead",
+    "In the recorded terminal, the ⚠️ in node's stderr shows as mojibake because PowerShell 5.1 re-decodes redirected stderr; the message text is intact",
+    "First annotated image render labeled the AFTER still as BEFORE; re-rendered with the still on the after side"
+  ],
+  "assumptions": [
+    "F1 counts as fixed: the earlier problem was a silent pass followed by a build failure, and the user is now told the fix",
+    "Running the PR's check code verbatim with node is equivalent to the npm package for this check, since the CI builds don't include the npm package",
+    "The new npm fallback in installNodeApiDotnet wasn't exercised live (npm is next to node.exe on the runner); static review only"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

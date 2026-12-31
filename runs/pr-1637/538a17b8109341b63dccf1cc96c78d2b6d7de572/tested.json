@@ -1,0 +1,20 @@
+[
+  {
+    "check": "F1 repro: a runtime-only x86 dotnet comes first on PATH, SDK 10 is only in C:\\Program Files\\dotnet. The PR's .NET 10 check still passes, and now prints a warning naming both folders and telling the user to put C:\\Program Files\\dotnet first; `dotnet --version` in that terminal fails with 'No .NET SDKs were found', which is what the warning prevents",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png (PR head 538a17b, the check code copied verbatim from the PR and run with node 22 as the standard user rvafter; the CI builds don't include the npm package)"
+  },
+  {
+    "check": "No dotnet on the terminal's PATH, SDK 10 in Program Files: the check passes and warns 'this terminal's PATH has no dotnet. Add C:\\Program Files\\dotnet to PATH and open a new terminal'",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "exec output on the AFTER side (PR head 538a17b)"
+  },
+  {
+    "check": "Normal PATH (C:\\Program Files\\dotnet first, SDK 10 installed): the check passes with no warning",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "exec output on the AFTER side (PR head 538a17b)"
+  }
+]

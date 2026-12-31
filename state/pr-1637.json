@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52831554141",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-52892768158",
+      "sha": "538a17b8109341b63dccf1cc96c78d2b6d7de572",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T03:18:12.7054705Z",
+      "finishedAt": "2026-12-31T03:48:43.5958835Z",
+      "runDir": null,
+      "prevSha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8243422922",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52892768158",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8234736431",
+    "8243422922"
+  ],
+  "hidden": [
     "8234736431"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -48,23 +68,21 @@
       "runId": "gh-52831554141",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "538a17b8109341b63dccf1cc96c78d2b6d7de572"
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `538a17b`** (changes since `7a3864d`), started 03:18 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "tested": [
-      {
-        "kind": "full",
-        "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| A `dotnet.cmd` in the project folder no longer runs during the .NET check (main ran it and faked SDK 99) | ✅ | ✅ |\n| winget missing: \"winget was not found. Install App Installer…\" instead of cmd's error, then exits 1 | ✅ | ✅ |\n| Native CLI starts (`winapp --version`); unchanged by this PR | ✅ | ✅ |\n| Python, Visual Studio (vswhere) and installed .NET 8 SDK still found with no prompt | ✅ | – |\n| PR's tool lookups, run with Node as a standard user, find PowerShell, vswhere, cmd, dotnet with .NET 10, and python/python3/py, and start them without a shell | ✅ (npm code) | – |\n| Runtime-only x86 `dotnet` first on PATH: .NET 10 check gives the same answer as `main` | ✅ (npm code) | – |\n| Real winget install through the WindowsApps alias (runner has no winget) | – | – |"
-      }
-    ],
     "videos": [
+      {
+        "kind": "delta",
+        "sha": "538a17b8109341b63dccf1cc96c78d2b6d7de572",
+        "md": "#### Before → after · recorded live\n<sub>PR build only: `main` hasn't changed since the last review. A runtime-only `dotnet` comes first on PATH, then the PR's .NET 10 check runs, then `dotnet --version` shows what `npm run build-csAddon` would start</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: A runtime-only dotnet is put first on PATH. The PR's .NET 10 check passes and warns that the SDK is in C:\\Program Files\\dotnet but this terminal starts the other dotnet. dotnet --version then fails with 'No .NET SDKs were found'.](https://github.com/microsoft/winappCli/blob/670d9eb0bec3f2fa5eca61a024755e5fd59eb8d5/pr-1637/538a17b-52892768158/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/670d9eb0bec3f2fa5eca61a024755e5fd59eb8d5/pr-1637/538a17b-52892768158/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/670d9eb0bec3f2fa5eca61a024755e5fd59eb8d5/pr-1637/538a17b-52892768158/r1-after.mp4?raw=true)</sub>"
+      },
       {
         "kind": "full",
         "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
@@ -83,6 +101,18 @@
         "kind": "full",
         "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_addon[\"node create-addon<br/>(C++ / C# addon setup)\"] --> b_dep[\"dependency-utils.ts<br/>setup checks\"]\n    b_dep --> b_shell[\"🗑️ cmd.exe shell<br/>tools started by name\"]:::del\n    b_shell --> b_tools[\"winget · dotnet · powershell<br/>vswhere · python\"]\n    b_shell -. \"searches project folder first\" .-> b_cwd[\"Project folder\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_addon[\"node create-addon<br/>(C++ / C# addon setup)\"] --> a_dep[\"✏️ dependency-utils.ts<br/>starts full paths, no shell\"]:::chg\n    a_dep --> a_find[\"🆕 windows-tools.ts<br/>finds each tool's full path\"]:::new\n    a_find --> a_tools[\"winget · dotnet · powershell<br/>vswhere · python\"]\n    a_dep --> a_cmd[\"✏️ System32 cmd.exe<br/>only for .bat/.cmd Python launchers\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 find each tool's full path first · ✏️ start dotnet and winget by full path, with no shell · 🆕 clear \"winget was not found\" message</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as Addon setup\n  participant D as dependency-utils\n  participant C as cmd.exe\n  participant T as dotnet / winget\n  U->>D: checkAndInstallDotnetSdk('10')\n  D->>C: \"dotnet --version\" (by name)\n  C->>T: first dotnet found (project folder, then PATH)\n  D->>C: \"dotnet\" --list-sdks\n  D-->>U: SDK missing? ask to install\n  U->>D: y\n  D->>C: winget install ... (shell: true)\n  C-->>U: winget missing → \"'winget' is not recognized\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as Addon setup\n  participant D as dependency-utils\n  participant W as windows-tools\n  participant T as dotnet / winget\n  U->>D: checkAndInstallDotnetSdk('10')\n  D->>W: 🆕 findDotnetCandidates() (PATH folders, not the project folder, then Program Files)\n  D->>T: ✏️ each dotnet.exe --list-sdks, no shell, until one has SDK 10\n  D-->>U: SDK missing? ask to install\n  U->>D: y\n  D->>W: 🆕 findWinget() (WindowsApps alias, then PATH)\n  D->>T: ✏️ winget.exe install ... by full path, no shell\n  D-->>U: 🆕 winget missing → \"winget was not found. Install App Installer...\"\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWhen you create a C++ or C# addon with the npm package, winapp first checks that tools like .NET, Python, Visual Studio and winget are installed. Before this PR, it ran those tools by name through `cmd.exe`. On Windows, that also looks in the current folder, so a `dotnet.cmd` or `winget.bat` in the project folder would run instead of the real tool. Now a new helper finds each tool's full path, skipping the current folder, and starts it without a shell. When winget isn't installed, setup now says so in plain words instead of showing cmd's \"not recognized\" error.\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "delta",
+        "sha": "538a17b8109341b63dccf1cc96c78d2b6d7de572",
+        "md": "#### Tested live (things CI doesn't check)\n<sub>The CI builds don't include the npm package, so the PR's check code ran as-is with node 22, as a standard user. The `⚠️` shows as garbled characters in the recording because of how the test terminal captures error output.</sub>\n\n| | Portable exe | MSIX install |\n|---|---|---|\n| Runtime-only `dotnet` first on PATH, SDK 10 in Program Files: the check passes and warns which folder to move first (that terminal's `dotnet` finds no SDK) | ✅ | – |\n| No `dotnet` on the terminal's PATH: the check passes and says to add `C:\\Program Files\\dotnet` to PATH | ✅ | – |\n| Normal PATH: the check passes with no warning | ✅ | – |"
+      },
+      {
+        "kind": "full",
+        "sha": "7a3864d4bd7e8ac82103303af65fac1878e55a84",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| A `dotnet.cmd` in the project folder no longer runs during the .NET check (main ran it and faked SDK 99) | ✅ | ✅ |\n| winget missing: \"winget was not found. Install App Installer…\" instead of cmd's error, then exits 1 | ✅ | ✅ |\n| Native CLI starts (`winapp --version`); unchanged by this PR | ✅ | ✅ |\n| Python, Visual Studio (vswhere) and installed .NET 8 SDK still found with no prompt | ✅ | – |\n| PR's tool lookups, run with Node as a standard user, find PowerShell, vswhere, cmd, dotnet with .NET 10, and python/python3/py, and start them without a shell | ✅ (npm code) | – |\n| Runtime-only x86 `dotnet` first on PATH: .NET 10 check gives the same answer as `main` | ✅ (npm code) | – |\n| Real winget install through the WindowsApps alias (runner has no winget) | – | – |"
       }
     ]
   },
