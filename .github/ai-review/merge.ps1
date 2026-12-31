@@ -52,8 +52,10 @@ if ($Phase -eq 'prepare') {
       if ($names.Count) { $t = [regex]::Replace($t, $rx, "media/r$i-`$1") }
       Set-Content (Join-Path $dst $f) $t -Encoding UTF8 -NoNewline
     }
-    if (-not (Test-Path (Join-Path $Out 'inputs/pr.json')) -and (Test-Path (Join-Path $d.FullName 'inputs/pr.json'))) {
-      New-Item -ItemType Directory -Force (Join-Path $Out 'inputs') | Out-Null; Copy-Item (Join-Path $d.FullName 'inputs/pr.json') (Join-Path $Out 'inputs/pr.json')
+    foreach ($f in 'pr.json', 'surface-diff.json') {
+      if (-not (Test-Path (Join-Path $Out "inputs/$f")) -and (Test-Path (Join-Path $d.FullName "inputs/$f"))) {
+        New-Item -ItemType Directory -Force (Join-Path $Out 'inputs') | Out-Null; Copy-Item (Join-Path $d.FullName "inputs/$f") (Join-Path $Out "inputs/$f")
+      }
     }
     $ok += "r$i"
   }

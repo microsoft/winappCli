@@ -393,5 +393,47 @@ try {
   Set-ReviewCheck $cc $sha 'error' -Reason 'x' 6> $null
   Check 'check: a result completes every open check run on the commit' (-not @($global:Runs | Where-Object { $_.status -ne 'completed' }).Count)
 } finally { Remove-Item function:global:gh; Remove-Variable Runs -Scope Global -ErrorAction SilentlyContinue }
+# 24. Public surface: the two builds' `winapp --cli-schema` are diffed into added / removed / changed commands, options
+#     and arguments, each with breaking or not. Help text doesn't count; a new command's options fold into its line.
+$opt = { param($type = 'System.Boolean', $def = $false, [string[]]$aliases = @(), $help = $null) $o = @{ description = 'x'; hidden = $false; valueType = $type; hasDefaultValue = $true; defaultValue = $def; arity = @{ minimum = 0; maximum = 1 }; required = $false; aliases = $aliases }; if ($help) { $o.helpName = $help }; $o }
+$schema = { @{ name = 'winapp'; version = '1.0'; options = @{}; subcommands = @{
+      package = @{ description = 'Package'; hidden = $false; options = @{ '--quiet' = (& $opt 'System.Boolean' $false @('-q')); '--if-exists' = (& $opt 'Mode' 'Overwrite' @() 'error|overwrite|skip'); '--old' = (& $opt) } }
+      run = @{ description = 'Run'; hidden = $false; options = @{} } } } }
+$b = & $schema; $a = & $schema
+$a.subcommands.package.options.Remove('--old')
+$a.subcommands.package.options['--force'] = & $opt 'System.Boolean' $false @('-f')
+$a.subcommands.package.options['--if-exists'].defaultValue = 'Error'
+$a.subcommands.package.options['--quiet'].aliases = @()
+$a.subcommands.package.description = 'Package your app'
+$a.subcommands['sign'] = @{ description = 'Sign'; hidden = $false; options = @{ '--cert' = (& $opt 'System.String' $null) } }
+$ch = @(Compare-CliSchema $b $a)
+$find = { param($c, $name) @($ch | Where-Object { $_.change -eq $c -and "$($_.command) $($_.name)".Trim() -eq $name }) | Select-Object -First 1 }
+Check 'surface: same builds -> no changes' (@(Compare-CliSchema $b (& $schema)).Count -eq 0)
+Check 'surface: added option, not breaking' ((& $find 'added' 'winapp package --force') -and -not (& $find 'added' 'winapp package --force').breaking)
+Check 'surface: removed option is breaking' ((& $find 'removed' 'winapp package --old').breaking -eq $true)
+$ie = & $find 'changed' 'winapp package --if-exists'
+Check 'surface: changed default is breaking, from -> to shown' ($ie.breaking -and ($ie.details -join ';') -match 'default: Overwrite → Error') ($ie.details -join ';')
+Check 'surface: removed alias is breaking' ((& $find 'changed' 'winapp package --quiet').why -match 'alias -q removed')
+Check 'surface: a new command folds its options into one line' ((& $find 'added' 'winapp sign') -and -not (& $find 'added' 'winapp sign --cert') -and ((& $find 'added' 'winapp sign').details -join '') -match '--cert')
+Check 'surface: help text alone is not a change' (-not (& $find 'changed' 'winapp package'))
+Check 'surface: exactly these 5 changes' ($ch.Count -eq 5) ($ch | ForEach-Object { "$($_.change) $($_.command) $($_.name)" } | Out-String)
+
+# 25. The Public surface section sits right after Findings, passes the format check, survives sanitizing, and a re-check
+#     that doesn't regenerate it carries the previous table forward with its source commit.
+$surf = "#### Public surface`n| | What | Breaking? |`n|---|---|---|`n| 🆕 Added | ``winapp package --if-exists <error\|overwrite\|skip>`` | no |`n| ✏️ Changed | ``--setup-sdks`` default ``stable`` → ``none`` | ⚠️ yes: init no longer installs SDKs |"
+$codeSec = "#### What changed in the code`n``````mermaid`nflowchart LR`n``````n`n**How it works now**`n- ✏️ ``PackageCommand``: always made a new certificate → reads ``--if-exists`` first"
+$full = "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n**Next →** A maintainer can approve.`n`n#### Findings`nNone blocking ✅`n`n$codeSec`n`n$surf`n"
+Check 'surface: comment with the new sections passes the format check' (-not (Get-CommentFormatError $full))
+$safe = ConvertTo-SafeComment $full $live 'author' 'media/'
+Check 'surface: table and bullets survive sanitizing' ($safe.Contains('| ✏️ Changed |') -and $safe.Contains('**How it works now**'))
+$m1 = Merge-CarriedSections $full $null 'full' ('a' * 40)
+$order = @([regex]::Matches($m1.body, '(?m)^#### (.+)$') | ForEach-Object { $_.Groups[1].Value })
+Check 'surface: right after Findings, before the code section' (($order -join ' | ') -eq 'Findings | Public surface | What changed in the code') ($order -join ' | ')
+$delta = "<!-- winapp-reviewer v1 -->`n### 🤖 AI review · ✅ No blocking findings`n**Next →** A maintainer can approve.`n`n#### Findings`nNone blocking ✅`n"
+$m2 = Merge-CarriedSections $delta $m1.carry 'delta' ('b' * 40) @{ surface = @{ action = 'carry'; why = "this push didn't change the public surface" } }
+Check 'surface: carried on a re-check, labeled with its commit' ($m2.body -match '(?s)#### Findings.*#### Public surface\n<sub>From the review of `aaaaaaa` · this push didn''t change the public surface</sub>\n\| \| What') $m2.body
+$m3 = Merge-CarriedSections ($delta + "`n#### Public surface`nNo public surface changes.`n") $m1.carry 'delta' ('b' * 40) @{ surface = @{ action = 'regenerate' } }
+Check 'surface: regenerated on a re-check replaces the old table' ($m3.body.Contains('No public surface changes.') -and -not $m3.body.Contains('| 🆕 Added |'))
+Check 'surface: an old comment without the section still passes' (-not (Get-CommentFormatError $delta))
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'

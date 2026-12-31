@@ -130,6 +130,7 @@ Maintainers merge approved PRs with a squash merge.
 A maintainer can ask for an AI review of your PR by adding the `auto-pr-review` label. For PRs from forks, it starts after a maintainer approves your PR's CI run. Usually 20 to 45 minutes after CI finishes, `github-actions[bot]` posts one comment with:
 
 - a verdict and the findings, most serious first;
+- the public surface your PR adds, changes or removes (commands, options, config, APIs), with breaking changes marked ⚠️;
 - a before/after test of your PR's CI build on a Windows machine, with screenshots and short videos.
 
 When you push new commits, it checks them and updates the same comment. An `ai-review: …` label shows where it stands:

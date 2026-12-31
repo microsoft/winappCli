@@ -495,6 +495,7 @@ function New-MemoryText($prevRecord, [string]$commentMd, $tested, $meta, $openFi
 # A final is split at its #### headings. The worker keeps the latest posted copy of each evidence section (media
 # already uploaded), so a re-check that regenerates only part of it still shows the whole, current picture.
 $script:CarryKeys = [ordered]@{
+  surface = @{ heading = '#### Public surface'; from = 'From the review of'; why = "this push didn't change the public surface" }   # first: right after Findings
   user   = @{ heading = '#### What changed, for the user'; from = 'From the review of'; why = "this push didn't change what users see" }
   code   = @{ heading = '#### What changed in the code'; also = @('#### What changed, in one picture'); from = 'From the review of'; why = "this push didn't change the design" }   # 'in one picture': the layout before 2026-12-09
   videos = @{ heading = '#### Before → after'; from = 'Recorded on'; why = 'not re-recorded for this push' }

@@ -26,6 +26,7 @@ ai-review.yml        per PR head     begin → health → review ×2 (Windows) �
 - `lib/WorkerCore.psm1`: the Dev Box worker's decision logic (state, re-checks, carry-forward, labels), unchanged.
 - `lib/AiReview.psm1`: GitHub I/O, the comment sanitizer, state and media branches.
 - `review/host/agent-flags.ps1`: the review agent's Copilot CLI flags (no shell); `review/host/rv-mcp.ps1`: its tools.
+- `review/host/surface-diff.ps1`: diffs the main and PR builds' `winapp --cli-schema` (run as the side users) into `inputs/surface-diff.json` for the comment's Public surface table.
 - `review/`: the review prompt (`e2e-prompt.md`, `delta-prompt.md`), the merge prompt, CI-facts prep, and the runner
   host scripts that stand in for the Dev Box VMs (two local users, recording, UI driving, evidence images).
 

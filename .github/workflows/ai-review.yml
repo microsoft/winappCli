@@ -309,6 +309,14 @@ jobs:
           "sides: $(if ($s) { $s.status } else { 'failed' })$(if ($sample) { ' (+ sample app)' })"
           exit 0
 
+      - name: Public CLI surface (each build's --cli-schema, run as the side users; no secret in this step)
+        run: |
+          $why = if ($env:ELIG -like 'STATIC*') { 'static review: the builds were not run' } elseif ($env:SKIP_LIVE) { 'this re-check does not run the builds' } else { '' }
+          $sides = if ($why) { '' } else { "$env:OUT\inputs\sides.json" }
+          pwsh -NoProfile -File "$env:RV\tools\host\surface-diff.ps1" -Sides "$sides" -Reason "$why" -Out "$env:OUT\inputs\surface-diff.json" -Lib "$env:GITHUB_WORKSPACE\lab\$env:AR\lib" *> "$env:OUT\work\surface-diff.log"
+          Get-Content "$env:OUT\work\surface-diff.log" -Tail 1
+          exit 0
+
       - name: Write the prompt
         run: |
           $tpl = ([IO.File]::ReadAllText("$env:RVSRC\e2e-prompt.md")) -replace "`r`n", "`n"
@@ -436,6 +444,7 @@ jobs:
             out/tested.json
             out/media/
             out/inputs/pr.json
+            out/inputs/surface-diff.json
           retention-days: 14
           if-no-files-found: warn
 
