@@ -1,0 +1,32 @@
+[
+  {
+    "check": "F1: built file has two identical <TextBlock> tags (\"Twin First\" multi-line, \"Twin Second\" on one line); save the file with the first deleted and the second spread over 3 lines: get-source on the first one says Not confirmed instead of pointing at the other one's line",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png (PR build e5cd398, portable exe; before the edit it showed MainWindow.xaml:39)"
+  },
+  {
+    "check": "F3: the Not confirmed message now says 'this declaration in MainWindow.xaml may have changed since the app was built'",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png"
+  },
+  {
+    "check": "Same edit: PageTitle above the edit still shows MainWindow.xaml:29-32",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4"
+  },
+  {
+    "check": "Same edit: SubmitButton below the edit follows its new line, 87-93 (was 88-94); CounterButton 45-50 (was 46-51)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4 (SubmitButton); CounterButton from the unrecorded dry run"
+  },
+  {
+    "check": "Restoring the built file brings back MainWindow.xaml:39 for the first TextBlock",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "dry run output (not recorded)"
+  }
+]

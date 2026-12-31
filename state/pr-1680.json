@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53027285037",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-53045275467",
+      "sha": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T22:02:03.9122030Z",
+      "finishedAt": "2026-12-31T22:14:48.5939511Z",
+      "runDir": null,
+      "prevSha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8266726242",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53045275467",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8264266795",
+    "8266726242"
+  ],
+  "hidden": [
     "8264266795"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -48,8 +68,8 @@
       "runId": "gh-53027285037",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3"
     },
     {
       "n": 2.0,
@@ -76,34 +96,34 @@
       "runId": "gh-53027285037",
       "commentId": null,
       "repo": null,
+      "status": "fixed",
+      "fixedIn": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3"
+    },
+    {
+      "n": 4.0,
+      "title": "The new default-namespace test doesn't reach the namespace check",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3/src/winapp-devtools/test/authored-tests.cpp#L958",
+      "sha": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3",
+      "runId": "gh-53045275467",
+      "commentId": null,
+      "repo": null,
       "status": "open",
       "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `e5cd398`** (changes since `f54bc87`), started 22:01 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
     "code": [
       {
-        "kind": "full",
-        "sha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp devtools get-source<br/>and DevTools header\"] --> b_eng[\"DevTools engine in the app\"]\n    b_eng --> b_map[\"Build line map<br/>(compiler output)\"]\n    b_eng --> b_hash[\"Source hash check<br/>🗑️ any change hides the whole file\"]:::del\n    b_hash --> b_disk[\"XAML file on disk\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"winapp devtools get-source<br/>and DevTools header\"] --> a_eng[\"DevTools engine in the app\"]\n    a_eng --> a_map[\"Build line map<br/>(compiler output)\"]\n    a_eng --> a_built[\"🆕 Source text as built<br/>kept at attach\"]:::new\n    a_eng --> a_cmp[\"🆕 Compare with build<br/>unchanged start and end lines\"]:::new\n    a_cmp --> a_disk[\"XAML file on disk\"]\n    a_cmp --> a_line[\"🆕 Current line<br/>shifts untouched elements, hides unsure ones\"]:::new\n    a_eng --> a_read[\"✏️ Authored values<br/>read from built text\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n**How it works now**\n- 🆕 `DevToolsAuthored_InitCoordinates`: keeps the XAML text the app was built from (`builtLines`). It keeps it only if the file still matches the build at attach. Otherwise the whole file stays hidden, as before.\n- 🆕 `CompareWithBuild`: finds how many lines at the start and end of the file are unchanged. It also notes when the edit opens or closes a comment or CDATA block, and when a namespace prefix now means something else.\n- 🆕 `CurrentLine`: maps a built declaration to its line now. It keeps the line if the declaration is in the unchanged start, shifts it if it is in the unchanged end, and returns 0 (Not confirmed) otherwise. It also returns 0 when a copy of the declaration touches the edited lines.\n- ✏️ `DevToolsAuthored_ReadElement` / `DevToolsAuthored_Locate`: used to return Stale when the file's hash differed. Now they return Stale only when `CurrentLine` says so. The line they report is the current one, and authored values come from the built text.\n- ✏️ Per-file cache: the global hash cache (`g_sourceStamps`) is replaced by a cached comparison result on each file, still refreshed by write time and size.\n- ✏️ `ReadLines`: a lone carriage return now ends a line, as it does for the XAML compiler.\n\n<details><summary><b>How it flows</b> · 🗑️ whole-file hash check · 🆕 compare with the built text · 🆕 shift or hide each element · ✏️ get-source prints the current line</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as Developer\n  participant C as winapp devtools get-source\n  participant E as DevTools engine\n  participant F as MainWindow.xaml\n  U->>F: saves an edit (no rebuild)\n  U->>C: get-source CounterButton\n  C->>E: read element source\n  E->>F: hash the whole file\n  E-->>C: 🗑️ hash differs → Stale for every element\n  C-->>U: Not confirmed: MainWindow.xaml changed since the app was built\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as Developer\n  participant C as winapp devtools get-source\n  participant E as DevTools engine\n  participant F as MainWindow.xaml\n  U->>F: saves an edit (no rebuild)\n  U->>C: get-source CounterButton\n  C->>E: read element source\n  E->>F: 🆕 read lines, compare with the built text\n  E->>E: 🆕 find unchanged start and end lines\n  E->>E: 🆕 element untouched? shift its line; edited or unsure? Stale\n  E-->>C: ✏️ line 43-48, text from the built source\n  C-->>U: MainWindow.xaml:43-48\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nDevTools shows where each element of your running app is declared in its XAML file. Before, if you saved any change to that file without rebuilding, even a comment at the end, DevTools stopped showing locations for every element in the file. It did this so it would never point at the wrong line. Now DevTools remembers the file as it was when the app was built. It finds the lines at the top and bottom that you didn't touch, and keeps showing those elements, moving their line numbers when you add or remove lines above them. Anything you edited, or anything it can't be sure about, still says \"Not confirmed\" until you rebuild.\n</details>"
-      }
-    ],
-    "surface": [
-      {
-        "kind": "full",
-        "sha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
-        "md": "#### Public surface\nNo public surface changes."
-      }
-    ],
-    "tested": [
-      {
-        "kind": "full",
-        "sha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Before any edit, `get-source CounterButton` shows `MainWindow.xaml:41-46` | ✅ | ✅ |\n| Comment added at the end of `MainWindow.xaml`: `get-source CounterButton` still shows `41-46` (main: \"Not confirmed\") | ✅ | ✅ |\n| Two lines added above the counter (no rebuild): CounterButton `43-48`, title bar `20` (main: all hidden) | ✅ | ✅ |\n| Same edit: SubmitButton further down shows `85-91` (main: \"Not confirmed\") | ✅ | ✅ |\n| Counter button's own `Content` edited: only CounterButton says \"Not confirmed\"; CounterText `47-51` and SubmitButton `83-89` stay | ✅ | – |\n| Restoring the original file brings back `41-46` | ✅ | – |\n| MSIX installs and the `winapp` alias runs each build | – | ✅ |\n| Tags sharing a line (minor finding 1) | – | – |"
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp devtools get-source\"] --> b_engine[\"DevTools engine<br/>(in the app)\"]\n    b_engine --> b_stamp[\"Source file check<br/>file changed? → hide every element\"]\n    b_stamp --> b_disk[\"XAML file on disk\"]\n    b_cli --> b_msg[\"Message: file changed<br/>since the app was built\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"winapp devtools get-source\"] --> a_engine[\"DevTools engine<br/>(in the app)\"]\n    a_engine --> a_cmp[\"🆕 Compare with build<br/>unchanged top and bottom lines\"]:::new\n    a_cmp --> a_built[\"🆕 Copy of the XAML<br/>the app was built from\"]:::new\n    a_cmp --> a_disk[\"XAML file on disk\"]\n    a_engine --> a_line[\"🆕 Current line<br/>hide only edited part, copies,<br/>rebound namespaces\"]:::new\n    a_cli --> a_msg[\"✏️ Message: this declaration<br/>may have changed\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n**How it works now**\n- ✏️ DevTools engine: any change to the file hid every element → it keeps the text the app was built from and finds the lines the file still starts and ends with (`CompareWithBuild`).\n- 🆕 `CurrentLine`: an element whose opening tag is wholly in the unchanged top keeps its line; one in the unchanged bottom gets its line moved by the size change; anything touching the edit is hidden.\n- 🆕 Copy check (`OpeningTags`, `HasCopyTouching`): if an identical opening tag, ignoring whitespace, overlaps the edited text in either version of the file, the element is hidden, so a deleted twin never points at the other one.\n- 🆕 Namespace and comment checks: an edit that opens or closes a comment or CDATA hides everything below it; a namespace prefix that means more than one thing hides elements below the edit that use it.\n- ✏️ `DevToolsGetSourceCommand`: \"MainWindow.xaml changed since the app was built\" → \"this declaration in MainWindow.xaml may have changed since the app was built\".",
+        "kind": "delta",
+        "sha": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3"
       }
     ],
     "user": [
@@ -115,9 +135,33 @@
     ],
     "videos": [
       {
+        "md": "#### Before → after · recorded live\n<sub>This PR at `e5cd398`, portable exe: the sample with two identical `<TextBlock>` tags. Delete the first one, spread the second over three lines and save, then run `get-source` on the deleted one, an element above and an element below the edit</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Sample app with two identical TextBlock tags; get-source on the first shows MainWindow.xaml:39; save the file with it deleted and the second spread over 3 lines; get-source on it says 'Not confirmed: this declaration in MainWindow.xaml may have changed'; PageTitle stays 29-32; SubmitButton moves to 87-93](https://github.com/microsoft/winappCli/blob/0c7b10a251941b85cc15142fdc9f76a529500d25/pr-1680/e5cd398-53045275467/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0c7b10a251941b85cc15142fdc9f76a529500d25/pr-1680/e5cd398-53045275467/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/0c7b10a251941b85cc15142fdc9f76a529500d25/pr-1680/e5cd398-53045275467/r1-after.mp4?raw=true)</sub>",
+        "kind": "delta",
+        "sha": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3"
+      },
+      {
         "kind": "full",
         "sha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: get-source CounterButton (41-46), save two lines above it, get-source CounterButton and SubmitButton: both 'Not confirmed: MainWindow.xaml changed since the app was built'](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 38 s)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: after the save, CounterButton shows MainWindow.xaml:43-48 and SubmitButton 85-91 with their XAML](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the main MSIX winapp alias: both buttons 'Not confirmed' after the save](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 32 s)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the PR MSIX winapp alias: CounterButton 43-48, SubmitButton 85-91 after the save](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 32 s)](https://github.com/microsoft/winappCli/blob/e67e4fd91fc16502de6bc87b90bd4fd794078cce/pr-1680/f54bc87-53027285037/r2-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "surface": [
+      {
+        "kind": "full",
+        "sha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
+        "md": "#### Public surface\nNo public surface changes."
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n<sub>This PR at `e5cd398`, portable exe only (these commits don't change packaging)</sub>\n\n| | Portable exe | MSIX install |\n|---|---|---|\n| Delete one of two identical `<TextBlock>` tags and spread the other over 3 lines: the deleted one says \"Not confirmed\" (was `MainWindow.xaml:39`) | ✅ | – |\n| The message reads \"this declaration in MainWindow.xaml may have changed since the app was built\" | ✅ | – |\n| Same edit: `PageTitle` above it still shows `MainWindow.xaml:29-32` | ✅ | – |\n| Same edit: `SubmitButton` below it moves to `87-93` (was `88-94`), `CounterButton` to `45-50` (was `46-51`) | ✅ | – |\n| Restoring the file brings back `MainWindow.xaml:39` | ✅ | – |",
+        "kind": "delta",
+        "sha": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3"
+      },
+      {
+        "kind": "full",
+        "sha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Before any edit, `get-source CounterButton` shows `MainWindow.xaml:41-46` | ✅ | ✅ |\n| Comment added at the end of `MainWindow.xaml`: `get-source CounterButton` still shows `41-46` (main: \"Not confirmed\") | ✅ | ✅ |\n| Two lines added above the counter (no rebuild): CounterButton `43-48`, title bar `20` (main: all hidden) | ✅ | ✅ |\n| Same edit: SubmitButton further down shows `85-91` (main: \"Not confirmed\") | ✅ | ✅ |\n| Counter button's own `Content` edited: only CounterButton says \"Not confirmed\"; CounterText `47-51` and SubmitButton `83-89` stay | ✅ | – |\n| Restoring the original file brings back `41-46` | ✅ | – |\n| MSIX installs and the `winapp` alias runs each build | – | ✅ |\n| Tags sharing a line (minor finding 1) | – | – |"
       }
     ]
   },
