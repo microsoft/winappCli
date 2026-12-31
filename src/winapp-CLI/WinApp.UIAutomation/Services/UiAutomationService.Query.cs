@@ -12,22 +12,23 @@ internal sealed partial class UiAutomationService
     private UiElement[] SearchConstrained(UiTarget target, UiSelector selector, int maxResults,
         bool requireUnique = false, bool preferExactName = false, bool excludeDevToolsChrome = false, CancellationToken ct = default)
     {
-        // A window-scoped target whose window has closed has no elements left, so a `--gone`
+        // A target whose windows have closed has no elements left, so a `--gone`
         // wait succeeds instead of failing on the dead provider. Other failures still surface.
-        if (ExplicitWindowClosed(target)) { return []; }
+        if (TargetClosed(target)) { return []; }
         try
         {
             return SearchConstrainedCore(target, selector, maxResults, requireUnique, preferExactName, excludeDevToolsChrome, ct);
         }
-        catch (System.Runtime.InteropServices.COMException) when (ExplicitWindowClosed(target))
+        catch (System.Runtime.InteropServices.COMException) when (TargetClosed(target))
         {
             return [];
         }
     }
 
-    private static bool ExplicitWindowClosed(UiTarget target) =>
-        target.IsExplicitWindow && target.WindowHandle != 0
-        && SystemUiQuery.s_getProcessIdForWindow(target.WindowHandle) == 0;
+    private bool TargetClosed(UiTarget target) =>
+        target.WindowHandle != 0
+        && SystemUiQuery.s_getProcessIdForWindow(target.WindowHandle) == 0
+        && (target.IsExplicitWindow || GetAllAppWindows(target).Count == 0);
 
     private UiElement[] SearchConstrainedCore(UiTarget target, UiSelector selector, int maxResults,
         bool requireUnique, bool preferExactName, bool excludeDevToolsChrome, CancellationToken ct)
@@ -136,7 +137,8 @@ internal sealed partial class UiAutomationService
             (queryRoot, hwnd) = roots[0];
         }
 
-        var includeWindow = selector.IsSlug && selector.Root is null;
+        // A slug can name the window itself, and filters without text match it like any other element.
+        var includeWindow = selector.Root is null && (selector.IsSlug || selector.Query is null);
         // An exact Name match can be anywhere among the substring matches, so collect them all.
         var exactName = preferExactName && !selector.IsSlug ? selector.Query : null;
         var limit = exactName is null ? maxResults : int.MaxValue;
@@ -155,7 +157,8 @@ internal sealed partial class UiAutomationService
                 if (window.Hwnd == (nint)target.WindowHandle) { continue; }
                 var otherRoot = GetWindowRoot(window.Hwnd);
                 if (otherRoot is null) { continue; }
-                var windowMatches = QueryWindow(otherRoot, selector, requireUnique ? limit : limit - results.Count,
+                // Ask for the full limit: some of these may already be listed.
+                var windowMatches = QueryWindow(otherRoot, selector, limit,
                     ct, out var hasExactWindowId, includeRoot: includeWindow, requireUnique: requireUnique);
                 if (requireUnique)
                 {
@@ -192,7 +195,8 @@ internal sealed partial class UiAutomationService
             foreach (var element in elements)
             {
                 ct.ThrowIfCancellationRequested();
-                if (requireUnique && results.Any(result =>
+                // An owned window can be both an element of another window and a window of its own.
+                if (results.Any(result => (requireUnique || (includeWindow && result.Hwnd != sourceHwnd)) &&
                     s_compareElements(this, result.Element, element))) { continue; }
                 results.Add((element, boundary, sourceHwnd));
             }

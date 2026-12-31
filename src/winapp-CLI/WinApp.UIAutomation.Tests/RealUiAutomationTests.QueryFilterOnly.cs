@@ -38,6 +38,58 @@ public partial class RealUiAutomationTests
     }
 
     [TestMethod]
+    public async Task QueryFilterOnly_TypeOrClassName_MatchesTheWindowItself()
+    {
+        using var fx = new UiaTestFixture();
+        var svc = NewService();
+        var target = SessionFor(fx);
+        var window = (await svc.InspectAsync(target, null, 0, CancellationToken.None))[0];
+        var byType = new UiSelector { ControlType = "Window" };
+
+        var matches = await svc.SearchAsync(target, byType, 50, CancellationToken.None);
+        Assert.HasCount(1, matches);
+        Assert.AreEqual(window.Selector, matches[0].Selector);
+        Assert.AreEqual(window.Selector,
+            (await svc.FindSingleElementAsync(target, byType, CancellationToken.None))?.Selector);
+        Assert.AreEqual(window.Selector,
+            (await svc.FindSingleElementAsync(target, byType, requireUnique: true, CancellationToken.None))?.Selector);
+
+        // WinForms panels share the form's class, so the window is one of several matches.
+        var byClass = await svc.SearchAsync(
+            target, new UiSelector { ClassName = window.ClassName }, 50, CancellationToken.None);
+        Assert.AreEqual(window.Selector, byClass[0].Selector);
+
+        Assert.IsEmpty(await svc.SearchAsync(target,
+            byType with { Root = new UiSelector { Slug = window.Selector } }, 50, CancellationToken.None),
+            "--root is never one of its own matches.");
+    }
+
+    [TestMethod]
+    public async Task QueryFilterOnly_OwnedWindow_IsListedOnce()
+    {
+        // UIA nests an owned window under its owner, and it is also one of the app's windows.
+        using var fx = new UiaTestFixture();
+        var svc = NewService();
+        var owned = fx.OpenOwnedWindow("Owned " + Guid.NewGuid().ToString("N"), ownedByMain: true);
+        var query = new UiSelector { ControlType = "Window" };
+        Assert.HasCount(2, await svc.SearchAsync(SessionFor(fx), query, 50, CancellationToken.None));
+
+        // A target with no match of its own makes the search go through every app window.
+        var noMatch = new UiTarget { ProcessId = fx.ProcessId, WindowHandle = fx.OnUiThread(() => fx.TextLabel.Handle) };
+        var matches = await svc.SearchAsync(noMatch, query, 50, CancellationToken.None);
+        Assert.HasCount(2, matches);
+        Assert.AreNotEqual(matches[0].Selector, matches[1].Selector);
+
+        // The owned window's buttons come up again under its owner, and must not hide the owner's own.
+        var buttons = new UiSelector { ControlType = "Button" };
+        var ownedCount = (await svc.SearchAsync(new UiTarget
+        {
+            ProcessId = fx.ProcessId, WindowHandle = owned.Hwnd, IsExplicitWindow = true,
+        }, buttons, 50, CancellationToken.None)).Length;
+        Assert.HasCount(ownedCount + 1, await svc.SearchAsync(noMatch, buttons, ownedCount + 1, CancellationToken.None));
+    }
+
+    [TestMethod]
     public async Task QueryFilterOnly_AmbiguousAction_ListsTheFirstMatchesWithSelectors()
     {
         using var fx = new UiaTestFixture();
