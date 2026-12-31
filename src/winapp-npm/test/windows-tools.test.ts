@@ -81,16 +81,17 @@ test('findDotnetWithSdk keeps checking hosts after one without the SDK', () => {
   assert.equal(findDotnetWithSdk('10', ['C:\\x86\\dotnet\\dotnet.exe'], listSdks), null);
 });
 
-test('dotnetPathOrderWarning asks to move the SDK host first only when PATH starts another host', () => {
+test('dotnetPathOrderWarning compares the SDK host with the first dotnet on the terminal PATH', () => {
   const x86 = 'C:\\x86\\dotnet\\dotnet.exe';
   const x64 = 'C:\\Program Files\\dotnet\\dotnet.exe';
 
-  const warning = dotnetPathOrderWarning('10', x64, [x86, x64]);
+  const warning = dotnetPathOrderWarning('10', x64, x86);
   assert.ok(warning);
-  assert.match(warning, /Put C:\\Program Files\\dotnet before C:\\x86\\dotnet on PATH/);
+  assert.match(warning, /C:\\Program Files\\dotnet comes before C:\\x86\\dotnet on PATH/);
   assert.match(warning, /npm run build-csAddon/);
-  assert.equal(dotnetPathOrderWarning('10', x64, [x64, x86]), null);
-  assert.equal(dotnetPathOrderWarning('10', x64, ['C:\\PROGRAM FILES\\dotnet\\DOTNET.EXE']), null);
+  assert.match(dotnetPathOrderWarning('10', x64, undefined) ?? '', /has no 'dotnet'. Add C:\\Program Files\\dotnet/);
+  assert.equal(dotnetPathOrderWarning('10', x64, x64), null);
+  assert.equal(dotnetPathOrderWarning('10', x64, 'C:\\PROGRAM FILES\\dotnet\\DOTNET.EXE'), null);
 });
 
 test('findPythonLaunchers includes batch launchers from trusted PATH folders only', () => {

@@ -14,7 +14,7 @@ export interface ToolLookup {
 }
 
 // lstat rather than existsSync: winget.exe in WindowsApps is an app execution alias, which stat can't open.
-function fileExists(file: string): boolean {
+export function fileExists(file: string): boolean {
   try {
     return fs.lstatSync(file, { throwIfNoEntry: false }) !== undefined;
   } catch {

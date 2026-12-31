@@ -2,6 +2,8 @@ import * as path from 'path';
 import { execFile, execFileSync, spawn } from 'child_process';
 import { buildWindowsCmdLine } from './jsbindings/runtime-installer';
 import {
+  fileExists,
+  findAllOnPath,
   findCmd,
   findDotnetCandidates,
   findPowerShell,
@@ -10,6 +12,10 @@ import {
   findWinget,
   isBatchFile,
 } from './windows-tools';
+
+// The PATH of the terminal that started this process, saved before refreshPath() changes it. Commands the
+// user runs later in that terminal, such as `npm run build-csAddon`, still see this PATH.
+const terminalPath = process.env.PATH;
 
 /**
  * Refresh the PATH environment variable from the system
@@ -75,17 +81,28 @@ export function findDotnetWithSdk(
 }
 
 /**
- * The message to show when the SDK is in a different dotnet host than the one PATH starts first, which is
- * the host `npm run build-csAddon` uses. Returns null when they are the same.
+ * The message to show when the SDK is in a different dotnet host than the first one on the terminal's PATH,
+ * which is the host `npm run build-csAddon` uses. Returns null when they are the same.
+ * @param terminalDotnet - The first dotnet.exe on the terminal's PATH, or undefined if it has none
  */
-export function dotnetPathOrderWarning(version: string, sdkHost: string, candidates: string[]): string | null {
-  const first = candidates[0];
-  if (!first || path.win32.resolve(first).toLowerCase() === path.win32.resolve(sdkHost).toLowerCase()) {
+export function dotnetPathOrderWarning(
+  version: string,
+  sdkHost: string,
+  terminalDotnet: string | undefined
+): string | null {
+  const sdkDir = path.win32.dirname(sdkHost);
+  if (!terminalDotnet) {
+    return (
+      `⚠️  The .NET ${version} SDK is in ${sdkDir}, but this terminal's PATH has no 'dotnet'. ` +
+      `Add ${sdkDir} to PATH and open a new terminal, so 'npm run build-csAddon' finds it.`
+    );
+  }
+  if (path.win32.resolve(terminalDotnet).toLowerCase() === path.win32.resolve(sdkHost).toLowerCase()) {
     return null;
   }
   return (
-    `⚠️  The .NET ${version} SDK is in ${path.win32.dirname(sdkHost)}, but 'dotnet' on PATH starts ${first}. ` +
-    `Put ${path.win32.dirname(sdkHost)} before ${path.win32.dirname(first)} on PATH, then open a new terminal, ` +
+    `⚠️  The .NET ${version} SDK is in ${sdkDir}, but 'dotnet' in this terminal starts ${terminalDotnet}. ` +
+    `Make sure ${sdkDir} comes before ${path.win32.dirname(terminalDotnet)} on PATH and open a new terminal, ` +
     `so 'npm run build-csAddon' uses that SDK.`
   );
 }
@@ -110,7 +127,12 @@ async function checkDotnetSdk(version: string, verbose: boolean): Promise<boolea
     return false;
   }
 
-  const warning = dotnetPathOrderWarning(version, sdkHost, candidates);
+  const terminalDotnet = findAllOnPath('dotnet', ['.exe'], {
+    env: { PATH: terminalPath },
+    cwd: process.cwd(),
+    exists: fileExists,
+  })[0];
+  const warning = dotnetPathOrderWarning(version, sdkHost, terminalDotnet);
   if (warning) {
     console.warn(warning);
   }
