@@ -470,6 +470,72 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     /// <summary>
+    /// Only the trimmed or precompiled files have no usable copy in the folder. The precompiled DLL is
+    /// current here, so the folder is not refused and its other files still win.
+    /// </summary>
+    [TestMethod]
+    public async Task CopyFilesFromRecipeAsync_PrecompiledFolder_UsesItsOwnCopyOfOtherOverwrittenFiles()
+    {
+        var (original, precompiled) = await CreateBuildFolderAsync("obj/R2R/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        var folder = original.DirectoryName!;
+        await File.WriteAllTextAsync(Path.Join(folder, "resources.pri"), "folder", TestContext.CancellationToken);
+        await File.WriteAllTextAsync(Path.Join(folder, "MainWindow.xbf"), "folder", TestContext.CancellationToken);
+        var overwritten = Path.Join(_tempDirectory.FullName, "obj", "resources.pri");
+        var deleted = Path.Join(_tempDirectory.FullName, "obj", "MainWindow.xbf");
+        File.Move(WriteRecipe(new FileInfo(Path.Join(folder, "AppxManifest.xml")),
+            (precompiled, "TestApp.dll"), (overwritten, "resources.pri"), (deleted, "MainWindow.xbf")), original.FullName, overwrite: true);
+        await File.WriteAllTextAsync(overwritten, "listed", TestContext.CancellationToken);
+        File.SetLastWriteTimeUtc(overwritten, File.GetLastWriteTimeUtc(original.FullName).AddMinutes(10));
+        var outputDir = new DirectoryInfo(Path.Join(folder, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(original, outputDir);
+
+        Assert.AreEqual("listed", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken));
+        Assert.AreEqual("folder", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "resources.pri"), TestContext.CancellationToken));
+        Assert.AreEqual("folder", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "MainWindow.xbf"), TestContext.CancellationToken));
+    }
+
+    /// <summary>
+    /// A trimmed build lists its own deps.json from obj. The folder's copy names DLLs the trimmed app
+    /// doesn't ship, so it must never replace an overwritten or deleted one.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, "is older than the project's latest build")]
+    [DataRow(false, "TestApp.deps.json")]
+    public async Task CopyFilesFromRecipeAsync_TrimmedFolder_DoesNotUseItsUntrimmedDepsJson(bool overwritten, string expectedMessage)
+    {
+        var (original, trimmed) = await CreateBuildFolderAsync("obj/linked/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        var folder = original.DirectoryName!;
+        await File.WriteAllTextAsync(Path.Join(folder, "TestApp.deps.json"), "untrimmed", TestContext.CancellationToken);
+        var listed = Path.Join(_tempDirectory.FullName, "obj", "TestApp.deps.json");
+        File.Move(WriteRecipe(new FileInfo(Path.Join(folder, "AppxManifest.xml")),
+            (trimmed, "TestApp.dll"), (listed, "TestApp.deps.json")), original.FullName, overwrite: true);
+        if (overwritten)
+        {
+            await File.WriteAllTextAsync(listed, "listed", TestContext.CancellationToken);
+            File.SetLastWriteTimeUtc(listed, File.GetLastWriteTimeUtc(original.FullName).AddMinutes(10));
+        }
+
+        var failure = await CaptureCopyFailureAsync(original, new DirectoryInfo(Path.Join(folder, "AppX")));
+
+        Assert.IsInstanceOfType<InvalidOperationException>(failure);
+        Assert.Contains(expectedMessage, failure.Message);
+    }
+
+    /// <summary>Without a manifest entry, the first listed file must not be mistaken for the original build folder.</summary>
+    [TestMethod]
+    public async Task CopyFilesFromRecipeAsync_NoManifestEntry_UpToDatePrecompiledFolder_UsesTheListedFile()
+    {
+        var (original, precompiled) = await CreateBuildFolderAsync("obj/R2R/TestApp.dll", minutesAfterRecipe: -10, inFolder: true);
+        File.Move(WriteRecipeWithoutManifest(precompiled, "TestApp.dll"), original.FullName, overwrite: true);
+        var outputDir = new DirectoryInfo(Path.Join(original.DirectoryName, "AppX"));
+
+        await InvokeCopyFilesFromRecipeAsync(original, outputDir);
+
+        Assert.AreEqual("listed", await File.ReadAllTextAsync(Path.Join(outputDir.FullName, "TestApp.dll"), TestContext.CancellationToken));
+    }
+
+    /// <summary>
     /// Creates a build folder (the temp directory's "bin") whose recipe lists TestApp.dll at
     /// <paramref name="listedPath"/>. A "native" path is inside the folder; an "obj" path is beside it.
     /// </summary>

@@ -715,10 +715,9 @@ internal partial class MsixService
         var missingSources = new List<string>();
         var buildFolder = recipeFile.Directory!.FullName;
         // The build writes the manifest next to the recipe, so this differs only in a copied folder.
-        var originalFolder = Path.GetDirectoryName(GetSourcePath(rawEntries[0]));
+        var manifestEntry = recipeDoc.Descendants(msbuildNs + "AppXManifest").FirstOrDefault();
+        var originalFolder = manifestEntry is null ? null : Path.GetDirectoryName(GetSourcePath(manifestEntry));
         var builtAt = File.GetLastWriteTimeUtc(recipeFile.FullName);
-        var isTrimmedOrPrecompiled = rawEntries.Any(entry =>
-            IsTrimmedOrPrecompiled(GetSourcePath(entry), entry.Element(msbuildNs + "PackagePath")?.Value));
 
         foreach (var entry in rawEntries)
         {
@@ -787,10 +786,10 @@ internal partial class MsixService
             var sourceExists = File.Exists(sourcePath);
             var isOutdated = sourceExists && File.GetLastWriteTimeUtc(sourcePath) > builtAt;
 
-            if (isTrimmedOrPrecompiled)
+            if (IsTrimmedOrPrecompiled(sourcePath, packagePath))
             {
                 // The folder only holds the plain copies of these files, so they can't stand in.
-                if (isOutdated && IsTrimmedOrPrecompiled(sourcePath, rawPackagePath))
+                if (isOutdated)
                 {
                     throw new InvalidOperationException(
                         $"'{buildFolder}' is older than the project's latest build, so its files are no longer " +
@@ -834,11 +833,16 @@ internal partial class MsixService
         static string? GetSourcePath(System.Xml.Linq.XElement entry)
             => entry.Attribute("Include")?.Value is { } include ? Uri.UnescapeDataString(include) : null;
 
-        // The .NET SDK writes trimmed files to obj\...\linked and precompiled ones to obj\...\R2R.
-        static bool IsTrimmedOrPrecompiled(string? sourcePath, string? packagePath)
-            => sourcePath is not null && packagePath is not null
-                && (sourcePath.EndsWith($@"\R2R\{packagePath}", StringComparison.OrdinalIgnoreCase)
-                    || sourcePath.EndsWith($@"\linked\{packagePath}", StringComparison.OrdinalIgnoreCase));
+        // The .NET SDK writes trimmed files to obj\...\linked and precompiled ones to obj\...\R2R. Those
+        // builds also list a deps.json from obj; the folder's own names DLLs the trimmed app doesn't ship.
+        static bool IsTrimmedOrPrecompiled(string sourcePath, string packagePath)
+        {
+            sourcePath = sourcePath.Replace('/', '\\');
+            return sourcePath.EndsWith($@"\R2R\{packagePath}", StringComparison.OrdinalIgnoreCase)
+                || sourcePath.EndsWith($@"\linked\{packagePath}", StringComparison.OrdinalIgnoreCase)
+                || (packagePath.EndsWith(".deps.json", StringComparison.OrdinalIgnoreCase)
+                    && sourcePath.Contains(@"\obj\", StringComparison.OrdinalIgnoreCase));
+        }
     }
 
     /// <summary>
