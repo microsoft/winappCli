@@ -55,7 +55,7 @@ export async function main(): Promise<void> {
       return;
     }
 
-    if (['version', '--version', '-v', '-V'].includes(command)) {
+    if (['version', '--version', '-V'].includes(command) || (command === '-v' && commandArgs.length === 0)) {
       await showVersion();
       return;
     }
@@ -143,10 +143,58 @@ export async function main(): Promise<void> {
     }
 
     // Route everything else to winapp-cli
-    await callWinappCli(args, { exitOnError: true });
+    const waitForProfiler = process.platform === 'win32' && isProfilerCommand(args);
+    const onInterrupt = () => {
+      // Windows delivers Ctrl+C to the child too. Wait for its exit code; don't signal it again.
+    };
+    if (waitForProfiler) {
+      process.on('SIGINT', onInterrupt);
+    }
+    try {
+      await callWinappCli(args, { exitOnError: true });
+    } finally {
+      if (waitForProfiler) {
+        process.off('SIGINT', onInterrupt);
+      }
+    }
   } catch (error) {
     logErrorAndExit(error);
   }
+}
+
+const BOOLEAN_PREFIXES = new Set(['--verbose', '-v', '--quiet', '-q', '--json']);
+const VALUE_PREFIXES = new Set(['--caller', '--project-framework', '--guest-comments', '--guest-inspection', '--on']);
+
+// Skip only leading WinApp options. A value or a later passthrough token isn't the command.
+function isProfilerCommand(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (!arg.startsWith('-')) {
+      return arg === 'profiler';
+    }
+
+    const separator = arg.search(/[=:]/);
+    const option = separator < 0 ? arg : arg.slice(0, separator);
+    if (BOOLEAN_PREFIXES.has(option)) {
+      const value = separator < 0 ? args[i + 1] : arg.slice(separator + 1);
+      if (/^(true|false)$/i.test(value)) {
+        if (separator < 0) {
+          i++;
+        }
+      } else if (separator >= 0) {
+        return false;
+      }
+    } else if (VALUE_PREFIXES.has(option)) {
+      if (separator < 0) {
+        if (args[++i] === '--') {
+          return false;
+        }
+      }
+    } else {
+      return false;
+    }
+  }
+  return false;
 }
 
 async function handleNodeCommand(command: string, args: string[]): Promise<void> {
