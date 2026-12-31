@@ -174,8 +174,8 @@ public class HyperVTargetTests : BaseCommandTests
     [TestMethod]
     public void DpapiKeyFile_RoundTripsParsesBomAndFailsLoudlyOnCorruption()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"winapp-hv-key-{Guid.NewGuid():N}");
-        var keyFile = Path.Combine(tempRoot, "hyperv-agent", "key.bin");
+        var tempRoot = Path.Join(Path.GetTempPath(), $"winapp-hv-key-{Guid.NewGuid():N}");
+        var keyFile = Path.Join(tempRoot, "hyperv-agent", "key.bin");
         try
         {
             var key = RandomNumberGenerator.GetBytes(GuestProtocol.PreSharedKeySize);
@@ -261,7 +261,7 @@ public class HyperVTargetTests : BaseCommandTests
             Assert.AreEqual(HyperVErrorCodes.AuthFailed, authEx.Error.Code);
 
             // End-to-end TargetPairCommand -> TargetSnapshotCommand -> TargetExecCommand over real AF_HYPERV!
-            var tempState = Path.Combine(Path.GetTempPath(), $"winapp-hv-e2e-{Guid.NewGuid():N}");
+            var tempState = Path.Join(Path.GetTempPath(), $"winapp-hv-e2e-{Guid.NewGuid():N}");
             Directory.CreateDirectory(tempState);
             var prevSvc = Environment.GetEnvironmentVariable(HyperVSocketEndpoint.ServiceIdOverrideVariable);
             try
@@ -271,16 +271,17 @@ public class HyperVTargetTests : BaseCommandTests
                 var pairingStore = new HyperVPairingStore(dirProvider);
                 var resolver = new HyperVVmResolver(() => new HyperVWmiQueryResult(HyperVWmiAccessStatus.Available, []));
 
-                var pairConsole = new TestConsole();
+                using var pairConsole = new TestConsole();
                 var pairHandler = new TargetPairCommand.Handler(resolver, pairingStore, pairConsole)
                 {
                     ConnectVmIdOverride = HyperVSocketEndpoint.HvGuidLoopback,
                 };
                 var pairCmd = new TargetPairCommand();
                 var prevIn = Console.In;
+                using var tempIn = new StringReader(HyperVDpapiKeyFile.FormatKey(key) + "\n");
                 try
                 {
-                    Console.SetIn(new StringReader(HyperVDpapiKeyFile.FormatKey(key) + "\n"));
+                    Console.SetIn(tempIn);
                     var pairExit = await pairHandler.InvokeAsync(pairCmd.Parse([$"hyperv:{VmGuidA:D}", "--json"]), CancellationToken.None);
                     Assert.AreEqual(0, pairExit, pairConsole.Output);
                 }
@@ -297,7 +298,7 @@ public class HyperVTargetTests : BaseCommandTests
                 var orchestrator = new ExecutionTargetOrchestrator(
                     backend, new TargetMutationLock(dirProvider), new TargetConnectionLock(dirProvider));
 
-                var snapConsole = new TestConsole();
+                using var snapConsole = new TestConsole();
                 var snapHandler = new TargetSnapshotCommand.Handler(orchestrator, new DeploymentStateStore(dirProvider), snapConsole);
                 var snapExit = await snapHandler.InvokeAsync(new TargetSnapshotCommand().Parse([$"hyperv:{VmGuidA:D}", "--json"]), CancellationToken.None);
                 Assert.AreEqual(0, snapExit);
@@ -327,9 +328,9 @@ public class HyperVTargetTests : BaseCommandTests
     [TestMethod]
     public async Task PersistentOwnership_ExactLayoutScopeOnly_RejectsPayloadNestedAndExternalPaths()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"winapp-hv-own-{Guid.NewGuid():N}");
-        var hostStateRoot = Path.Combine(tempRoot, "host-state");
-        var guestRoot = Path.Combine(tempRoot, "guest-root");
+        var tempRoot = Path.Join(Path.GetTempPath(), $"winapp-hv-own-{Guid.NewGuid():N}");
+        var hostStateRoot = Path.Join(tempRoot, "host-state");
+        var guestRoot = Path.Join(tempRoot, "guest-root");
         Directory.CreateDirectory(hostStateRoot);
         Directory.CreateDirectory(guestRoot);
 
@@ -400,7 +401,7 @@ public class HyperVTargetTests : BaseCommandTests
     [TestMethod]
     public async Task Orchestrator_PersistentTargetVersionMismatch_FailsCleanlyWithAgentIncompatible()
     {
-        var tempState = Path.Combine(Path.GetTempPath(), $"winapp-hv-ver-{Guid.NewGuid():N}");
+        var tempState = Path.Join(Path.GetTempPath(), $"winapp-hv-ver-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempState);
         try
         {
@@ -444,7 +445,7 @@ public class HyperVTargetTests : BaseCommandTests
     [TestMethod]
     public async Task SnapshotDiagnostics_DistinguishesStoppedVsUnreachableWithoutSuggestingRunStartsVm()
     {
-        var tempState = Path.Combine(Path.GetTempPath(), $"winapp-hv-snap-{Guid.NewGuid():N}");
+        var tempState = Path.Join(Path.GetTempPath(), $"winapp-hv-snap-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempState);
         try
         {
@@ -470,7 +471,7 @@ public class HyperVTargetTests : BaseCommandTests
             Assert.AreEqual("unreachable", deniedAttach.Status);
             Assert.Contains("unknown", deniedAttach.StatusDetail ?? string.Empty, StringComparison.OrdinalIgnoreCase);
 
-            var console = new TestConsole();
+            using var console = new TestConsole();
             var orchestrator = new ExecutionTargetOrchestrator(
                 stoppedBackend, new TargetMutationLock(dirProvider), new TargetConnectionLock(dirProvider));
             var handler = new TargetSnapshotCommand.Handler(
@@ -501,13 +502,13 @@ public class HyperVTargetTests : BaseCommandTests
         Assert.IsTrue(serve.Hidden, "'target serve' is a hidden guest-side verb.");
         Assert.IsFalse(pair.Hidden, "'target pair' is a visible host-side verb.");
 
-        var tempState = Path.Combine(Path.GetTempPath(), $"winapp-hv-pair-{Guid.NewGuid():N}");
+        var tempState = Path.Join(Path.GetTempPath(), $"winapp-hv-pair-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempState);
         try
         {
             var resolver = new HyperVVmResolver(() => new HyperVWmiQueryResult(HyperVWmiAccessStatus.Available, []));
             var store = new HyperVPairingStore(new TargetStateDirectoryProvider(tempState));
-            var console = new TestConsole();
+            using var console = new TestConsole();
             var handler = new TargetPairCommand.Handler(resolver, store, console)
             {
                 EnsureServiceRegistered = _ => false,
@@ -528,10 +529,10 @@ public class HyperVTargetTests : BaseCommandTests
     [TestMethod]
     public async Task GuestRuntime_SkipUserDotNetDiscovery_NeverWritesUserEnvironmentOnPersistentTarget()
     {
-        var tempRoot = Path.Combine(Path.GetTempPath(), $"winapp-hv-rt-{Guid.NewGuid():N}");
-        var managedDotNet = Path.Combine(tempRoot, "dotnet", "x64");
-        var fxrDir = Path.Combine(managedDotNet, "host", "fxr", "10.0.0");
-        var coreDir = Path.Combine(managedDotNet, "shared", "Microsoft.NETCore.App", "10.0.0");
+        var tempRoot = Path.Join(Path.GetTempPath(), $"winapp-hv-rt-{Guid.NewGuid():N}");
+        var managedDotNet = Path.Join(tempRoot, "dotnet", "x64");
+        var fxrDir = Path.Join(managedDotNet, "host", "fxr", "10.0.0");
+        var coreDir = Path.Join(managedDotNet, "shared", "Microsoft.NETCore.App", "10.0.0");
         Directory.CreateDirectory(fxrDir);
         Directory.CreateDirectory(coreDir);
         var pe = new byte[0x200];

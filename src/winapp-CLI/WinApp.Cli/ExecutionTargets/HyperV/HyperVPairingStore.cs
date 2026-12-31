@@ -138,8 +138,10 @@ internal static class HyperVDpapiKeyFile
                     File.Delete(temp);
                 }
             }
-            catch
+            catch (Exception cleanupEx)
             {
+                System.Diagnostics.Trace.WriteLine(
+                    $"Failed to remove temporary pairing file '{temp}': {cleanupEx.Message}");
             }
             throw;
         }
