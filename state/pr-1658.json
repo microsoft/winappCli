@@ -11,16 +11,94 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8237405735"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52859921845",
+      "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T23:13:38.6094252Z",
+      "finishedAt": "2026-12-31T00:00:53.1243190Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8238724387",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52859921845",
+      "blocking": 0,
+      "needsCheck": 1
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8238724387"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "get-source keeps more PDB files open, which can block rebuilding a library of a packaged app",
+      "severity": "needs-check",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/f194a648add75ccce1adc1ec4d0818795d259667/src/winapp-devtools/agent/WinApp.DevTools.Managed/ReactorPdb.cs#L83",
+      "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+      "runId": "gh-52859921845",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "Applied Hot Reload edits in very short C# files (64 characters or fewer) still show as changed",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/f194a648add75ccce1adc1ec4d0818795d259667/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsContentHash.h#L40",
+      "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+      "runId": "gh-52859921845",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `f194a64` (code review plus a live before → after test on a throwaway VM), started 23:13 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "human-check",
+  "carry": {
+    "user": [
+      {
+        "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+        "md": "#### What changed, for the user\n![After a Hot Reload edit fails to compile, get-source now warns and comments add refuses the stale line](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: get-source shows the broken line with no warning, and comments add adds the comment](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: get-source warns that line 14 may no longer hold the Button call, and comments add refuses](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-term.png?raw=true)\n</details>",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cli[\"winapp devtools get-source<br/>/ comments add\"] --> b_eng[\"DevTools engine<br/>(in the app)\"]\n    b_eng --> b_read[\"C# source reader\"]\n    b_read --> b_time[\"File write time vs<br/>build time\"]\n    b_eng --> b_hr[\"🗑️ Hot Reload timestamp<br/>(hotReloadedAt)\"]:::del\n    b_hr --> b_time\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cli[\"✏️ winapp devtools get-source<br/>/ comments add<br/>message says 'may'\"]:::chg --> a_eng[\"DevTools engine<br/>(in the app)\"]\n    a_eng --> a_op[\"🆕 reactorcompiled request\"]:::new\n    a_op --> a_agent[\"✏️ Managed agent<br/>reads compiled hashes<br/>from the app's PDBs\"]:::chg\n    a_eng --> a_read[\"✏️ C# source reader<br/>compares file hash<br/>with compiled hashes\"]:::chg\n    a_read --> a_time[\"File write time vs<br/>build time (fallback)\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🗑️ Hot Reload timestamp no longer decides · 🆕 engine asks the app for the hashes it was compiled from · ✏️ file hash compared with them · ✏️ message says \"may\"</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor Dev\n  participant CLI as winapp CLI\n  participant Eng as DevTools engine\n  participant Disk as App.cs on disk\n  Dev->>Disk: save edit (Hot Reload tries to apply it)\n  Eng->>Eng: 🗑️ any Hot Reload event sets hotReloadedAt, even a failed one\n  Dev->>CLI: devtools get-source \"<App>/Button\"\n  CLI->>Eng: source of the call site\n  Eng->>Disk: read line 14 + write time\n  Eng->>Eng: stale only if written after build AND after hotReloadedAt\n  Eng-->>CLI: broken line, no warning\n  CLI-->>Dev: shows code the app is not running\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor Dev\n  participant CLI as winapp CLI\n  participant Eng as DevTools engine\n  participant Agent as Managed agent\n  participant Disk as App.cs on disk\n  Dev->>Disk: save edit (Hot Reload tries to apply it)\n  Dev->>CLI: devtools get-source \"<App>/Button\"\n  CLI->>Eng: source of the call site\n  Eng->>Agent: 🆕 reactorcompiled: hashes of App.cs the app was compiled from\n  Agent-->>Eng: 🆕 content hashes from the PDBs (build + applied Hot Reload)\n  Eng->>Disk: ✏️ hash the file; compare with those hashes\n  Eng-->>CLI: ✏️ stale when no hash matches (write time only if no hash)\n  CLI-->>Dev: ✏️ \"line 14 may no longer hold…\" / comments add refuses\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp devtools get-source` shows the C# line behind a control in a running Reactor app. Before, it guessed whether that line was out of date from file times. So when you saved an edit that didn't compile, Hot Reload skipped it, but get-source showed the new, broken line as if the app ran it, and `comments add` pinned a comment to it. Now the app reports the content hash of each version of the file it was compiled from, and winapp compares the file on disk with those hashes. If none match, get-source warns and `comments add` refuses. An edit Hot Reload did apply, or a resave with no changes, no longer gets a false warning.\n</details>",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Edit Count-Total (applied), save a broken edit, run get-source (no warning, broken line) and comments add (Added comment)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: get-source warns 'may no longer hold the Button call'; comments add refuses with an error](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the main MSIX winapp alias: no warning, comment added](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the PR MSIX winapp alias: warning shown, comments add refuses](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| After an edit that doesn't compile (even 0.3 s after an applied Hot Reload), get-source warns the line may be stale (main: no warning) | ✅ | ✅ |\n| Same state: `get-source --json` reports `\"authoredState\": \"stale\"` (main: `\"available\"`) | ✅ | ✅ |\n| `comments add` refuses the stale line (main: adds the comment) | ✅ | ✅ |\n| An edit Hot Reload applied shows no warning (main: false warning) | ✅ | ✅ |\n| Resaving unchanged text shows no warning (main: false warning) | ✅ | ✅ |\n| PR MSIX installs and its `winapp` alias runs the PR build | – | ✅ |\n| Packaged app run | – | – |\n\n<sub>Test app: a Reactor app run unpackaged with `winapp run --watch --devtools on`. Packaged runs aren't possible in this test environment.</sub>",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }

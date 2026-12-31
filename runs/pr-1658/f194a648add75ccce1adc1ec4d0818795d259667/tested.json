@@ -1,0 +1,44 @@
+[
+  {
+    "check": "After a Hot Reload edit that doesn't compile (including one saved 0.3 s after an applied Hot Reload), get-source warns the line may no longer hold the Button call (main: shows the broken line with no warning)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after.mp4, media/r1-after-msix.mp4, media/r1-after-term.png; main fails the same steps: media/r1-before.mp4, media/r1-before-msix.mp4, media/r1-before-term.png. Run 2: media/r2-before.mp4, media/r2-after.mp4, media/r2-before-msix.mp4, media/r2-after-msix.mp4, media/r2-whatchanged.png; PR prints 'Counter.cs changed since the app was built, so line 10 may no longer hold the Button call'."
+  },
+  {
+    "check": "Same state: get-source --json reports authoredState",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 2: main: \"authoredState\": \"available\"; PR: \"authoredState\": \"stale\" (media/r2-*.mp4 clips)."
+  },
+  {
+    "check": "comments add refuses to pin a comment to that stale line and says to rebuild (main: 'Added comment', exit 0)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-after.mp4, media/r1-after-msix.mp4 ('Error: App.cs changed since the app was built…'); media/r1-before.mp4 shows 'Added comment cmt_…'. Run 2: main 'Added comment cmt_... -> .winapp\\ui-comments.json'; PR 'Error: Counter.cs changed since the app was built… Rebuild and relaunch the app (winapp run)…' (media/r2-before-term.png, media/r2-after-term.png)"
+  },
+  {
+    "check": "An edit Hot Reload applied (Count -> Total, app shows 'Total 3') shows no warning (main: wrongly warns 'no longer holds')",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: exec runs of winapp devtools get-source after the fix-up edit; exe during the dry run, MSIX after recording r1-after-msix.mp4. Run 2 (exe only, MSIX n/a): off camera, get-source printed 'return Button($\"Total {count}\", ...)' with no warning, --json gave \"authoredState\": \"available\", comments add succeeded."
+  },
+  {
+    "check": "Resaving App.cs with unchanged text shows no warning (main: wrongly warns)",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: exec runs of winapp devtools get-source after Set-Content with the same text"
+  },
+  {
+    "check": "PR MSIX installs and its winapp alias runs the PR build",
+    "exe": "n/a",
+    "msix": "pass",
+    "evidence": "Run 1: winapp-dev_0.10.0.37 installed; alias reports 0.10.0-alzollin-microsoft-get-source-broken-edi.37"
+  },
+  {
+    "check": "Packaged app (winapp run without WindowsPackageType=None)",
+    "exe": "n/a",
+    "msix": "n/a",
+    "evidence": "Run 2: not possible for the side users (0x80073D19 deploying the Windows App Runtime), so the 🟡 PDB file-lock item could not be tried live."
+  }
+]

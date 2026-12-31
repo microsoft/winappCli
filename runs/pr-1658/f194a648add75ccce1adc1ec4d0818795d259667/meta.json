@@ -1,0 +1,131 @@
+{
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "get-source keeps more PDB files open, which can block rebuilding a library of a packaged app",
+      "severity": "needs-check",
+      "link": "https://github.com/microsoft/winappCli/blob/f194a648add75ccce1adc1ec4d0818795d259667/src/winapp-devtools/agent/WinApp.DevTools.Managed/ReactorPdb.cs#L83",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "Applied Hot Reload edits in very short C# files (64 characters or fewer) still show as changed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f194a648add75ccce1adc1ec4d0818795d259667/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsContentHash.h#L40",
+      "raised_by": "gpt",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "surfaces (security, cli-ux, ship-surfaces)": "claude-opus-5.5",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gemini": "gemini-4-neon",
+    "necessity": "skipped (no new user-facing surface or abstraction; first review)",
+    "orchestrator": "claude-opus-5.5"
+  },
+  "subagents_launched": 7,
+  "live_test": "done",
+  "reason": "Reproduced #1640 on main and confirmed the fix on the PR, portable exe and MSIX, with a scaffolded Reactor app under winapp run --watch --devtools on",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Edit Count->Total (applied), save a broken edit, run get-source (no warning, broken line) and comments add (Added comment)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.9,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Same steps: get-source warns 'may no longer hold the Button call'; comments add refuses with an error"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Same steps with the main MSIX winapp alias: no warning, comment added"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 30.5,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Same steps with the PR MSIX winapp alias: warning shown, comments add refuses"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 35,
+    "live test": 45,
+    "writing": 12
+  },
+  "problems_hit": [
+    "rvtools exec timed out when output contained non-ASCII/ANSI characters from the winapp log; sanitized output with a regex",
+    "First BEFORE portable recording failed because a caption with spaces was not quoted in Start-Process; re-recorded",
+    "Started both sides' apps at once for the terminal stills; stopped main's until the PR still was done, to avoid -a Counter matching the wrong app"
+  ],
+  "assumptions": [
+    "The prepared sample (samples/winui-app) is XAML-only, so a Reactor app was scaffolded on each side with winapp new --template reactor",
+    "The app ran unpackaged and self-contained (WindowsPackageType=None, WindowsAppSDKSelfContained=true) because the side users are secondary logons",
+    "Earlier unrecorded exec runs of the same steps served as the dry run for the recorded demo script",
+    "The 'applied edit' and 'unchanged resave' checks were run on main only with the portable exe",
+    "Native AOT, packaged apps and ARM64 were not tested; F1's short-file case was not reproduced live"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 1,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}
