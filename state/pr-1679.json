@@ -1,0 +1,26 @@
+{
+  "number": 1679,
+  "title": "Fix `winapp run --detach` breaking app output and blocking scripts",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1679",
+  "headSha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+  "ciMode": null,
+  "ciReason": "run 53017313920 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8262370098"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `c9c4662` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
