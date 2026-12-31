@@ -444,6 +444,8 @@ public class ProjectRunServiceTests
             Environment.SetEnvironmentVariable("PATH", originalPath);
         }
     }
+
+    [TestMethod]
     public void BuildEvaluateArguments_WithCsWinRTMetadataFolder_InjectsProperty()
     {
         // The evaluate pass must be fed the same inputs as the build pass, so the shim folder flows here too.
