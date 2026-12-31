@@ -65,12 +65,14 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
             return;
         }
 
+        var compilation = await context.Document.Project.GetCompilationAsync(context.CancellationToken).ConfigureAwait(false);
+
         // Group overlapping diagnostics (e.g. WUI0001 + WUI1001 on `using Windows.UI.Xaml;`)
         // so the editor shows a single lightbulb action instead of duplicates.
         var groupedByUsing = new Dictionary<UsingDirectiveSyntax, (List<Diagnostic> Diagnostics, (string TargetNamespace, bool HasGlobalAlias) Replacement)>();
         foreach (var diagnostic in context.Diagnostics)
         {
-            if (!TryResolveUsingDirective(root, diagnostic, out var usingDirective, out var replacement))
+            if (!TryResolveUsingDirective(root, compilation, diagnostic, out var usingDirective, out var replacement))
             {
                 continue;
             }
@@ -122,8 +124,9 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
             return document;
         }
 
+        var compilation = await document.Project.GetCompilationAsync(cancellationToken).ConfigureAwait(false);
         var editor = new SyntaxEditor(root, document.Project.Solution.Workspace.Services);
-        if (!ApplyUsingEdits(editor, root, diagnostics))
+        if (!ApplyUsingEdits(editor, root, compilation, diagnostics))
         {
             return document;
         }
@@ -134,13 +137,14 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
     private static bool ApplyUsingEdits(
         SyntaxEditor editor,
         SyntaxNode root,
+        Compilation? compilation,
         ImmutableArray<Diagnostic> diagnostics)
     {
         // Collect unique target using directives and their replacement info.
         var targetsByUsing = new Dictionary<UsingDirectiveSyntax, (string TargetNamespace, bool HasGlobalAlias)>();
         foreach (var diagnostic in diagnostics)
         {
-            if (TryResolveUsingDirective(root, diagnostic, out var usingDirective, out var replacement)
+            if (TryResolveUsingDirective(root, compilation, diagnostic, out var usingDirective, out var replacement)
                 && !targetsByUsing.ContainsKey(usingDirective!))
             {
                 targetsByUsing[usingDirective!] = replacement;
@@ -152,8 +156,10 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
             return false;
         }
 
+        var newline = CodeFixHelpers.DetectNewLine(root);
+
         // Process each scope's usings in source order so deduplication and consecutive-removal
-        // trivia transfer (e.g. `#region` / `#nullable` / comments on the first of two adjacent
+        // trivia transfer (e.g. `#region` / `#nullable` / leading and trailing comments on
         // removed duplicate usings) behave identically for single fixes and Fix All.
         var scopes = targetsByUsing.Keys
             .Select(u => u.Parent)
@@ -170,55 +176,104 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
             var scopeUsings = GetScopeUsings(scope);
             var canDeduplicate = !HasConditionalCompilationDirectives(scopeUsings);
             var seenKeys = new HashSet<(bool IsGlobal, bool IsStatic, string Alias, string NamespaceName)>();
+            var targetsByIndex = new Dictionary<int, (string TargetNamespace, bool HasGlobalAlias)>();
 
-            if (canDeduplicate)
+            for (var i = 0; i < scopeUsings.Count; i++)
             {
-                foreach (var u in scopeUsings)
+                var u = scopeUsings[i];
+                if (targetsByUsing.TryGetValue(u, out var replacement))
                 {
-                    if (!targetsByUsing.ContainsKey(u) && u.Name is not null)
-                    {
-                        seenKeys.Add(CreateUsingKey(u, CodeFixHelpers.NormalizeName(u.Name.ToString())));
-                    }
+                    targetsByIndex[i] = replacement;
+                }
+                else if (canDeduplicate && u.Name is not null)
+                {
+                    seenKeys.Add(CreateUsingKey(u, CodeFixHelpers.NormalizeName(u.Name.ToString())));
                 }
             }
 
-            var carryingTrivia = false;
-            foreach (var usingDirective in scopeUsings)
-            {
-                if (!targetsByUsing.TryGetValue(usingDirective, out var replacement))
-                {
-                    carryingTrivia = false;
-                    continue;
-                }
-
-                var (targetNamespace, hasGlobalAlias) = replacement;
-                var targetKey = CreateUsingKey(usingDirective, targetNamespace);
-                if (canDeduplicate && !seenKeys.Add(targetKey))
-                {
-                    // If this removed using has meaningful leading trivia OR follows another
-                    // removed using that carried leading trivia onto it, keep leading trivia so
-                    // directives/comments propagate past consecutive removals instead of being lost.
-                    var keepTrivia = carryingTrivia || HasMeaningfulLeadingTrivia(usingDirective);
-                    editor.RemoveNode(
-                        usingDirective,
-                        keepTrivia ? SyntaxRemoveOptions.KeepLeadingTrivia : SyntaxRemoveOptions.KeepNoTrivia);
-                    carryingTrivia = keepTrivia;
-                }
-                else
-                {
-                    var newName = BuildNameSyntax(targetNamespace, hasGlobalAlias)
-                        .WithTriviaFrom(usingDirective.Name!);
-                    editor.ReplaceNode(usingDirective.Name!, newName);
-                    carryingTrivia = false;
-                }
-            }
+            editor.ReplaceNode(
+                scope,
+                (currentScope, _) => RewriteScopeUsings(currentScope, targetsByIndex, canDeduplicate, seenKeys, newline));
         }
 
         return true;
     }
 
+    private static SyntaxNode RewriteScopeUsings(
+        SyntaxNode scope,
+        Dictionary<int, (string TargetNamespace, bool HasGlobalAlias)> targetsByIndex,
+        bool canDeduplicate,
+        HashSet<(bool IsGlobal, bool IsStatic, string Alias, string NamespaceName)> initialSeenKeys,
+        string newline)
+    {
+        var scopeUsings = GetScopeUsings(scope);
+        var seenKeys = new HashSet<(bool IsGlobal, bool IsStatic, string Alias, string NamespaceName)>(initialSeenKeys);
+        var newUsings = new List<UsingDirectiveSyntax>(scopeUsings.Count);
+        var pendingTrivia = new List<SyntaxTrivia>();
+
+        for (var i = 0; i < scopeUsings.Count; i++)
+        {
+            var usingDirective = scopeUsings[i];
+            if (!targetsByIndex.TryGetValue(i, out var replacement))
+            {
+                if (pendingTrivia.Count > 0)
+                {
+                    usingDirective = usingDirective.WithLeadingTrivia(
+                        SyntaxFactory.TriviaList(pendingTrivia).AddRange(usingDirective.GetLeadingTrivia()));
+                    pendingTrivia.Clear();
+                }
+
+                newUsings.Add(usingDirective);
+                continue;
+            }
+
+            var (targetNamespace, hasGlobalAlias) = replacement;
+            var targetKey = CreateUsingKey(usingDirective, targetNamespace);
+            if (canDeduplicate && !seenKeys.Add(targetKey))
+            {
+                if (HasMeaningfulTrivia(usingDirective.GetLeadingTrivia()))
+                {
+                    pendingTrivia.AddRange(usingDirective.GetLeadingTrivia());
+                }
+
+                AppendMeaningfulTrailingTrivia(usingDirective, newline, pendingTrivia);
+            }
+            else
+            {
+                var newName = BuildNameSyntax(targetNamespace, hasGlobalAlias)
+                    .WithTriviaFrom(usingDirective.Name!);
+                var updated = usingDirective.ReplaceNode(usingDirective.Name!, newName);
+                if (pendingTrivia.Count > 0)
+                {
+                    updated = updated.WithLeadingTrivia(
+                        SyntaxFactory.TriviaList(pendingTrivia).AddRange(updated.GetLeadingTrivia()));
+                    pendingTrivia.Clear();
+                }
+
+                newUsings.Add(updated);
+            }
+        }
+
+        var updatedScope = WithScopeUsings(scope, SyntaxFactory.List(newUsings));
+        if (pendingTrivia.Count > 0)
+        {
+            updatedScope = PrependTriviaAfterScopeUsings(updatedScope, SyntaxFactory.TriviaList(pendingTrivia));
+        }
+
+        return updatedScope;
+    }
+
+    private static SyntaxNode WithScopeUsings(SyntaxNode scope, SyntaxList<UsingDirectiveSyntax> usings) => scope switch
+    {
+        CompilationUnitSyntax cu => cu.WithUsings(usings),
+        NamespaceDeclarationSyntax ns => ns.WithUsings(usings),
+        FileScopedNamespaceDeclarationSyntax fsns => fsns.WithUsings(usings),
+        _ => scope,
+    };
+
     private static bool TryResolveUsingDirective(
         SyntaxNode root,
+        Compilation? compilation,
         Diagnostic diagnostic,
         out UsingDirectiveSyntax? usingDirective,
         out (string TargetNamespace, bool HasGlobalAlias) replacement)
@@ -239,7 +294,7 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
             return false;
         }
 
-        if (!TryGetReplacementNamespace(found, diagnostic.Id, out var targetNamespace, out var hasGlobalAlias))
+        if (!TryGetReplacementNamespace(found, compilation, diagnostic.Id, out var targetNamespace, out var hasGlobalAlias))
         {
             return false;
         }
@@ -251,6 +306,7 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
 
     private static bool TryGetReplacementNamespace(
         UsingDirectiveSyntax usingDirective,
+        Compilation? compilation,
         string diagnosticId,
         out string targetNamespace,
         out bool hasGlobalAlias)
@@ -289,12 +345,80 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
                     return false;
                 }
 
+                if (!IsTargetNamespaceAvailable(compilation, usingDirective, winAppSdkPrefix, candidate))
+                {
+                    return false;
+                }
+
                 targetNamespace = candidate;
                 return true;
             }
         }
 
         return false;
+    }
+
+    private static bool IsTargetNamespaceAvailable(
+        Compilation? compilation,
+        UsingDirectiveSyntax usingDirective,
+        string winAppSdkPrefix,
+        string targetNamespace)
+    {
+        if (compilation is null || !NamespaceExists(compilation.GlobalNamespace, winAppSdkPrefix))
+        {
+            return true;
+        }
+
+        if (NamespaceExists(compilation.GlobalNamespace, targetNamespace))
+        {
+            return true;
+        }
+
+        if ((usingDirective.Alias is not null || !usingDirective.StaticKeyword.IsKind(SyntaxKind.None))
+            && compilation.GetTypeByMetadataName(targetNamespace) is not null)
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool NamespaceExists(INamespaceSymbol globalNamespace, string qualifiedNamespace)
+    {
+        var current = globalNamespace;
+        var start = 0;
+        while (start < qualifiedNamespace.Length)
+        {
+            var dot = qualifiedNamespace.IndexOf('.', start);
+            var segment = dot < 0
+                ? qualifiedNamespace.Substring(start)
+                : qualifiedNamespace.Substring(start, dot - start);
+
+            INamespaceSymbol? next = null;
+            foreach (var ns in current.GetNamespaceMembers())
+            {
+                if (string.Equals(ns.Name, segment, StringComparison.Ordinal))
+                {
+                    next = ns;
+                    break;
+                }
+            }
+
+            if (next is null)
+            {
+                return false;
+            }
+
+            current = next;
+            if (dot < 0)
+            {
+                break;
+            }
+
+            start = dot + 1;
+        }
+
+        return true;
     }
 
     private static bool HasConflictingExactApiMapping(string raw, int prefixLength, string candidate)
@@ -393,9 +517,9 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
         return false;
     }
 
-    private static bool HasMeaningfulLeadingTrivia(UsingDirectiveSyntax usingDirective)
+    private static bool HasMeaningfulTrivia(SyntaxTriviaList triviaList)
     {
-        foreach (var trivia in usingDirective.GetLeadingTrivia())
+        foreach (var trivia in triviaList)
         {
             if (!trivia.IsKind(SyntaxKind.WhitespaceTrivia) && !trivia.IsKind(SyntaxKind.EndOfLineTrivia))
             {
@@ -404,6 +528,82 @@ public sealed class UwpNamespaceCodeFixProvider : CodeFixProvider
         }
 
         return false;
+    }
+
+    private static void AppendMeaningfulTrailingTrivia(
+        UsingDirectiveSyntax usingDirective,
+        string newline,
+        List<SyntaxTrivia> destination)
+    {
+        var trailing = usingDirective.GetTrailingTrivia();
+        if (!HasMeaningfulTrivia(trailing))
+        {
+            return;
+        }
+
+        var leading = usingDirective.GetLeadingTrivia();
+        if (leading.Count > 0 && leading[leading.Count - 1].IsKind(SyntaxKind.WhitespaceTrivia))
+        {
+            destination.Add(leading[leading.Count - 1]);
+        }
+
+        var started = false;
+        var endsWithNewline = false;
+        foreach (var trivia in trailing)
+        {
+            if (!started)
+            {
+                if (trivia.IsKind(SyntaxKind.WhitespaceTrivia))
+                {
+                    continue;
+                }
+
+                started = true;
+            }
+
+            destination.Add(trivia);
+            endsWithNewline = trivia.IsKind(SyntaxKind.EndOfLineTrivia);
+        }
+
+        if (started && !endsWithNewline)
+        {
+            destination.Add(SyntaxFactory.EndOfLine(newline));
+        }
+    }
+
+    private static SyntaxNode PrependTriviaAfterScopeUsings(SyntaxNode scope, SyntaxTriviaList trivia)
+    {
+        var usings = GetScopeUsings(scope);
+        SyntaxToken targetToken;
+        if (usings.Count > 0)
+        {
+            targetToken = usings[usings.Count - 1].GetLastToken().GetNextToken(includeZeroWidth: true);
+        }
+        else
+        {
+            targetToken = scope switch
+            {
+                CompilationUnitSyntax cu => cu.Externs.Count > 0
+                    ? cu.Externs[cu.Externs.Count - 1].GetLastToken().GetNextToken(includeZeroWidth: true)
+                    : cu.GetFirstToken(includeZeroWidth: true),
+                NamespaceDeclarationSyntax ns => ns.Externs.Count > 0
+                    ? ns.Externs[ns.Externs.Count - 1].GetLastToken().GetNextToken(includeZeroWidth: true)
+                    : ns.OpenBraceToken.GetNextToken(includeZeroWidth: true),
+                FileScopedNamespaceDeclarationSyntax fsns => fsns.Externs.Count > 0
+                    ? fsns.Externs[fsns.Externs.Count - 1].GetLastToken().GetNextToken(includeZeroWidth: true)
+                    : fsns.SemicolonToken.GetNextToken(includeZeroWidth: true),
+                _ => default,
+            };
+        }
+
+        if (targetToken == default)
+        {
+            return scope;
+        }
+
+        return scope.ReplaceToken(
+            targetToken,
+            targetToken.WithLeadingTrivia(trivia.AddRange(targetToken.LeadingTrivia)));
     }
 
     private static (bool IsGlobal, bool IsStatic, string Alias, string NamespaceName) CreateUsingKey(

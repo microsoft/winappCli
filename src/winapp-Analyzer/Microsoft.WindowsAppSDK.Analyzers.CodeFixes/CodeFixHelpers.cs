@@ -92,8 +92,9 @@ internal static class CodeFixHelpers
         if (originalTypeExpression is not IdentifierNameSyntax)
         {
             NormalizeName(originalTypeExpression.ToString(), out var hasGlobal);
+            var useGlobal = hasGlobal || NeedsGlobalQualification(semanticModel, position, "Microsoft");
             return SyntaxFactory.ParseName(
-                hasGlobal ? "global::" + DispatcherQueuePriorityMetadataName : DispatcherQueuePriorityMetadataName);
+                useGlobal ? "global::" + DispatcherQueuePriorityMetadataName : DispatcherQueuePriorityMetadataName);
         }
 
         if (CanUseUnqualifiedType(
@@ -106,7 +107,17 @@ internal static class CodeFixHelpers
             return SyntaxFactory.IdentifierName(DispatcherQueuePriorityTypeName);
         }
 
-        return SyntaxFactory.ParseName(DispatcherQueuePriorityMetadataName);
+        var fallbackGlobal = NeedsGlobalQualification(semanticModel, position, "Microsoft");
+        return SyntaxFactory.ParseName(
+            fallbackGlobal ? "global::" + DispatcherQueuePriorityMetadataName : DispatcherQueuePriorityMetadataName);
+    }
+
+    private static bool NeedsGlobalQualification(SemanticModel semanticModel, int position, string rootNamespace)
+    {
+        var symbols = semanticModel.LookupSymbols(position, name: rootNamespace);
+        return !(symbols.Length == 1
+            && symbols[0] is INamespaceSymbol ns
+            && ns.ContainingNamespace is { IsGlobalNamespace: true });
     }
 
     public static bool IsInsideNameOf(IOperation operation)
@@ -152,7 +163,7 @@ internal static class CodeFixHelpers
             && HasMetadataName(existingType, expectedNamespace, expectedTypeName))
         {
             needsUsingDirective = false;
-            return true;
+            return HasUnconditionalImport(semanticModel, position, expectedNamespace, expectedTypeName);
         }
 
         if (existingSymbols.Length > 0)
@@ -305,6 +316,101 @@ internal static class CodeFixHelpers
         }
 
         return "\r\n";
+    }
+
+    private static bool HasUnconditionalImport(
+        SemanticModel semanticModel,
+        int position,
+        string expectedNamespace,
+        string expectedTypeName)
+    {
+        var enclosingSymbol = semanticModel.GetEnclosingSymbol(position);
+        for (var ns = enclosingSymbol?.ContainingNamespace; ns is not null && !ns.IsGlobalNamespace; ns = ns.ContainingNamespace)
+        {
+            if (string.Equals(ns.ToDisplayString(), expectedNamespace, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        foreach (var scope in semanticModel.GetImportScopes(position))
+        {
+            foreach (var import in scope.Imports)
+            {
+                if (import.NamespaceOrType is INamespaceSymbol importedNs
+                    && string.Equals(importedNs.ToDisplayString(), expectedNamespace, StringComparison.Ordinal))
+                {
+                    if (import.DeclaringSyntaxReference is null)
+                    {
+                        return true;
+                    }
+
+                    var syntax = import.DeclaringSyntaxReference.GetSyntax();
+                    if (!IsInsideConditionalDirective(syntax))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            foreach (var alias in scope.Aliases)
+            {
+                if (string.Equals(alias.Name, expectedTypeName, StringComparison.Ordinal)
+                    && alias.Target is INamedTypeSymbol targetType
+                    && HasMetadataName(targetType, expectedNamespace, expectedTypeName))
+                {
+                    if (alias.DeclaringSyntaxReferences.IsEmpty)
+                    {
+                        return true;
+                    }
+
+                    foreach (var syntaxRef in alias.DeclaringSyntaxReferences)
+                    {
+                        if (!IsInsideConditionalDirective(syntaxRef.GetSyntax()))
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsInsideConditionalDirective(SyntaxNode node)
+    {
+        var root = node.SyntaxTree.GetRoot();
+        if (!root.ContainsDirectives)
+        {
+            return false;
+        }
+
+        var depth = 0;
+        var targetStart = node.SpanStart;
+        for (var directive = root.GetFirstDirective(); directive is not null; directive = directive.GetNextDirective())
+        {
+            if (directive.SpanStart >= targetStart)
+            {
+                break;
+            }
+
+            switch (directive.Kind())
+            {
+                case SyntaxKind.IfDirectiveTrivia:
+                    depth++;
+                    break;
+                case SyntaxKind.EndIfDirectiveTrivia:
+                    if (depth > 0)
+                    {
+                        depth--;
+                    }
+
+                    break;
+            }
+        }
+
+        return depth > 0;
     }
 
     private static bool HasConditionalDirectivesInUsingArea(CompilationUnitSyntax compilationUnit)

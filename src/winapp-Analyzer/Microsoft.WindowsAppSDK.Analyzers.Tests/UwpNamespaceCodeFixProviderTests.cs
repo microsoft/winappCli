@@ -460,4 +460,71 @@ public sealed class UwpNamespaceCodeFixProviderTests
         Assert.Empty(mediaElementResult.OfferedActions);
         Assert.Empty(inkCanvasResult.OfferedActions);
     }
+
+    [Fact]
+    public async Task FixAllPreservesTrailingCommentsOnRemovedDuplicateUsings()
+    {
+        const string before = """
+            using Microsoft.UI.Xaml;
+            using Windows.UI.Xaml; // migration note
+
+            namespace MyApp
+            {
+                using Windows.UI.Xaml; // first note
+                using Windows.UI.Xaml; // second note
+                using Microsoft.UI.Xaml;
+
+                class C { }
+            }
+            """;
+
+        const string after = """
+            using Microsoft.UI.Xaml;
+            // migration note
+
+            namespace MyApp
+            {
+                // first note
+                // second note
+                using Microsoft.UI.Xaml;
+
+                class C { }
+            }
+            """;
+
+        var fixedFiles = await new CodeFixTest<UwpApiAnalyzer, UwpNamespaceCodeFixProvider>()
+            .WithProject("App", ("Test0.cs", before))
+            .RunFixAllAsync(FixAllScope.Document, "App", "Test0.cs", UwpNamespaceCodeFixProvider.EquivalenceKey);
+
+        Assert.Equal(after, fixedFiles[("App", "Test0.cs")]);
+    }
+
+    [Fact]
+    public async Task DoesNotOfferFixForNonExistentTargetNamespaceWhenWinUiIsReferenced()
+    {
+        const string stubs = """
+            namespace Microsoft.UI.Xaml { public class DependencyObject { } }
+            namespace Microsoft.UI.Xaml.Controls { public class Button { } }
+            """;
+
+        const string before = """
+            using Windows.UI.Xaml.Controls;
+            using Windows.UI.Xaml.Controls.Maps;
+
+            class C { }
+            """;
+
+        const string after = """
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Xaml.Controls.Maps;
+
+            class C { }
+            """;
+
+        var fixedFiles = await new CodeFixTest<UwpApiAnalyzer, UwpNamespaceCodeFixProvider>()
+            .WithProject("App", ("Test0.cs", before), ("Stubs.cs", stubs))
+            .RunFixAllAsync(FixAllScope.Document, "App", "Test0.cs", UwpNamespaceCodeFixProvider.EquivalenceKey);
+
+        Assert.Equal(after, fixedFiles[("App", "Test0.cs")]);
+    }
 }

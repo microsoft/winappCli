@@ -1222,4 +1222,202 @@ public sealed class DispatcherCodeFixProviderTests
 
         Assert.DoesNotContain(result.OfferedActions, a => a.Title == DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
     }
+
+    [Fact]
+    public async Task RunAsyncFixUsesGlobalPrefixWhenMicrosoftIdentifierIsShadowed()
+    {
+        const string before = """
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                private sealed class DispatcherQueuePriority { }
+
+                void Update(object Microsoft)
+                {
+                    _ = Microsoft;
+                    Dispatcher.RunAsync(Windows.UI.Core.CoreDispatcherPriority.High, () => { });
+                    Dispatcher.RunAsync(CoreDispatcherPriority.Low, () => { });
+                }
+            }
+            """;
+
+        const string after = """
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                private sealed class DispatcherQueuePriority { }
+
+                void Update(object Microsoft)
+                {
+                    _ = Microsoft;
+                    DispatcherQueue.TryEnqueue(global::Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () => { });
+                    DispatcherQueue.TryEnqueue(global::Microsoft.UI.Dispatching.DispatcherQueuePriority.Low, () => { });
+                }
+            }
+            """;
+
+        var fixedFiles = await new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithProject("App", ("Test0.cs", before), ("Stubs.cs", WinUiStubs))
+            .RunFixAllAsync(FixAllScope.Document, "App", "Test0.cs", DispatcherCodeFixProvider.EquivalenceKey);
+
+        Assert.Equal(after, fixedFiles[("App", "Test0.cs")]);
+    }
+
+    [Fact]
+    public async Task RunAsyncFixQualifiesPriorityWhenGlobalUsingIsInsideConditionalDirective()
+    {
+        const string globalUsings = """
+            #if true
+            global using Microsoft.UI.Dispatching;
+            #endif
+            """;
+
+        const string before = """
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                void Update()
+                {
+                    Dispatcher.RunAsync(CoreDispatcherPriority.High, () => { });
+                }
+            }
+            """;
+
+        const string after = """
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                void Update()
+                {
+                    DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () => { });
+                }
+            }
+            """;
+
+        var result = await new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithSource(before, "Test0.cs")
+            .WithSource(globalUsings, "GlobalUsings.cs")
+            .WithSource(WinUiStubs, "Stubs.cs")
+            .RunSingleFixAsync(expectedTitle: DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
+
+        Assert.Equal(after, result.UpdatedSource);
+        Assert.Empty(result.RemainingDiagnostics);
+    }
+
+    [Fact]
+    public async Task RunAsyncFixQualifiesPriorityWhenNamespaceUsingIsInsideConditionalDirective()
+    {
+        const string before = """
+            namespace MyApp
+            {
+            #if true
+                using Microsoft.UI.Dispatching;
+            #endif
+                using Microsoft.UI.Xaml.Controls;
+                using Windows.UI.Core;
+
+                class MyPage : Page
+                {
+                    void Update()
+                    {
+                        Dispatcher.RunAsync(CoreDispatcherPriority.High, () => { });
+                    }
+                }
+            }
+            """;
+
+        const string after = """
+            namespace MyApp
+            {
+            #if true
+                using Microsoft.UI.Dispatching;
+            #endif
+                using Microsoft.UI.Xaml.Controls;
+                using Windows.UI.Core;
+
+                class MyPage : Page
+                {
+                    void Update()
+                    {
+                        DispatcherQueue.TryEnqueue(Microsoft.UI.Dispatching.DispatcherQueuePriority.High, () => { });
+                    }
+                }
+            }
+            """;
+
+        var result = await new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithSource(before, "Test0.cs")
+            .WithSource(WinUiStubs, "Stubs.cs")
+            .RunSingleFixAsync(expectedTitle: DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
+
+        Assert.Equal(after, result.UpdatedSource);
+        Assert.Empty(result.RemainingDiagnostics);
+    }
+
+    [Fact]
+    public async Task DoesNotOfferRunAsyncFixWhenDelegateWrapperContainsComment()
+    {
+        const string before = """
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                void DoWork() { }
+
+                void Update()
+                {
+                    Dispatcher.RunAsync(CoreDispatcherPriority.Normal, new DispatchedHandler(/* UI update */ DoWork));
+                    Dispatcher.RunAsync(CoreDispatcherPriority.Normal, (DispatchedHandler /* cast note */)DoWork);
+                }
+            }
+            """;
+
+        var test = new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithSource(before, "Test0.cs")
+            .WithSource(WinUiStubs, "Stubs.cs");
+
+        var first = await test.RunSingleFixAsync(diagnosticIndex: 0);
+        var second = await test.RunSingleFixAsync(diagnosticIndex: 1);
+
+        Assert.DoesNotContain(first.OfferedActions, a => a.Title == DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
+        Assert.DoesNotContain(second.OfferedActions, a => a.Title == DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
+    }
+
+    [Fact]
+    public async Task DoesNotOfferRunAsyncFixWhenReorderedNamedArgumentsHaveCommentOnComma()
+    {
+        const string before = """
+            using Microsoft.UI.Dispatching;
+            using Microsoft.UI.Xaml.Controls;
+            using Windows.UI.Core;
+
+            class MyPage : Page
+            {
+                void Work() { }
+
+                void Update()
+                {
+                    Dispatcher.RunAsync(
+                        agileCallback: () => Work(), // note
+                        priority: CoreDispatcherPriority.High);
+                }
+            }
+            """;
+
+        var result = await new CodeFixTest<UwpApiAnalyzer, DispatcherCodeFixProvider>()
+            .WithSource(before, "Test0.cs")
+            .WithSource(WinUiStubs, "Stubs.cs")
+            .RunSingleFixAsync();
+
+        Assert.DoesNotContain(result.OfferedActions, a => a.Title == DispatcherCodeFixProvider.RunAsyncCodeFixTitle);
+    }
 }

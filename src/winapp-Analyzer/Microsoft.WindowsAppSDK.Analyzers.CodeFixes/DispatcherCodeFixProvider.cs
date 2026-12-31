@@ -400,9 +400,20 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
             return null;
         }
 
+        if (priorityArgSyntax.NameColon is not null && HasCommentTrivia(priorityArgSyntax.NameColon)
+            || callbackArgSyntax.NameColon is not null && HasCommentTrivia(callbackArgSyntax.NameColon))
+        {
+            return null;
+        }
+
         var originalArgs = invocation.ArgumentList.Arguments;
         var argsReordered = originalArgs[0] != priorityArgSyntax;
         var originalComma = originalArgs.SeparatorCount > 0 ? originalArgs.GetSeparator(0) : default;
+
+        if (argsReordered && HasCommentTrivia(originalComma))
+        {
+            return null;
+        }
 
         // For Normal priority without comments on the priority argument or comma separator, prefer
         // the idiomatic 1-arg TryEnqueue(callback) overload. For Low/High (or Normal with
@@ -578,10 +589,17 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
 
         // Unwrap `new DispatchedHandler(inner)`, `new(inner)`, and `(DispatchedHandler)inner`
         // so the callback binds to DispatcherQueueHandler instead of causing CS1503.
+        // Leave commented wrappers unchanged rather than deleting user-written comments.
         if (unwrapped is ObjectCreationExpressionSyntax creation
             && creation.ArgumentList is { Arguments.Count: 1 })
         {
-            callbackExpression = creation.ArgumentList.Arguments[0].Expression;
+            var inner = creation.ArgumentList.Arguments[0].Expression;
+            if (HasCommentsOutsideInnerExpression(outerSyntax, inner))
+            {
+                return false;
+            }
+
+            callbackExpression = inner;
             callbackTriviaSource = outerSyntax;
             return true;
         }
@@ -589,7 +607,13 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
         if (unwrapped is ImplicitObjectCreationExpressionSyntax implicitCreation
             && implicitCreation.ArgumentList is { Arguments.Count: 1 })
         {
-            callbackExpression = implicitCreation.ArgumentList.Arguments[0].Expression;
+            var inner = implicitCreation.ArgumentList.Arguments[0].Expression;
+            if (HasCommentsOutsideInnerExpression(outerSyntax, inner))
+            {
+                return false;
+            }
+
+            callbackExpression = inner;
             callbackTriviaSource = outerSyntax;
             return true;
         }
@@ -602,6 +626,11 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
                 inner = paren.Expression;
             }
 
+            if (HasCommentsOutsideInnerExpression(outerSyntax, inner))
+            {
+                return false;
+            }
+
             callbackExpression = inner;
             callbackTriviaSource = outerSyntax;
             return true;
@@ -612,9 +641,38 @@ public sealed class DispatcherCodeFixProvider : CodeFixProvider
             or MemberAccessExpressionSyntax
             or GenericNameSyntax)
         {
+            if (unwrapped != outerSyntax && HasCommentsOutsideInnerExpression(outerSyntax, unwrapped))
+            {
+                return false;
+            }
+
             callbackExpression = (ExpressionSyntax)unwrapped;
             callbackTriviaSource = outerSyntax;
             return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasCommentsOutsideInnerExpression(SyntaxNode outer, SyntaxNode inner)
+    {
+        var outerSpan = outer.Span;
+        var innerSpan = inner.Span;
+        foreach (var trivia in outer.DescendantTrivia())
+        {
+            if (!trivia.IsKind(SyntaxKind.SingleLineCommentTrivia)
+                && !trivia.IsKind(SyntaxKind.MultiLineCommentTrivia))
+            {
+                continue;
+            }
+
+            // Outer leading/trailing trivia are preserved via WithTriviaFrom(outer), and trivia
+            // inside inner.Span stay with the inner expression. Only comments between outer's
+            // tokens and inner's tokens would be dropped by unwrapping.
+            if (outerSpan.Contains(trivia.Span) && !innerSpan.Contains(trivia.Span))
+            {
+                return true;
+            }
         }
 
         return false;
