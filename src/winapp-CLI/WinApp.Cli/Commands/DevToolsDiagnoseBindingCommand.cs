@@ -15,8 +15,8 @@ internal class DevToolsDiagnoseBindingCommand : DevToolsLiveCommand, IHelpExampl
 
     public IReadOnlyList<string> Examples { get; } =
     [
-        "winapp devtools diagnose-binding <selector> Text -a <app>",
-        "winapp devtools diagnose-binding <selector> IsEnabled -a <app> --json",
+        "winapp devtools diagnose-binding <bound-textblock> Text -a <app>",
+        "winapp devtools diagnose-binding <bound-textblock> Text -a <app> --json",
     ];
 
     public static Argument<string?> SelectorArgument { get; } = new("selector")
