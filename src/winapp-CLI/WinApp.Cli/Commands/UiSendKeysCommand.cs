@@ -4,6 +4,7 @@
 using System.CommandLine;
 using System.CommandLine.Invocation;
 using System.CommandLine.Parsing;
+using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
@@ -101,10 +102,14 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
         IForegroundGuard foregroundGuard,
         IDesktopForegroundService desktopForeground,
         ISystemUiQuery systemQuery,
+        IPollDelay pollDelay,
         IAnsiConsole ansiConsole,
         IInteractiveDesktopLock desktopLock,
         ILogger<UiSendKeysCommand> logger) : UiCoordinatedAction(desktopLock, logger)
     {
+        private const int FocusTimeoutMs = 500;
+        private const int FocusPollIntervalMs = 50;
+
         protected override string Operation => "ui send-keys";
 
         /// <remarks>
@@ -318,8 +323,13 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                     }
 
                     var focusWasApplied = false;
+                    string? previousFocus = null;
                     if (targetElement is not null)
                     {
+                        if (transport == KeyTransport.PostMessage)
+                        {
+                            previousFocus = await ReadFocusedSelectorAsync(uiTarget, cancellationToken);
+                        }
                         await uiAutomation.FocusAsync(uiTarget, targetElement, cancellationToken);
                         focusWasApplied = true;
                     }
@@ -328,6 +338,19 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
                         && transport == KeyTransport.SendInput
                         && !foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "--via send-input"))
                     {
+                        return 1;
+                    }
+
+                    // Apps apply a focus request on their own time. Until then the previous control still
+                    // has focus, and the keys would be posted to it.
+                    if (transport == KeyTransport.PostMessage && targetElement is not null
+                        && await FocusNeverMovedAsync(uiTarget, targetElement, previousFocus, cancellationToken))
+                    {
+                        var message = $"Typed nothing: another control still had keyboard focus {FocusTimeoutMs} ms after focus was " +
+                            $"requested for '{target}'. Check for a dialog blocking it, or target the control that takes typing.";
+                        logger.LogError("{Symbol} {Message}", UiSymbols.Error, message);
+                        UiJsonError.Emit(json, UiJsonError.CodeFocusNotAcquired, message, target,
+                            errorOut: parseResult.InvocationConfiguration.Error);
                         return 1;
                     }
 
@@ -481,6 +504,40 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
             {
                 UiErrors.GenericError(logger, ex, json);
                 return 1;
+            }
+        }
+
+        /// <summary>
+        /// Waits for focus to reach <paramref name="element"/>. Returns true only when the control that had
+        /// focus before still has it. Focus on a new control counts as moved, because click-to-edit fields
+        /// replace themselves with an editor. When focus can't be read, the caller types as if it had moved.
+        /// </summary>
+        private async Task<bool> FocusNeverMovedAsync(UiTarget uiTarget, UiElement element, string? previousFocus, CancellationToken cancellationToken)
+        {
+            var waiting = Stopwatch.StartNew();
+            for (var waitedMs = 0; ; waitedMs += FocusPollIntervalMs)
+            {
+                var focusWithin = uiAutomation.IsFocusWithin(uiTarget, element, cancellationToken);
+                if (focusWithin == true || waitedMs >= FocusTimeoutMs || waiting.ElapsedMilliseconds >= FocusTimeoutMs)
+                {
+                    return focusWithin == false && previousFocus is not null
+                        && await ReadFocusedSelectorAsync(uiTarget, cancellationToken) == previousFocus;
+                }
+
+                await pollDelay.DelayAsync(FocusPollIntervalMs, cancellationToken);
+            }
+        }
+
+        private async Task<string?> ReadFocusedSelectorAsync(UiTarget uiTarget, CancellationToken cancellationToken)
+        {
+            try
+            {
+                return (await uiAutomation.GetFocusedElementAsync(uiTarget, cancellationToken))?.Selector;
+            }
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
+            {
+                logger.LogDebug("Could not read the focused control: {Message}", ex.Message);
+                return null;
             }
         }
 

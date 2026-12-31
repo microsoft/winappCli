@@ -297,6 +297,11 @@ public class FakeUiAutomationService : IUiAutomation
         return Task.CompletedTask;
     }
 
+    /// <summary>Answers <see cref="IsFocusWithin"/>; by default the requested element has focus.</summary>
+    public Func<bool?> FocusWithinResult { get; set; } = () => true;
+
+    public bool? IsFocusWithin(UiTarget uiTarget, UiElement element, CancellationToken ct) => FocusWithinResult();
+
     /// <summary>Last element passed to <see cref="FocusAsync"/>.</summary>
     public UiElement? LastFocusedElement { get; private set; }
 

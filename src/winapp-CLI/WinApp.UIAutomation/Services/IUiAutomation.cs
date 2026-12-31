@@ -140,6 +140,14 @@ public interface IUiAutomation
     /// <param name="ct">Cancels the call.</param>
     Task FocusAsync(UiTarget uiTarget, UiElement element, CancellationToken ct);
 
+    /// <summary>Checks whether keyboard focus is on an element or on something inside it.</summary>
+    /// <param name="uiTarget">The app or window that owns the element.</param>
+    /// <param name="element">The element to check.</param>
+    /// <param name="ct">Cancels the call.</param>
+    /// <returns><see langword="true"/> when it is, <see langword="false"/> when a different control in the same
+    /// window has focus, or <see langword="null"/> when that can't be told, for example while the PC is locked.</returns>
+    bool? IsFocusWithin(UiTarget uiTarget, UiElement element, CancellationToken ct) => null;
+
     /// <summary>Scrolls an element's container until the element is on screen.</summary>
     /// <param name="uiTarget">The app or window that owns the element.</param>
     /// <param name="element">The element to bring into view.</param>

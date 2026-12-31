@@ -539,6 +539,81 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    public async Task SendKeys_PostMessage_FocusArrivesLate_PostsToTheTarget()
+    {
+        ArrangeTargetWithFocusOn(0x111);
+        _fakeUia.FocusWithinResult = () => _fakeSystemQuery.FocusedWindowByHwnd[0xABC] == 0x789;
+        _fakePollDelay.OnDelay = () =>
+        {
+            if (_fakePollDelay.CallCount == 2) { _fakeSystemQuery.FocusedWindowByHwnd[0xABC] = 0x789; }
+        };
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
+            ["text=hi", "-a", "TestApp", "--target", "MainBox"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
+        Assert.AreEqual(0x789, _fakeKeyboard.SendCalls[0].Hwnd, "The control that had focus before must not get the keys");
+    }
+
+    [TestMethod]
+    public async Task SendKeys_PostMessage_FocusStaysOnAnotherControl_TypesNothingAndFails()
+    {
+        ArrangeTargetWithFocusOn(0x111);
+        _fakeUia.FocusWithinResult = () => false;
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
+            ["text=hi", "-a", "TestApp", "--target", "MainBox", "--json"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.AreEqual(0, _fakeKeyboard.SendCalls.Count);
+        Assert.Contains("focus_not_acquired", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
+    public async Task SendKeys_PostMessage_TargetReplacedByItsEditor_TypesIntoTheEditor()
+    {
+        // A click-to-edit field swaps itself for a text box when it gets focus, so focus never reaches the target.
+        ArrangeTargetWithFocusOn(0x111);
+        _fakeUia.FocusWithinResult = () => false;
+        _fakeUia.OnFocus = () =>
+        {
+            _fakeSystemQuery.FocusedWindowByHwnd[0xABC] = 0x789;
+            _fakeUia.FocusedResult = new UiElement { Id = "e0", Type = "Edit", Selector = "edt-editor-2222" };
+        };
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
+            ["text=hi", "-a", "TestApp", "--target", "MainBox"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(0x789, _fakeKeyboard.SendCalls.Single().Hwnd);
+    }
+
+    [TestMethod]
+    public async Task SendKeys_PostMessage_FocusCannotBeRead_StillTypes()
+    {
+        // On a locked PC, focus reads as being on the lock screen, but apps still accept posted keys.
+        ArrangeTargetWithFocusOn(0x789);
+        _fakeUia.FocusWithinResult = () => null;
+        _fakeUia.GetFocusedThrow = new UnauthorizedAccessException();
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
+            ["text=hi", "-a", "TestApp", "--target", "MainBox"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(0x789, _fakeKeyboard.SendCalls.Single().Hwnd);
+    }
+
+    private void ArrangeTargetWithFocusOn(nint focusedHwnd)
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Edit", Selector = "MainBox", WindowHandle = 0xABC };
+        _fakeUia.FocusedResult = new UiElement { Id = "e0", Type = "Edit", Selector = "edt-otherbox-1111" };
+        _fakeSystemQuery.FocusedWindowByHwnd[0xABC] = focusedHwnd;
+        _fakeSystemQuery.RootWindowByHwnd[0x111] = 0xABC;
+        _fakeSystemQuery.RootWindowByHwnd[0x789] = 0xABC;
+    }
+
+    [TestMethod]
     public async Task SendKeys_PostMessage_DoesNotRetargetToFocusOnDifferentTopLevelWindow()
     {
         // GetGUIThreadInfo reports focus for the whole GUI thread, and one thread can own several

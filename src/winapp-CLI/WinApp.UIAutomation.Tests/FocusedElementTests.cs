@@ -194,6 +194,43 @@ public class FocusedElementTests
             () => _service.GetFocusedElementAsync(Target(false), cts.Token));
     }
 
+    [TestMethod]
+    [DataRow("box", "box", TargetHwnd, true)]
+    [DataRow("inner edit", "box", TargetHwnd, true)]
+    [DataRow("other", "box", TargetHwnd, false)]
+    [DataRow("window", "box", TargetHwnd, null)]
+    [DataRow("other", "box", 789L, null)]
+    public void IsFocusWithin_ReportsWhereFocusIs(string focused, string target, long focusedRoot, bool? expected)
+    {
+        var parents = new Dictionary<string, string> { ["inner edit"] = "box", ["box"] = "window", ["other"] = "window" };
+        var elements = new Dictionary<string, IUIAutomationElement>();
+        foreach (var name in new[] { "window", "box", "inner edit", "other" })
+        {
+            elements[name] = Proxy<IUIAutomationElement>((method, _) =>
+                method.Name == "get_CurrentNativeWindowHandle" ? new HWND(name == "window" ? 222 : 0)
+                    : throw new AssertFailedException(method.Name));
+        }
+        UiAutomationService.s_getElementProcessId = _ => TargetPid;
+        UiAutomationService.s_getFocusedElement = _ => elements[focused];
+        UiAutomationService.s_compareElements = (_, first, second) => ReferenceEquals(first, second);
+        UiAutomationService.s_getRawViewWalker = _ => Proxy<IUIAutomationTreeWalker>((_, args) =>
+            parents.TryGetValue(elements.Single(e => ReferenceEquals(e.Value, args![0])).Key, out var parent) ? elements[parent] : null);
+        SystemUiQuery.s_getRootWindow = hwnd => hwnd == 222 ? focusedRoot : hwnd;
+        var element = new UiElement { Id = "e0", Type = "Edit", WindowHandle = TargetHwnd, Context = new UiElementContext(elements[target]) };
+
+        Assert.AreEqual(expected, _service.IsFocusWithin(Target(false), element, CancellationToken.None));
+    }
+
+    [TestMethod]
+    public void IsFocusWithin_FocusAccessDenied_ReportsUnknown()
+    {
+        UiAutomationService.s_getElementProcessId = _ => TargetPid;
+        UiAutomationService.s_getFocusedElement = _ => throw new UnauthorizedAccessException();
+        var element = new UiElement { Id = "e0", Type = "Edit", WindowHandle = TargetHwnd, Context = new UiElementContext(Proxy<IUIAutomationElement>((_, _) => null)) };
+
+        Assert.IsNull(_service.IsFocusWithin(Target(false), element, CancellationToken.None));
+    }
+
     private static UiTarget Target(bool explicitWindow) => new()
     {
         ProcessId = TargetPid,

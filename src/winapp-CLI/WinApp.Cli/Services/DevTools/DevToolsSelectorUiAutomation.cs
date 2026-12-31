@@ -180,6 +180,7 @@ internal sealed partial class DevToolsSelectorUiAutomation(IUiAutomation inner) 
         inner.InvokeAsync(uiTarget, element, action, ct);
     public Task SetValueAsync(UiTarget uiTarget, UiElement element, string text, CancellationToken ct) => inner.SetValueAsync(uiTarget, element, text, ct);
     public Task FocusAsync(UiTarget uiTarget, UiElement element, CancellationToken ct) => inner.FocusAsync(uiTarget, element, ct);
+    public bool? IsFocusWithin(UiTarget uiTarget, UiElement element, CancellationToken ct) => inner.IsFocusWithin(uiTarget, element, ct);
     public Task ScrollIntoViewAsync(UiTarget uiTarget, UiElement element, CancellationToken ct) => inner.ScrollIntoViewAsync(uiTarget, element, ct);
     public Task ScrollContainerAsync(UiTarget uiTarget, UiElement element, string? direction, string? destination, CancellationToken ct) =>
         inner.ScrollContainerAsync(uiTarget, element, direction, destination, ct);
