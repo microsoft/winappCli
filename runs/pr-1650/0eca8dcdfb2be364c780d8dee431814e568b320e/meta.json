@@ -1,0 +1,122 @@
+{
+  "kind": "delta",
+  "previous_sha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+  "head_sha": "0eca8dcdfb2be364c780d8dee431814e568b320e",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "IsTrimmedOrPrecompiled is now checked per file (MsixService.Identity.cs:789); live: ReadyToRun folder A keeps its own note.txt in both the run layout and the package"
+    }
+  ],
+  "sections": {
+    "surface": {
+      "action": "regenerate",
+      "why": "memory.md marked it missing; the PR adds no commands, options or output fields"
+    },
+    "user": {
+      "action": "carry",
+      "why": "this push didn't change what users see in the Debug before/after"
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "memory.md marked the How it works now bullets missing; the push also made the R2R/trimmed check per file"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "new AFTER clip of the earlier finding's steps on the PR build; the earlier before/after recording stays folded"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "re-ran the checks this commit's code affects, on the PR portable exe"
+    }
+  },
+  "models_used": {
+    "opus": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family delta pass",
+      "result": "0 findings, F1 fixed"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family delta pass",
+      "result": "0 findings, F1 fixed"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family delta pass",
+      "result": "0 findings, F1 fixed"
+    }
+  ],
+  "cross_round": "skipped (no findings; all families agree F1 is fixed)",
+  "surfaces": "skipped (delta re-check: one reviewer per family only; the commit changes only recipe-reading logic and tests, no commands, docs, packaging or security-relevant paths)",
+  "live_test": "done",
+  "reason": "Reproduced the earlier finding's steps on the PR portable exe (AFTER only, as the delta rules require) and re-ran the affected outdated/up-to-date ReadyToRun checks",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 33.5,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "PR build, ReadyToRun Release folder A after build B changed only note.txt: shows the project's note.txt (build B) and the folder's (build A), runs winapp run out\\ReleaseA (the layout gets build A's note.txt; the app launch itself fails with this runner's COM error), winapp package out\\ReleaseA (the MSIX contains build A's note.txt), then winapp run out\\ReleaseC (outdated R2R DLL) stops with 'Rebuild it'"
+    }
+  ],
+  "recording_gaps": [
+    "First take media/r1-after-try1.mp4 (26.9 s): the terminal window never appeared on the desktop (term-run.ps1 -WaitSeconds 1 -HoldSeconds 6); the commands ran but the window was not visible. Re-recorded as media/after.mp4. after-try1.mp4 is unused and can't be deleted by this agent (no shell); do not upload it."
+  ],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 4,
+    "live test": 14,
+    "writing": 5
+  },
+  "problems_hit": [
+    "WinUI template trimming fails under dotnet build (NETSDK1102: needs self-contained); used -p:PublishTrimmed=false, so the live run covers ReadyToRun only",
+    "Every packaged app launch on this Windows Server runner fails with 'Unexpected HRESULT ... COM component' after registration (same as the previous review); verified the layout and MSIX contents instead",
+    "Image-only asset changes can't show F1 on this template: Assets are listed from the project folder and not copied into the build folder, so used a Content file with CopyToOutputDirectory (note.txt)",
+    "First recording attempt: terminal window not visible; re-recorded",
+    "A dry run invalidated ReleaseA (building ReleaseC/D later rebuilt the R2R DLL); rebuilt the A/B pair before recording"
+  ],
+  "assumptions": [
+    "Delta scope is git diff fd5a5eba..0eca8dcd; previous commit exists (no force-push)",
+    "BEFORE not re-run per delta rules; main was recorded in the previous review",
+    "MSIX not re-tested: the commit doesn't change packaging, the manifest, install or the winapp alias",
+    "F1 repro used a non-code file copied to output (note.txt) as the stand-in for XAML/images/resources.pri, which is what F1 describes",
+    "The 'user' section (Debug before/after image) is carried: this push doesn't change Debug behavior"
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

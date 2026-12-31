@@ -1,0 +1,8 @@
+[
+  { "check": "F1 fixed: ReadyToRun Release folder A, only a non-code file (note.txt, copied to output) changed in build B: `winapp run out\\ReleaseA` layout uses build A's note.txt (commit 0eca8dc)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4, media/r1-finding-1.png: out\\ReleaseA\\AppX\\note.txt = 'note: build A' while F1App\\note.txt = 'note: build B'; R2R F1App.dll listed from obj was not newer than the recipe" },
+  { "check": "F1 fixed: `winapp package out\\ReleaseA` ships build A's note.txt", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4: note.txt extracted from a.msix = 'note: build A'" },
+  { "check": "Outdated ReadyToRun Release folder (code changed, R2R DLL rebuilt) still stops with 'older than the project's latest build. Rebuild it'", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4: winapp run out\\ReleaseC" },
+  { "check": "Up-to-date ReadyToRun folder (out\\ReleaseB) builds its layout with no false stop", "exe": "pass", "msix": "n/a", "evidence": "exec: layout built, AppX\\note.txt = 'note: build B'; launch then failed with the same COM error as every launch on this runner" },
+  { "check": "Packaged app activation of the test app", "exe": "n/a", "msix": "n/a", "evidence": "Every launch on this Windows Server runner fails with 'Unexpected HRESULT ... COM component' after the layout is registered; same as the previous review" },
+  { "check": "MSIX install of winapp", "exe": "n/a", "msix": "n/a", "evidence": "Not re-run: the new commit doesn't change packaging, the manifest, install or the winapp alias (passed in the previous review)" }
+]
