@@ -11,16 +11,136 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8261039350"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-53009035905",
+      "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T17:32:19.6881612Z",
+      "finishedAt": "2026-12-31T17:54:34.1715694Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8261527276",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53009035905",
+      "blocking": 4,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8261527276"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "CI fails: the new public type `UiScrollableContainer` isn't in the public API list",
+      "severity": "blocking",
+      "rule": "cross-family",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.UIAutomation/Models/UiScrollableContainer.cs#L11",
+      "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+      "runId": "gh-53009035905",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "CI fails: the ui-automation skill is now 501 lines (limit 500)",
+      "severity": "blocking",
+      "rule": "cross-family",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/plugins/winapp/skills/winapp-ui-automation/SKILL.md#L209",
+      "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+      "runId": "gh-53009035905",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 3.0,
+      "title": "The \"may be incomplete\" note shows for containers that hide nothing (WinUI page ScrollViewer, non-virtualized lists)",
+      "severity": "blocking",
+      "rule": "reproduced-live",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L473",
+      "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+      "runId": "gh-53009035905",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 4.0,
+      "title": "The suggested `ui scroll` command fails, or hits the wrong element, for a list in another window of the app",
+      "severity": "blocking",
+      "rule": "reproduced-live",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.Cli/Commands/UiSearchCommand.cs#L144",
+      "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+      "runId": "gh-53009035905",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 5.0,
+      "title": "Every ui search now walks the tree again, plus one walk per container to check its AutomationId is unique",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L548",
+      "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+      "runId": "gh-53009035905",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `5a3b9f3` (code review plus a live before → after test on a throwaway VM), started 17:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "changes",
+  "carry": {
+    "videos": [
+      {
+        "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: ui search \"On hold\" on a 200-item list (no note), ui scroll OrdersList, search again](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps; search prints the note naming OrdersList and the ui scroll command; after scrolling it shows 20% scrolled](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the main MSIX winapp alias; no note](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 27 s)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the PR MSIX winapp alias; note and scroll command shown](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Search on a 200-item list prints a note naming the list and a `ui scroll` command | ✅ | ✅ |\n| `main` prints no note for the same steps | ✅ | ✅ |\n| The printed `ui scroll` command works (one window); the next search shows ~20% scrolled | ✅ | ✅ |\n| `--json` adds `scrollableContainers` (selector, type, name, scroll direction, percentages) | ✅ | ✅ |\n| No match: the note prints, then `Found 0 matches`, exit code 1 | ✅ | – |\n| With `-w <hwnd>`, the hint uses `-w` | ✅ | – |\n| `--root <list>` still reports the list | ✅ | – |\n| Note stays quiet when the match is already on screen (`samples\\winui-app`) (F3) | ❌ | – |\n| Note is accurate for a list whose items are all in the tree (WinForms ListBox) (F3) | ❌ | – |\n| The suggested `ui scroll` command works when the app has two windows with lists (F4) | ❌ | – |\n| Search time on a small app: about +130 ms (~12%) | ✅ | – |\n| MSIX installs and its `winapp` alias runs | – | ✅ |",
+        "kind": "full"
+      }
+    ],
+    "code": [
+      {
+        "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui search\"] --> b_svc[\"UiAutomationService<br/>search query\"]\n    b_svc --> b_app[\"Target app window<br/>(UI Automation tree)\"]\n    b_cmd --> b_out[\"Console / --json output<br/>matches only\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ winapp ui search<br/>also asks for scrollable containers\"]:::chg --> a_svc[\"UiAutomationService<br/>search query\"]\n    a_cmd --> a_scan[\"🆕 FindScrollableContainersAsync\"]:::new\n    a_svc --> a_app[\"Target app window<br/>(UI Automation tree)\"]\n    a_scan --> a_app\n    a_scan --> a_model[\"🆕 UiScrollableContainer<br/>public model\"]:::new\n    a_cmd --> a_out[\"✏️ Console / --json output<br/>+ Note and scrollableContainers\"]:::chg\n    a_skill[\"✏️ ui-automation skill + JSON docs\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 search also scans its scope for scrollable containers · 🆕 prints a Note with a ui scroll command · ✏️ --json adds scrollableContainers</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor User\n  participant Search as winapp ui search\n  participant Svc as UiAutomationService\n  participant App as Target app (UIA tree)\n  User->>Search: ui search \"On hold\" -a Orders\n  Search->>Svc: find matching elements\n  Svc->>App: walk the tree\n  App-->>Svc: matches (only what UIA exposes)\n  Svc-->>Search: matches\n  Search-->>User: matches + \"Found N matches\"\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor User\n  participant Search as winapp ui search\n  participant Svc as UiAutomationService\n  participant App as Target app (UIA tree)\n  User->>Search: ui search \"On hold\" -a Orders\n  Search->>Svc: find matching elements\n  Svc->>App: walk the tree\n  Search->>Svc: 🆕 FindScrollableContainersAsync (same scope)\n  Svc->>App: 🆕 walk again for vertical/horizontal scrollers\n  Svc-->>Search: 🆕 containers with selector and scroll %\n  Search-->>User: ✏️ matches + 🆕 Note \"may be incomplete\" + ui scroll command\n  Search-->>User: ✏️ --json adds 🆕 scrollableContainers\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nLong lists in WinUI apps only create the rows you can see. Rows further down don't exist yet, so `winapp ui search` couldn't find them and gave no sign that anything was missing. Now, after a search, winapp also looks for scrollable areas in the same part of the app that have more content than fits. For each one, it prints a note with how far it's scrolled and the exact `winapp ui scroll` command to see more. With `--json`, the same information comes back in a `scrollableContainers` field. Scripts and agents can then scroll and search again.\n</details>",
+        "kind": "full"
+      }
+    ],
+    "user": [
+      {
+        "sha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+        "md": "#### What changed, for the user\n![On a 200-item list, ui search now prints a note naming the list and the winapp ui scroll command to see more](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: ui search \"On hold\" lists 5 matches with no note](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: the same search adds a note naming OrdersList and the scroll command; after scrolling it shows 20% scrolled](https://github.com/microsoft/winappCli/blob/0de9ea5cf153d50ad1f293b7dd6e6001792432b8/pr-1669/5a3b9f3-53009035905/r1-after-term.png?raw=true)\n</details>",
+        "kind": "full"
+      }
+    ]
+  },
+  "statusNote": null
 }

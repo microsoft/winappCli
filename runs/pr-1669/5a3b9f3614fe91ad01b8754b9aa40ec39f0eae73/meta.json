@@ -1,0 +1,206 @@
+{
+  "verdict": "⚠️ 4 blocking findings",
+  "blocking": 4,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "CI fails: the new public type `UiScrollableContainer` isn't in the public API list",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.UIAutomation/Models/UiScrollableContainer.cs#L11",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "CI fails: the ui-automation skill is now 501 lines (limit 500)",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/plugins/winapp/skills/winapp-ui-automation/SKILL.md#L209",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "The \"may be incomplete\" note shows for containers that hide nothing (WinUI page ScrollViewer, non-virtualized lists)",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L473",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 3.0
+    },
+    {
+      "id": "F4",
+      "title": "The suggested `ui scroll` command fails, or hits the wrong element, for a list in another window of the app",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.Cli/Commands/UiSearchCommand.cs#L144",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 4.0
+    },
+    {
+      "id": "F5",
+      "title": "Every ui search now walks the tree again, plus one walk per container to check its AutomationId is unique",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.Query.cs#L548",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 5.0
+    }
+  ],
+  "models_used": {
+    "correctness": "claude-opus-5.5",
+    "alternative": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5 (areas: security, cli-ux, ship-surfaces)",
+    "gpt_pass": "gpt-6.2-sol",
+    "gemini_pass": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux, ship-surfaces",
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX on main and the PR, with the same steps on a 200-item list; F3 reproduced on samples/winui-app and a WinForms ListBox; F4 reproduced with a two-window app",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.4,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "ui search \"On hold\" on a 200-item list (no note), ui scroll OrdersList, search again"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps; search prints the note naming OrdersList and the ui scroll command; after scrolling it shows 20% scrolled"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 27.4,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps with the main MSIX winapp alias; no note"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.4,
+      "strip_check": "pass",
+      "key_moment": 9,
+      "what": "Same steps with the PR MSIX winapp alias; note and scroll command shown"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r1-finding-3.png",
+      "spec": "work/finding-3b.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r2-finding-3.png",
+      "spec": "work/finding-3.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 25,
+    "live test": 45,
+    "writing": 15
+  },
+  "problems_hit": [
+    "Start-Process -WindowStyle Hidden also hid the WinForms test window; fixed by hiding only the script's console",
+    "First whatchanged render failed on an OCR regex; fixed once by matching 'Found 5 matches'",
+    "Some clips start with a leftover frame from the other side's terminal (45 s hold) or a System Properties dialog from the runner",
+    "CI failed on the PR: validate-tests (Cli-2) and lint-skills, both caused by the diff; build-and-package fails as their aggregate"
+  ],
+  "assumptions": [
+    "The WinUI sample ran unpackaged (winapp run --property WindowsPackageType=None --property WindowsAppSDKSelfContained=true): a secondary logon can't deploy the Windows App Runtime packages a packaged run needs. F3 doesn't depend on packaging.",
+    "The before/after demo used a WinForms ListBox (not virtualized) because the WinUI sample has no ListView; the container detection is the same for any scrollable UIA element.",
+    "F1 and F2 rely on CI logs from run 52900889816, not on a local rerun.",
+    "F4 only reproduces with -a <PID or process name>; with -a <window title> both suggested commands worked."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 5,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": [
+      "F1: run 1 suggests making UiScrollableContainer internal; run 2 says that won't compile because WinApp.Cli can't see the package's internals.",
+      "F3: run 1 rated it blocking (reproduced on samples/winui-app); run 2 rated the same root cause minor (WinForms ListBox) and warned against run 1's type-list fix.",
+      "F4: run 2 rated it blocking (reproduced live with two windows); run 1 rated it minor from code reading and suggested printing the slug, which run 2 showed also fails."
+    ]
+  }
+}
