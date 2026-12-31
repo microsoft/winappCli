@@ -162,4 +162,85 @@ public partial class UiCommandTests
         }
         Assert.IsEmpty(_fakeDesktopForeground.RestoreRequests, "Search must not restore the window itself.");
     }
+
+    [TestMethod]
+    [DataRow("click", "OK")]
+    [DataRow("hover", "OK")]
+    [DataRow("drag", "OK", "OK")]
+    [DataRow("scroll", "OK", "--wheel", "-1")]
+    [DataRow("click", "--at", "100,100")]
+    [DataRow("send-keys", "enter", "--via", "send-input")]
+    public async Task ScreenInput_MinimizedTarget_RefusesAndTellsHowToRestore(string verb, params string[] args)
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Button", Selector = "OK", X = -31976, Y = -31888, Width = 42, Height = 32 };
+        System.CommandLine.Command command = verb switch
+        {
+            "click" => GetRequiredService<UiClickCommand>(),
+            "hover" => GetRequiredService<UiHoverCommand>(),
+            "drag" => GetRequiredService<UiDragCommand>(),
+            "scroll" => GetRequiredService<UiScrollCommand>(),
+            _ => GetRequiredService<UiSendKeysCommand>(),
+        };
+
+        // The fake guard says the target is in the foreground, which a minimized window can be.
+        var exitCode = await RunWithMinimizedTargetAsync(command, [.. args, "-a", "calculator"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.Contains("is minimized", ConsoleStdErr.ToString());
+        Assert.Contains("focus -w 4242", ConsoleStdErr.ToString());
+        Assert.AreEqual(0, _fakeMouse.ClickCalls.Count + _fakeMouse.HoverCalls.Count + _fakeMouse.DragCalls.Count
+            + _fakeMouse.ScrollWheelCalls.Count + _fakeMouse.MoveCursorCalls.Count + _fakeKeyboard.SendCalls.Count);
+    }
+
+    [TestMethod]
+    public async Task InvokeAndPostMessageKeys_MinimizedTarget_StillWork()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Button", Selector = "OK", X = -31976, Y = -31888, Width = 42, Height = 32 };
+
+        Assert.AreEqual(0, await RunWithMinimizedTargetAsync(
+            GetRequiredService<UiInvokeCommand>(), ["OK", "-a", "calculator"]), ConsoleStdErr.ToString());
+        Assert.AreEqual(0, await RunWithMinimizedTargetAsync(
+            GetRequiredService<UiSendKeysCommand>(), ["enter", "-a", "calculator"]), ConsoleStdErr.ToString());
+        Assert.AreEqual(1, _fakeKeyboard.SendCalls.Count);
+    }
+
+    [TestMethod]
+    [DataRow(true)]
+    [DataRow(false)]
+    public async Task Drag_DropWindowMinimized_RefusesAndNamesTheDropWindow(bool json)
+    {
+        EnqueueDragAcrossWindows(fromHwnd: 1111, toHwnd: 4242);
+
+        var exitCode = await RunWithMinimizedTargetAsync(
+            GetRequiredService<UiDragCommand>(), ["item", "bin", "-a", "calculator", .. json ? ["--json"] : Array.Empty<string>()]);
+
+        Assert.AreEqual(1, exitCode);
+        if (json)
+        {
+            AssertJsonErrorCode("foreground_not_target");
+        }
+        Assert.Contains("HWND 4242 is minimized", ConsoleStdErr.ToString());
+        Assert.Contains("focus -w 4242", ConsoleStdErr.ToString());
+        Assert.AreEqual(0, _fakeMouse.MoveCursorCalls.Count + _fakeMouse.DragCalls.Count);
+    }
+
+    [TestMethod]
+    [DataRow(1111, 2222)]
+    [DataRow(1111, 1111)]
+    public async Task Drag_OnlyAnUninvolvedWindowMinimized_StillDrags(long fromHwnd, long toHwnd)
+    {
+        EnqueueDragAcrossWindows(fromHwnd, toHwnd);
+
+        var exitCode = await RunWithMinimizedTargetAsync(
+            GetRequiredService<UiDragCommand>(), ["item", "bin", "-a", "calculator"]);
+
+        Assert.AreEqual(0, exitCode, ConsoleStdErr.ToString());
+        Assert.AreEqual(1, _fakeMouse.DragCalls.Count);
+    }
+
+    private void EnqueueDragAcrossWindows(long fromHwnd, long toHwnd)
+    {
+        _fakeUia.FindSingleResults.Enqueue(new UiElement { Id = "e0", Type = "ListItem", Selector = "item", X = 10, Y = 20, Width = 40, Height = 20, WindowHandle = fromHwnd });
+        _fakeUia.FindSingleResults.Enqueue(new UiElement { Id = "e1", Type = "List", Selector = "bin", X = 200, Y = 20, Width = 40, Height = 20, WindowHandle = toHwnd });
+    }
 }

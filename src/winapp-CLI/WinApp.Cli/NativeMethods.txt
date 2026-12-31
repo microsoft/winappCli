@@ -65,6 +65,7 @@ GetWindowLong
 WINDOW_EX_STYLE
 ShowWindow
 IsIconic
+GetAncestor
 GetSystemMetrics
 MonitorFromWindow
 GetMonitorInfo

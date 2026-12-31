@@ -19,17 +19,23 @@ internal static class UiInjectionReporting
     /// to verify against (e.g. a bare coordinate target) and is allowed through. Distinguishes a
     /// locked / secure desktop (<c>no_interactive_desktop</c>) from another window holding the
     /// foreground (<c>foreground_not_target</c>), so callers never report the misleading "target may be
-    /// elevated" cause for a simply-locked session.
+    /// elevated" cause for a simply-locked session. A minimized target is refused too, except for "focus".
     /// </summary>
     /// <param name="action">Verb used in the message, e.g. "click", "drag", "scroll --wheel".</param>
+    /// <param name="dropHwnd">Window a drag ends on, or 0. It only has to not be minimized.</param>
     public static bool TryEnsureForeground(
         this IForegroundGuard guard, long targetHwnd, ILogger logger, bool json, string action,
-        TextWriter? errorOut = null, string? gate = null, string? requestDetails = null)
+        TextWriter? errorOut = null, string? gate = null, string? requestDetails = null, long dropHwnd = 0)
     {
         ForegroundCheckSnapshot? snapshot = null;
         var outcome = gate is null
             ? guard.CheckForeground(targetHwnd)
             : guard.CheckForeground(targetHwnd, out snapshot);
+
+        // A minimized window can hold the foreground, but its elements report off-screen coordinates, so
+        // input would land on whatever is at the screen edge. ui focus restores the window itself.
+        var minimizedHwnd = UiErrors.s_isWindowMinimized(targetHwnd) ? targetHwnd : dropHwnd;
+        var minimized = action != "focus" && UiErrors.s_isWindowMinimized(minimizedHwnd);
         var details = gate is not null && outcome != ForegroundCheck.Proceed
             ? FormatForegroundDetails(gate, requestDetails, snapshot)
             : null;
@@ -40,7 +46,7 @@ internal static class UiInjectionReporting
 
         switch (outcome)
         {
-            case ForegroundCheck.Proceed:
+            case ForegroundCheck.Proceed when !minimized:
                 return true;
 
             case ForegroundCheck.NoInteractiveDesktop:
@@ -54,7 +60,10 @@ internal static class UiInjectionReporting
 
             case ForegroundCheck.ForegroundNotTarget:
             default:
-                var message = ForegroundNotTargetMessage(targetHwnd, action);
+                var message = minimized
+                    ? $"Target window HWND {minimizedHwnd} is minimized, so input can't reach it. No input was sent. " +
+                        $"Run '{UiCommandAdvice.Command($"focus -w {minimizedHwnd}")}' to restore it, then retry."
+                    : ForegroundNotTargetMessage(targetHwnd, action);
                 logger.LogError("{Symbol} {Message}", UiSymbols.Error, message);
                 UiJsonError.Emit(json, UiJsonError.CodeForegroundNotTarget, message,
                     details: details, errorOut: errorOut);

@@ -221,7 +221,7 @@ internal class UiDragCommand : Command, IShortDescription, IHelpExamples
                     toY = toStable.Y;
 
                     // Verify the target STILL holds the foreground as the first gate before the OS-wide drag.
-                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "drag",
+                    if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "drag", dropHwnd: to.Hwnd,
                             errorOut: parseResult.InvocationConfiguration.Error,
                             gate: "before-cursor", requestDetails: foregroundRequestDetails))
                     {
@@ -245,7 +245,7 @@ internal class UiDragCommand : Command, IShortDescription, IHelpExamples
                         fromY = confirmed.CenterY;
 
                         // Final foreground gate after the awaited confirm read (focus could shift during it).
-                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "drag",
+                        if (!foregroundGuard.TryEnsureForeground(targetHwnd, logger, json, "drag", dropHwnd: to.Hwnd,
                                 errorOut: parseResult.InvocationConfiguration.Error,
                                 gate: "before-button-down", requestDetails: foregroundRequestDetails))
                         {
