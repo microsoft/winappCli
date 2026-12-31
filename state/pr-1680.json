@@ -3,9 +3,9 @@
   "title": "Keep XAML line numbers in DevTools after the file is edited",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1680",
-  "headSha": "f54bc8788d2427f9cb863fe275e4e759cb3c2c0f",
+  "headSha": "e5cd398db726cc555f8dc81e9ee0be00aa2d5ac3",
   "ciMode": "full",
-  "ciReason": "run 53022595943 completed/success - CI green",
+  "ciReason": "run 53031038002 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -82,8 +82,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve",
+  "statusShown": "⏳ **New push `e5cd398`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "code": [
       {
