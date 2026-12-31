@@ -120,12 +120,12 @@ internal sealed class ComExplicitUiInvokePatterns(IUIAutomationElement element, 
     private IUIAutomationTogglePattern TogglePattern =>
         _toggle ??= GetPattern<IUIAutomationTogglePattern>(UIA_PATTERN_ID.UIA_TogglePatternId, "TogglePattern");
 
-    public void Invoke() => GetPattern<IUIAutomationInvokePattern>(UIA_PATTERN_ID.UIA_InvokePatternId, "InvokePattern").Invoke();
-    public void Select() => GetPattern<IUIAutomationSelectionItemPattern>(UIA_PATTERN_ID.UIA_SelectionItemPatternId, "SelectionItemPattern").Select();
-    public void Toggle() => TogglePattern.Toggle();
+    public void Invoke() => FocusingCall.Run(GetPattern<IUIAutomationInvokePattern>(UIA_PATTERN_ID.UIA_InvokePatternId, "InvokePattern").Invoke);
+    public void Select() => FocusingCall.Run(GetPattern<IUIAutomationSelectionItemPattern>(UIA_PATTERN_ID.UIA_SelectionItemPatternId, "SelectionItemPattern").Select);
+    public void Toggle() => FocusingCall.Run(TogglePattern.Toggle);
     public ToggleState ReadToggleState() => TogglePattern.get_CurrentToggleState();
-    public void Expand() => GetPattern<IUIAutomationExpandCollapsePattern>(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId, "ExpandCollapsePattern").Expand();
-    public void Collapse() => GetPattern<IUIAutomationExpandCollapsePattern>(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId, "ExpandCollapsePattern").Collapse();
+    public void Expand() => FocusingCall.Run(GetPattern<IUIAutomationExpandCollapsePattern>(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId, "ExpandCollapsePattern").Expand);
+    public void Collapse() => FocusingCall.Run(GetPattern<IUIAutomationExpandCollapsePattern>(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId, "ExpandCollapsePattern").Collapse);
 
     private T GetPattern<T>(UIA_PATTERN_ID id, string name) where T : class
     {

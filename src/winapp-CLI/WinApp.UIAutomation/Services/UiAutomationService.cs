@@ -1086,7 +1086,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
     {
         try
         {
-            call();
+            FocusingCall.Run(call);
         }
         catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
         {
@@ -1144,7 +1144,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         }
 
         ct.ThrowIfCancellationRequested();
-        comElement.SetFocus();
+        FocusingCall.Run(comElement.SetFocus);
         return Task.CompletedTask;
     }
 
@@ -1280,10 +1280,10 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
                         if (elRect.top < parentRect.top || elRect.bottom > parentRect.bottom)
                         {
-                            scrollPattern.SetScrollPercent(-1, // horizontal: no change
+                            FocusingCall.Run(() => scrollPattern.SetScrollPercent(-1, // horizontal: no change
                                 Math.Max(0, Math.Min(100,
                                     scrollPattern.get_CurrentVerticalScrollPercent() +
-                                    ((double)(elRect.top - parentRect.top) / (parentRect.bottom - parentRect.top) * 100))));
+                                    ((double)(elRect.top - parentRect.top) / (parentRect.bottom - parentRect.top) * 100)))));
                         }
 
                         return Task.CompletedTask;
@@ -1358,10 +1358,10 @@ internal sealed partial class UiAutomationService : IUiAutomation
             switch (destination.ToLowerInvariant())
             {
                 case "top":
-                    scrollPattern.SetScrollPercent(-1, 0);
+                    FocusingCall.Run(() => scrollPattern.SetScrollPercent(-1, 0));
                     break;
                 case "bottom":
-                    scrollPattern.SetScrollPercent(-1, 100);
+                    FocusingCall.Run(() => scrollPattern.SetScrollPercent(-1, 100));
                     break;
                 default:
                     throw new ArgumentException($"Invalid --to value '{destination}'. Use 'top' or 'bottom'.");
@@ -1384,7 +1384,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                             $"Element {element.Selector ?? element.Id} cannot scroll vertically. " +
                             (canScrollH ? "It can scroll horizontally — try --direction right." : ""));
                     }
-                    scrollPattern.SetScrollPercent(-1, Math.Min(100, currentV + pageStep));
+                    FocusingCall.Run(() => scrollPattern.SetScrollPercent(-1, Math.Min(100, currentV + pageStep)));
                     break;
                 case "up":
                     if (!canScrollV)
@@ -1393,7 +1393,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                             $"Element {element.Selector ?? element.Id} cannot scroll vertically. " +
                             (canScrollH ? "It can scroll horizontally — try --direction left." : ""));
                     }
-                    scrollPattern.SetScrollPercent(-1, Math.Max(0, currentV - pageStep));
+                    FocusingCall.Run(() => scrollPattern.SetScrollPercent(-1, Math.Max(0, currentV - pageStep)));
                     break;
                 case "right":
                     if (!canScrollH)
@@ -1402,7 +1402,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                             $"Element {element.Selector ?? element.Id} cannot scroll horizontally. " +
                             (canScrollV ? "It can scroll vertically — try --direction down." : ""));
                     }
-                    scrollPattern.SetScrollPercent(Math.Min(100, currentH + pageStep), -1);
+                    FocusingCall.Run(() => scrollPattern.SetScrollPercent(Math.Min(100, currentH + pageStep), -1));
                     break;
                 case "left":
                     if (!canScrollH)
@@ -1411,7 +1411,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                             $"Element {element.Selector ?? element.Id} cannot scroll horizontally. " +
                             (canScrollV ? "It can scroll vertically — try --direction up." : ""));
                     }
-                    scrollPattern.SetScrollPercent(Math.Max(0, currentH - pageStep), -1);
+                    FocusingCall.Run(() => scrollPattern.SetScrollPercent(Math.Max(0, currentH - pageStep), -1));
                     break;
                 default:
                     throw new ArgumentException($"Invalid --direction '{direction}'. Use up, down, left, or right.");

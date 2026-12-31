@@ -32,7 +32,8 @@ internal sealed partial class UiAutomationService
                     var bstrPtr = Marshal.StringToBSTR(text);
                     try
                     {
-                        pattern.SetValue(new global::Windows.Win32.Foundation.BSTR((char*)bstrPtr));
+                        var bstr = new global::Windows.Win32.Foundation.BSTR((char*)bstrPtr);
+                        FocusingCall.Run(() => pattern.SetValue(bstr));
                     }
                     finally
                     {
@@ -53,7 +54,7 @@ internal sealed partial class UiAutomationService
             try
             {
                 var rangePattern = (IUIAutomationRangeValuePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_RangeValuePatternId);
-                rangePattern.SetValue(value);
+                FocusingCall.Run(() => rangePattern.SetValue(value));
                 return true;
             }
             catch (Exception ex)

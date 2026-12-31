@@ -1534,6 +1534,86 @@ public partial class RealUiAutomationTests
     }
 
     [TestMethod]
+    [DataRow("Invoke")]
+    [DataRow("Toggle")]
+    [DataRow("SelectionItem")]
+    [DataRow("ExpandCollapse")]
+    [DataRow("Value")]
+    [DataRow("RangeValue")]
+    [DataRow("Scroll")]
+    public void FocusingActions_NeverRunOnTheCallersThread(string patternName)
+    {
+        // These calls focus the element first, and Windows can wait forever doing that on a thread
+        // that owns a window (issue #1665). The caller's thread may own one, so it must not be used.
+        var patternId = Enum.Parse<UIA_PATTERN_ID>($"UIA_{patternName}PatternId");
+        var svc = NewService();
+        var uiTarget = new UiTarget { ProcessId = Environment.ProcessId, ProcessName = "fake" };
+        var model = new UiElement { Id = "fake", Type = "Custom", AutomationId = "fakeAid" };
+        var actionThreads = new List<int>();
+        object? Act(MethodInfo method)
+        {
+            switch (method.Name)
+            {
+                case "Invoke" or "Toggle" or "Select" or "Expand" or "Collapse" or "SetValue" or "SetScrollPercent":
+                    actionThreads.Add(Environment.CurrentManagedThreadId);
+                    return null;
+                case "get_CurrentVerticallyScrollable" or "get_CurrentHorizontallyScrollable":
+                    return new BOOL(true);
+                case "get_CurrentVerticalScrollPercent" or "get_CurrentHorizontalScrollPercent":
+                    return 50.0;
+                default:
+                    return ThrowCom();
+            }
+        }
+        object pattern = patternId switch
+        {
+            UIA_PATTERN_ID.UIA_InvokePatternId => ComProxy<IUIAutomationInvokePattern>((m, _) => Act(m)),
+            UIA_PATTERN_ID.UIA_TogglePatternId => ComProxy<IUIAutomationTogglePattern>((m, _) => Act(m)),
+            UIA_PATTERN_ID.UIA_SelectionItemPatternId => ComProxy<IUIAutomationSelectionItemPattern>((m, _) => Act(m)),
+            UIA_PATTERN_ID.UIA_ExpandCollapsePatternId => ComProxy<IUIAutomationExpandCollapsePattern>((m, _) => Act(m)),
+            UIA_PATTERN_ID.UIA_ValuePatternId => ComProxy<IUIAutomationValuePattern>((m, _) => Act(m)),
+            UIA_PATTERN_ID.UIA_RangeValuePatternId => ComProxy<IUIAutomationRangeValuePattern>((m, _) => Act(m)),
+            _ => ComProxy<IUIAutomationScrollPattern>((m, _) => Act(m)),
+        };
+        var target = ComProxy<IUIAutomationElement>((method, args) => method.Name switch
+        {
+            "GetCurrentPattern" => (UIA_PATTERN_ID)args![0]! == patternId ? pattern : ThrowCom(),
+            "get_CurrentBoundingRectangle" => new RECT { left = 0, top = 0, right = 10, bottom = 10 },
+            "get_CurrentName" or "get_CurrentAutomationId" or "get_CurrentClassName" => EmptyBstr(),
+            "get_CurrentControlType" => UIA_CONTROLTYPE_ID.UIA_CustomControlTypeId,
+            "get_CurrentIsEnabled" => true,
+            "get_CurrentIsOffscreen" => false,
+            _ => ThrowCom(),
+        });
+        UiAutomationService.s_getRootElement = (_, _, _) =>
+            ComProxy<IUIAutomationElement>((method, _) => method.Name == "FindFirst" ? target : ThrowCom());
+
+        var explicitPatterns = new ComExplicitUiInvokePatterns(target, model);
+        void Invoke() => svc.InvokeAsync(uiTarget, model, CancellationToken.None).GetAwaiter().GetResult();
+        void SetValue() => svc.SetValueAsync(uiTarget, model, "7", CancellationToken.None).GetAwaiter().GetResult();
+        Action Scroll(string? direction, string? destination) => () =>
+            svc.ScrollContainerAsync(uiTarget, model, direction, destination, CancellationToken.None).GetAwaiter().GetResult();
+        Action[] calls = patternName switch
+        {
+            "Invoke" => [Invoke, explicitPatterns.Invoke],
+            "Toggle" => [Invoke, explicitPatterns.Toggle],
+            "SelectionItem" => [Invoke, explicitPatterns.Select],
+            "ExpandCollapse" => [Invoke, explicitPatterns.Expand, explicitPatterns.Collapse],
+            "Scroll" => [Scroll("up", null), Scroll("down", null), Scroll("left", null), Scroll("right", null),
+                Scroll(null, "top"), Scroll(null, "bottom")],
+            _ => [SetValue],
+        };
+
+        foreach (var call in calls)
+        {
+            call();
+        }
+
+        Assert.HasCount(calls.Length, actionThreads);
+        Assert.DoesNotContain(Environment.CurrentManagedThreadId, actionThreads);
+    }
+
+    [TestMethod]
     public async Task FaultInjectedComProxies_CoverTextInvokeAndScrollVariants()
     {
         var svc = NewService();
