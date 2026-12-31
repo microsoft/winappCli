@@ -18,6 +18,13 @@ parameters:
   - name: nugetArtifact
     type: string
     default: nuget-packages
+  # The job and artifact supplying the packaged Python wheels for Test_Python.
+  - name: pythonJob
+    type: string
+    default: Build
+  - name: pythonArtifact
+    type: string
+    default: python-package
   # Release builds unstub telemetry before building, so the tests build the same sources.
   - name: unstub
     type: boolean
@@ -176,3 +183,53 @@ jobs:
     inputs:
       path: $(System.DefaultWorkingDirectory)\artifacts\TestResults\devtools
       artifactName: test-results-DevToolsNative-$(System.JobAttempt)
+
+# Python wheel metadata validation and wrapper tests run on a separate unsigned test agent,
+# consuming the python-package artifact after Build publishes it.
+- job: Test_Python
+  displayName: Python wheel metadata and tests
+  dependsOn: ${{ parameters.pythonJob }}
+  timeoutInMinutes: 60
+  pool:
+    name: Azure-Pipelines-1ESPT-ExDShared
+    image: windows-2025
+    os: windows
+    hostArchitecture: amd64
+  templateContext:
+    ${{ if parameters.disableCodeQL }}:
+      sdl:
+        codeql:
+          compiled:
+            enabled: false
+            justificationForDisabling: Test-only job validating packaged Python wheels produced by Build.
+    inputs:
+    - input: pipelineArtifact
+      artifactName: ${{ parameters.pythonArtifact }}
+      targetPath: $(Pipeline.Workspace)\test-inputs\python
+  steps:
+  - checkout: self
+  - template: build-env.yaml
+  - task: PowerShell@2
+    displayName: Validate Python wheel metadata
+    inputs:
+      pwsh: true
+      targetType: inline
+      script: |
+        $ErrorActionPreference = 'Stop'
+        python -m pip install --disable-pip-version-check --no-input twine==7.0.0
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $wheels = @(Get-ChildItem -LiteralPath '$(Pipeline.Workspace)\test-inputs\python' -Filter 'microsoft_winappcli-*.whl' -File)
+        if ($wheels.Count -ne 2) { throw "Expected two Python platform wheels, found $($wheels.Count)." }
+        python -m twine check --strict @($wheels.FullName)
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  - task: PowerShell@2
+    displayName: Test installed Python wheel
+    inputs:
+      pwsh: true
+      targetType: inline
+      script: |
+        $ErrorActionPreference = 'Stop'
+        $wheels = @(Get-ChildItem -LiteralPath '$(Pipeline.Workspace)\test-inputs\python' -Filter 'microsoft_winappcli-*-py3-none-win_amd64.whl' -File)
+        if ($wheels.Count -ne 1) { throw "Expected one x64 Python platform wheel." }
+        & '$(System.DefaultWorkingDirectory)\scripts\test-python.ps1' -WheelPath $wheels[0].FullName -OutputDirectory '$(System.DefaultWorkingDirectory)\artifacts\python-validation'
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

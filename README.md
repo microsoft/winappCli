@@ -145,6 +145,7 @@ Additional guides:
 - [Sparse packaging](./docs/guides/sparse.md): give an unpackaged app package identity with an identity-only MSIX and external content
 - [Shell completion](./docs/guides/shell-completion.md): tab completion for commands, options, and values in PowerShell, bash, zsh, and fish
 - [.NET file-based apps](./docs/guides/dotnet-file-based.md): run a single `.cs` file with package identity, no project file or manifest required
+- [Python (Preview)](./docs/guides/python.md): generate Windows API bindings, run scripts with package identity, and package as MSIX
 - **Electron JS/TypeScript bindings** *(npm only)*: opt into auto-generated WinRT bindings via `winapp init --add-js-bindings`. See task-focused guides:
   - [File picker](/docs/guides/electron/js-file-picker.md) — open native Windows file/folder pickers from the renderer
   - [Toast notifications](/docs/guides/electron/js-notification.md) — show Windows toasts with actions
@@ -170,6 +171,12 @@ You can install the CLI for Electron projects via NPM:
 
 `npm install @microsoft/winappcli --save-dev`
 
+### Python (Preview)
+
+For Python projects (Windows CPython 3.11-3.14, x64 or ARM64), install from PyPI once published (or download **Python Wheels** from CI below):
+
+`python -m pip install --upgrade microsoft-winappcli`
+
 ### GitHub Actions / Azure DevOps
 
 For CI/CD pipelines on GitHub Actions or Azure DevOps, use the [`setup-WinAppCli`](https://github.com/microsoft/setup-WinAppCli?tab=readme-ov-file#setup-windows-app-developer-cli) action to automatically install the CLI on your runners/agents.
@@ -191,6 +198,7 @@ Download the latest CI build artifacts directly (no GitHub login required):
 | [**npm Package**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/npm-package.zip) | `@microsoft/winappcli` .tgz package |
 | [**MSIX Packages**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/msix-packages.zip) | MSIX installer bundle (self-signed) |
 | [**NuGet Packages**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/nuget-packages.zip) | NuGet .nupkg packages |
+| [**Python Wheels**](https://nightly.link/microsoft/WinAppCli/workflows/build-package/main/python-package.zip) | `microsoft-winappcli` wheels (win-x64, win-arm64; Preview) |
 
 <details>
 <summary>Download links not working?</summary>
@@ -312,6 +320,7 @@ This repository includes samples demonstrating how to use the CLI with various f
 | [Rust App](/samples/rust-app/README.md) | Rust application using Windows APIs |
 | [Tauri App](/samples/tauri-app/README.md) | Tauri cross-platform app with Rust backend |
 | [Flutter App](/samples/flutter-app/README.md) | Flutter desktop app with package identity and Windows App SDK |
+| [Python Identity](/samples/python-identity/README.md) | Python console app with DynWinRT bindings and development package identity (Preview) |
 | [Sparse App](/samples/sparse-app/README.md) | WPF app with production sparse packaging (identity-only MSIX) and an Inno Setup installer |
 
 ## 🧩 VS Code Extension

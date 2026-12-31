@@ -23,6 +23,9 @@ winget install Microsoft.WinAppCli --source winget
 
 # Via npm (recommended for Electron/Node projects — includes Node.js SDK)
 npm install --save-dev @microsoft/winappcli
+
+# Via pip (for Python projects — preview; includes Python bindings and winapp run --identity)
+python -m pip install --upgrade microsoft-winappcli
 ```
 
 You need an **existing app project** — `winapp init` does **not** create new projects, it adds Windows platform files to your existing codebase.
