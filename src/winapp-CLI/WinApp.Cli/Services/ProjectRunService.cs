@@ -694,7 +694,7 @@ internal sealed partial class ProjectRunService(
 
         if (packaging == ProjectPackaging.Unpackaged)
         {
-            if (string.IsNullOrEmpty(runCommand) || !RunCommandIsLaunchable(runCommand))
+            if (ResolveRunCommand(runCommand) is not { } launchable)
             {
                 var reason = options.NoBuild
                     ? $"The runnable executable was not found under '{targetDir}'. Remove --no-build so the project is built first, or build it manually."
@@ -702,6 +702,8 @@ internal sealed partial class ProjectRunService(
                 throw new ProjectRunException(
                     $"'{csproj.Name}' resolves to an unpackaged app but no launchable executable is available. {reason}");
             }
+
+            runCommand = launchable;
         }
 
         var devToolsSources = options.CaptureDevToolsSources ? ReadDevToolsSources(stdout) : null;
@@ -816,38 +818,43 @@ internal sealed partial class ProjectRunService(
     }
 
     // RunCommand is an apphost path when UseAppHost is on, but a bare command name (e.g. "dotnet", with
-    // RunArguments = exec "<app>.dll") when it's off. Validate a rooted path with File.Exists; resolve a
-    // bare name against PATH so a genuinely missing launcher errors cleanly instead of failing at Start.
-    internal static bool RunCommandIsLaunchable(string runCommand)
+    // RunArguments = exec "<app>.dll") when it's off. A rooted path must exist. A bare "dotnet" resolves to
+    // the same .NET host winapp builds with, and any other bare name to the first match in an absolute PATH
+    // folder other than the current directory, so the launch uses that full path and a genuinely missing
+    // launcher errors cleanly instead of failing at Start.
+    internal static string? ResolveRunCommand(string? runCommand)
     {
+        if (string.IsNullOrEmpty(runCommand))
+        {
+            return null;
+        }
+
         if (Path.IsPathRooted(runCommand))
         {
-            return File.Exists(runCommand);
+            return File.Exists(runCommand) ? runCommand : null;
         }
 
-        var pathExt = Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD";
-        var extensions = pathExt.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var hasExtension = Path.HasExtension(runCommand);
-
-        foreach (var dir in (Environment.GetEnvironmentVariable("PATH") ?? string.Empty)
-                     .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        if (runCommand.Contains(Path.DirectorySeparatorChar) || runCommand.Contains(Path.AltDirectorySeparatorChar))
         {
-            if (hasExtension && File.Exists(Path.Combine(dir, runCommand)))
-            {
-                return true;
-            }
-
-            foreach (var ext in extensions)
-            {
-                if (File.Exists(Path.Combine(dir, runCommand + ext)))
-                {
-                    return true;
-                }
-            }
+            return null;
         }
 
-        return false;
+        if (string.Equals(runCommand, "dotnet", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(runCommand, DotNetHost.ExecutableName, StringComparison.OrdinalIgnoreCase))
+        {
+            return DotNetHost.TryGetPath();
+        }
+
+        // Same names CreateProcess tries for a direct launch: the exact name if it has an extension,
+        // otherwise only "<name>.exe". A .cmd or .bat can't start without a shell, so it never matches.
+        var name = Path.HasExtension(runCommand) ? runCommand : runCommand + ".exe";
+
+        return DotNetHost.SearchDirectories(Environment.GetEnvironmentVariable("PATH"), Environment.CurrentDirectory)
+            .Select(dir => Path.Join(dir, name))
+            .FirstOrDefault(File.Exists);
     }
+
+    internal static bool RunCommandIsLaunchable(string runCommand) => ResolveRunCommand(runCommand) is not null;
 
     /// <inheritdoc />
     public async Task<bool> IsDefinitivelyUnpackagedAsync(

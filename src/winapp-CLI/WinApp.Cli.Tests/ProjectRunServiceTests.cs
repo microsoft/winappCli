@@ -382,6 +382,70 @@ public class ProjectRunServiceTests
     }
 
     [TestMethod]
+    public void ResolveRunCommand_BareDotnet_ReturnsTheResolvedHost()
+    {
+        // UseAppHost=false: the app starts through the same .NET host winapp builds with, by full path.
+        Assert.AreEqual(DotNetHost.GetPath(), ProjectRunService.ResolveRunCommand("dotnet"));
+        Assert.AreEqual(DotNetHost.GetPath(), ProjectRunService.ResolveRunCommand("DOTNET.EXE"));
+    }
+
+    [TestMethod]
+    [DoNotParallelize] // Changes the process-wide PATH and current directory.
+    public void ResolveRunCommand_BareCommand_ReturnsFullPathAndSkipsCurrentDirectoryPathEntries()
+    {
+        var launcherFolder = Directory.CreateDirectory(Path.Combine(_tempDir.FullName, "launcher"));
+        var launcher = Path.Combine(launcherFolder.FullName, "winapp-probe-launcher.exe");
+        File.WriteAllBytes(launcher, []);
+        var originalPath = Environment.GetEnvironmentVariable("PATH");
+        var originalDirectory = Environment.CurrentDirectory;
+        try
+        {
+            Environment.SetEnvironmentVariable("PATH", $".;{launcherFolder.FullName}");
+
+            Environment.CurrentDirectory = _tempDir.FullName;
+            Assert.AreEqual(launcher, ProjectRunService.ResolveRunCommand("winapp-probe-launcher"), ignoreCase: true);
+
+            // Run from the launcher's own folder, the PATH entry is the current directory and is skipped.
+            Environment.CurrentDirectory = launcherFolder.FullName;
+            Assert.IsNull(ProjectRunService.ResolveRunCommand("winapp-probe-launcher"));
+            Assert.IsNull(ProjectRunService.ResolveRunCommand(@"sub\winapp-probe-launcher"));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = originalDirectory;
+            Environment.SetEnvironmentVariable("PATH", originalPath);
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize] // Changes the process-wide PATH.
+    public void ResolveRunCommand_BareName_FindsOnlyTheExeLikeCreateProcess()
+    {
+        // tool.cmd in an earlier PATH folder must not win over tool.exe in a later one: a direct launch
+        // appends only ".exe", and a .cmd can't start without a shell.
+        var first = Directory.CreateDirectory(Path.Join(_tempDir.FullName, "first"));
+        var second = Directory.CreateDirectory(Path.Join(_tempDir.FullName, "second"));
+        File.WriteAllBytes(Path.Join(first.FullName, "winapp-probe-tool.cmd"), []);
+        var exe = Path.Join(second.FullName, "winapp-probe-tool.exe");
+        File.WriteAllBytes(exe, []);
+        var originalPath = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            Environment.SetEnvironmentVariable("PATH", $"{first.FullName};{second.FullName}");
+
+            Assert.AreEqual(exe, ProjectRunService.ResolveRunCommand("winapp-probe-tool"));
+            Assert.AreEqual(
+                Path.Join(first.FullName, "winapp-probe-tool.cmd"),
+                ProjectRunService.ResolveRunCommand("winapp-probe-tool.cmd"));
+            Assert.IsNull(ProjectRunService.ResolveRunCommand("winapp-probe-tool.bat"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", originalPath);
+        }
+    }
+
+    [TestMethod]
     public void BuildEvaluateArguments_WithCsWinRTMetadataFolder_InjectsProperty()
     {
         // The evaluate pass must be fed the same inputs as the build pass, so the shim folder flows here too.
@@ -3893,6 +3957,24 @@ public class ProjectRunServiceTests
 
         Assert.IsNotNull(outcome.Resolution);
         Assert.AreEqual(ProjectPackaging.Packaged, outcome.Resolution!.Packaging);
+    }
+
+    [TestMethod]
+    public async Task BuildAndResolveAsync_UnpackagedWithoutAppHost_ResolvesDotnetRunCommandToFullPath()
+    {
+        // UseAppHost=false evaluates RunCommand to the bare "dotnet" with RunArguments exec "<app>.dll";
+        // the resolution must carry the full host path that the launcher then starts.
+        var csproj = WriteFile("App.csproj", ExecutableCsproj);
+        var json = $$"""{ "Properties": { "TargetDir": "{{_tempDir.FullName.Replace("\\", "\\\\")}}", "RunCommand": "dotnet", "RunArguments": "exec App.dll", "WindowsPackageType": "None", "OutputType": "WinExe" } }""";
+        var dotnet = new FakeDotNetService { RunDotnetCommandHandler = _ => (0, json, string.Empty) };
+        var service = NewServiceWith(dotnet, out _);
+        var options = new ProjectRunOptions("Debug", "x64", null, NoBuild: true, NoRestore: false, Properties: [], Json: false);
+
+        var outcome = await service.BuildAndResolveAsync(csproj, options, CancellationToken.None);
+
+        Assert.AreEqual(ProjectPackaging.Unpackaged, outcome.Resolution!.Packaging);
+        Assert.AreEqual(DotNetHost.GetPath(), outcome.Resolution.RunCommand);
+        Assert.AreEqual("exec App.dll", outcome.Resolution.RunArguments);
     }
 
     [TestMethod]

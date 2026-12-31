@@ -431,7 +431,7 @@ internal partial class DotNetService : IDotNetService
     {
         var processStartInfo = new ProcessStartInfo
         {
-            FileName = "dotnet",
+            FileName = DotNetHost.GetPath(),
             Arguments = arguments,
             WorkingDirectory = workingDirectory.FullName,
             // inheritStdio: hand winapp's own console handles to dotnet so it sees a real terminal and its
@@ -524,7 +524,7 @@ internal partial class DotNetService : IDotNetService
     {
         var processStartInfo = new ProcessStartInfo
         {
-            FileName = "dotnet",
+            FileName = DotNetHost.GetPath(),
             WorkingDirectory = workingDirectory.FullName,
             RedirectStandardOutput = true,
             RedirectStandardError = true,

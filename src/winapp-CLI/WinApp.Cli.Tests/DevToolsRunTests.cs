@@ -1025,7 +1025,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
 
         Assert.AreEqual(0, exit, TestAnsiConsole.Output);
         var launch = _launcher.LaunchExecutableCalls.Single();
-        Assert.AreEqual("dotnet", launch.ExePath);
+        Assert.AreEqual(WinApp.Cli.Helpers.DotNetHost.GetPath(), launch.ExePath);
         Assert.StartsWith("watch --project ", launch.Arguments!);
         Assert.Contains("--non-interactive", launch.Arguments!);
         Assert.Contains("--no-launch-profile", launch.Arguments!);
@@ -1051,7 +1051,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
 
         Assert.AreEqual(0, exit, TestAnsiConsole.Output + ConsoleStdErr);
         var launch = _launcher.LaunchExecutableCalls.Single();
-        Assert.AreEqual("dotnet", launch.ExePath);
+        Assert.AreEqual(WinApp.Cli.Helpers.DotNetHost.GetPath(), launch.ExePath);
         Assert.StartsWith("watch --project ", launch.Arguments!);
         Assert.Contains("--non-interactive", launch.Arguments!);
         Assert.Contains(@"--property:WinAppDevToolsWatchRunCommand=C:\tools\win%3Bapp%2Cx\winapp.exe", launch.Arguments!);
