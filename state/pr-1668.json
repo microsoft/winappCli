@@ -11,16 +11,94 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8261039096"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-53009039775",
+      "sha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T17:32:20.9113350Z",
+      "finishedAt": "2026-12-31T17:50:08.3479333Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8261431166",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53009039775",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8261431166"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "A real line break and a typed \\n look the same in the new message",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/f5407a8e38b811f54db9ccedf76f5a32342fd6fe/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L346",
+      "sha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+      "runId": "gh-53009039775",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "An interrupted lookup keeps the previous poll's value",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/f5407a8e38b811f54db9ccedf76f5a32342fd6fe/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L152",
+      "sha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+      "runId": "gh-53009039775",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `f5407a8` (code review plus a live before → after test on a throwaway VM), started 17:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "videos": [
+      {
+        "sha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Terminal next to Notepad (status=loading): four wait-for commands (value mismatch, --contains, --property IsEnabled, missing element) all print 'not found'](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same four commands: the first three print 'found, but its value/IsEnabled was ... (expected ...)'; the missing element still prints 'not found'](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 32 s)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same four commands through the MSIX winapp alias on main: all print 'not found'](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same four commands through the MSIX winapp alias on the PR build: the new 'found, but its value was' messages](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "sha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+        "kind": "full",
+        "md": "#### What changed, for the user\n![When wait-for --value times out on an element that exists, the error now shows its actual value instead of \"not found\"](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main build: every wait-for timeout says \"not found\"](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR build: timeouts on an existing element show its actual value](https://github.com/microsoft/winappCli/blob/1eee85394b9e73a1a28b167cc46c914a3f1bf356/pr-1668/f5407a8-53009039775/r2-after-term.png?raw=true)\n</details>"
+      }
+    ],
+    "tested": [
+      {
+        "sha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Value differs: shows actual and expected value (main said \"not found\") | ✅ | ✅ |\n| `--contains` says \"expected to contain\" | ✅ | ✅ |\n| `--property IsEnabled` names the property and its value | ✅ | ✅ |\n| Missing element still says \"not found\" | ✅ | ✅ |\n| Matching value still succeeds | ✅ | ✅ |\n| `--json` timeout output unchanged | ✅ | – |\n| Property with no value prints `(none)` | ✅ | – |\n| Constrained selector (`--type Document`) uses the same message | ✅ | – |\n| MSIX `winapp` alias runs the expected build | – | ✅ |\n| Multi-line value vs typed `\\n` prints distinguishably (minor finding) | ❌ | – |"
+      }
+    ],
+    "code": [
+      {
+        "sha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp ui wait-for --value\"] --> b_loop[\"Poll loop<br/>find element, read value\"]\n    b_loop --> b_uia[\"UI Automation<br/>target app\"]\n    b_loop --> b_err[\"Timeout error<br/>'not found' for every miss\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp ui wait-for --value\"] --> a_loop[\"✏️ Poll loop<br/>remembers last value it read\"]\n    a_loop --> a_uia[\"UI Automation<br/>target app\"]\n    a_loop --> a_err[\"✏️ Timeout error<br/>'found, but its value was …' or 'not found'\"]\n    a_err --> a_fmt[\"🆕 Value formatter<br/>one line, max 200 chars\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_loop,a_err chg\n  class a_fmt new\n```\n\n<details><summary><b>How it flows</b> · 🆕 each poll remembers the value it read · ✏️ the timeout error reports that value instead of \"not found\"</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as wait-for\n  participant A as App (UI Automation)\n  U->>W: wait-for \"Text Editor\" --value \"status=ready\"\n  loop every 100 ms until timeout\n    W->>A: find element\n    A-->>W: element\n    W->>A: read value\n    A-->>W: \"status=loading\" (no match)\n  end\n  W-->>U: 'Text Editor' not found after 1500ms\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as wait-for\n  participant A as App (UI Automation)\n  U->>W: wait-for \"Text Editor\" --value \"status=ready\"\n  loop every 100 ms until timeout\n    W->>A: find element\n    A-->>W: element (🆕 or none: forget last value)\n    W->>A: read value\n    A-->>W: \"status=loading\" (🆕 remembered as last value)\n  end\n  W-->>U: ✏️ 'Text Editor' found, but its value was \"status=loading\" (expected \"status=ready\")\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\n`winapp ui wait-for --value` waits until a control in an app shows a certain value, for example a status label that says \"ready\". Before this PR, it printed \"not found\" when it timed out, even when the control was right there and only showed a different value. You couldn't tell a wrong selector from a wrong value. Now the command remembers the last value it read. If the control was still there at the end, the error shows that value and what you expected. If the control was missing, the error still says \"not found\".\n</details>"
+      }
+    ]
+  },
+  "statusNote": null
 }

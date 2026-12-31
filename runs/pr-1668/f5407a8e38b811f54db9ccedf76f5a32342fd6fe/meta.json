@@ -1,0 +1,169 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A real line break and a typed \\n look the same in the new message",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f5407a8e38b811f54db9ccedf76f5a32342fd6fe/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L346",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "An interrupted lookup keeps the previous poll's value",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f5407a8e38b811f54db9ccedf76f5a32342fd6fe/src/winapp-CLI/WinApp.Cli/Commands/UiWaitForCommand.cs#L152",
+      "raised_by": "gpt",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "claude_necessity": "skipped (no new user-facing surface or internal structure; first review)",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round_claude": "claude-opus-5.5",
+    "cross_round_gemini": "gemini-4-neon",
+    "cross_round_gpt": "skipped (all findings were raised by GPT)"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces not applicable: no docs, samples or skills show the changed message)",
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "result": "2 findings (both high)"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "result": "0 findings"
+    },
+    {
+      "name": "cross-claude",
+      "model": "claude-opus-5.5",
+      "result": "A: severity wrong (low); B: severity wrong (medium)"
+    },
+    {
+      "name": "cross-gemini",
+      "model": "gemini-4-neon",
+      "result": "A: severity wrong (medium); B: confirmed (high)"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Ran the same wait-for steps against Notepad on main and the PR build, with the portable exe and the MSIX alias. The PR build matches its description.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 34.6,
+      "strip_check": "pass",
+      "key_moment": 15,
+      "what": "Terminal next to Notepad (status=loading): four wait-for commands (value mismatch, --contains, --property IsEnabled, missing element) all print 'not found'"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 31.5,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Same four commands: the first three print 'found, but its value/IsEnabled was ... (expected ...)'; the missing element still prints 'not found'"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 36.1,
+      "strip_check": "pass",
+      "key_moment": 15,
+      "what": "Same four commands through the MSIX winapp alias on main: all print 'not found'"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 29.4,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Same four commands through the MSIX winapp alias on the PR build: the new 'found, but its value was' messages"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "Windows Server has no Calculator app; used Notepad's 'Text Editor' document instead",
+    "First BEFORE term-run screenshot was taken before the classic console window appeared; retook it",
+    "The AFTER dry-run terminal closed before the screenshot; reran it with the default hold",
+    "First render_evidence regex missed because OCR split 'Edi tor'; fixed the regex"
+  ],
+  "assumptions": [
+    "This PR changes `winapp ui wait-for` itself, so wait-for ran from each build via exec, not from the pinned winapp",
+    "F1 rated minor (medium): the pass/fail result is still correct and main printed a less helpful 'not found'; it is a likelihood-bar diagnostic issue, not wrong output",
+    "F2 rated minor: both other families said the severity was too high (it needs a rare race)",
+    "CI is not waiting for approval (full eligibility), so the CI-approval line is omitted"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 1,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}
