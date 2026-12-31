@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52827515868",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-52871191214",
+      "sha": "c8c514e8402323ef6bf5bd07332d7ac9897865ee",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T00:32:33.5832074Z",
+      "finishedAt": "2026-12-31T00:40:50.9564188Z",
+      "runDir": null,
+      "prevSha": "5c07ec157377979e156f80befc65522e29d54640",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8239596690",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52871191214",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8233223468",
+    "8239596690"
+  ],
+  "hidden": [
     "8233223468"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -68,9 +88,21 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `c8c514e`** (changes since `5c07ec1`), started 00:32 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
+    "videos": [
+      {
+        "kind": "delta",
+        "sha": "c8c514e8402323ef6bf5bd07332d7ac9897865ee",
+        "md": "#### Before → after · recorded live\n<sub>PR build on `c8c514e`, portable exe. A test app has two windows, and the \"Bin window\" starts minimized. The clip runs `winapp ui drag DragItem DropBin -a <pid>` and gets a refusal that names the Bin window. It then runs the suggested `winapp ui focus -w <hwnd>`, which restores the window, and the same drag succeeds.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Two-window WinForms app, Bin window minimized: winapp ui drag DragItem DropBin is refused naming the Bin window (exit 1); winapp ui focus -w hwnd restores it; the same drag then succeeds with the cursor on DropBin](https://github.com/microsoft/winappCli/blob/3010d56afafa5f6fda761b29a2dde631d89d32ae/pr-1638/c8c514e-52871191214/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/3010d56afafa5f6fda761b29a2dde631d89d32ae/pr-1638/c8c514e-52871191214/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 36 s)](https://github.com/microsoft/winappCli/blob/3010d56afafa5f6fda761b29a2dde631d89d32ae/pr-1638/c8c514e-52871191214/r1-after.mp4?raw=true)</sub>"
+      },
+      {
+        "sha": "5c07ec157377979e156f80befc65522e29d54640",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: App minimized; winapp ui click Go reports a click at (-31910,-31955), exit 0; search shows Clicks: 0; ui focus restores it; click then lands (Clicks: 1)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps; winapp ui click Go refuses: window is minimized, no input sent, run winapp ui focus -w hwnd; after ui focus the click lands (Clicks: 1)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias on main: false click success, Clicks: 0, then focus + click = 1](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 46 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias on the PR: minimized refusal with ui focus hint, then focus + click = 1](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 40 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "kind": "full"
+      }
+    ],
     "user": [
       {
         "sha": "5c07ec157377979e156f80befc65522e29d54640",
@@ -79,6 +111,11 @@
       }
     ],
     "tested": [
+      {
+        "kind": "delta",
+        "sha": "c8c514e8402323ef6bf5bd07332d7ac9897865ee",
+        "md": "#### Tested live\n| | Portable exe | MSIX install |\n|---|---|---|\n| `ui drag` onto a button in a minimized second window: refused, the message names that window, exit 1 | ✅ | – |\n| The same drag with `--json`: error code `foreground_not_target`, exit 1 | ✅ | – |\n| The suggested `ui focus -w <hwnd>`, then the same drag: succeeds | ✅ | – |\n| `ui drag` with the source window minimized: still refused | ✅ | – |\n| No regression: a drag between two visible windows, a drag to a coordinate, and `ui click` all still work | ✅ | – |\n\n<sub>MSIX not re-tested: the new commit doesn't change packaging. It passed on `5c07ec1`.</sub>"
+      },
       {
         "sha": "5c07ec157377979e156f80befc65522e29d54640",
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `ui click Go` on a minimized app: main says it clicked (exit 0, app shows 0 clicks); PR refuses with a `ui focus` hint (exit 1) | ✅ | ✅ |\n| The suggested `ui focus` restores the window, then the click lands | ✅ | ✅ |\n| PR: hover, scroll --wheel, drag, click --at, send-keys --via send-input, touch, pen all refuse a minimized window with the same message | ✅ | – |\n| PR: `ui invoke` and default `ui send-keys` still work on a minimized window | ✅ | – |\n| PR: `--json` gives `foreground_not_target` with the new message, exit 1 | ✅ | – |\n| MSIX installs and its `winapp` alias runs the PR build | – | ✅ |",
@@ -89,13 +126,6 @@
       {
         "sha": "5c07ec157377979e156f80befc65522e29d54640",
         "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"ui click / hover / drag / touch / pen<br/>scroll --wheel / send-keys --via send-input\"] --> b_gate[\"Foreground gate<br/>(TryEnsureForeground)\"]\n    b_gate --> b_guard[\"Foreground guard<br/>(is the window in front?)\"]\n    b_gate --> b_send[\"SendInput<br/>mouse / keyboard\"]\n    b_adv[\"search / inspect advice\"] --> b_min[\"Minimized check<br/>(the window itself)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"ui click / hover / drag / touch / pen<br/>scroll --wheel / send-keys --via send-input\"] --> a_gate[\"✏️ Foreground gate<br/>also refuses a minimized window\"]\n    a_gate --> a_guard[\"Foreground guard<br/>(is the window in front?)\"]\n    a_gate --> a_min[\"✏️ Minimized check<br/>now checks the top-level window\"]:::chg\n    a_gate --> a_send[\"SendInput<br/>only when not minimized\"]\n    a_adv[\"search / inspect advice\"] --> a_min\n  end\n  BEFORE ~~~ AFTER\n  class a_gate chg\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 the gate asks whether the top-level window is minimized · ✏️ refuses with exit 1 and a ui focus hint instead of sending input off screen</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp ui click\n  participant G as Foreground gate\n  participant A as Minimized app\n  U->>C: winapp ui click Go -a myapp\n  C->>A: bring window forward (stays minimized)\n  C->>G: is the window in front?\n  G-->>C: yes, proceed\n  C->>A: SendInput at (-31910, -31955), off screen\n  C-->>U: \"click on btn-...\" exit 0, app got nothing\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp ui click\n  participant G as Foreground gate\n  participant A as Minimized app\n  U->>C: winapp ui click Go -a myapp\n  C->>A: bring window forward (stays minimized)\n  C->>G: is the window in front?\n  G->>A: 🆕 is its top-level window minimized?\n  G-->>C: ✏️ refuse: minimized\n  C-->>U: ✏️ \"is minimized ... run winapp ui focus -w <hwnd>\" exit 1, no input sent\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nWindows moves a minimized window far off screen, to about (-32000, -32000). Before this PR, `winapp ui click` on a minimized app aimed the mouse there, said the click worked, and exited 0, but the app got nothing. Now every command that sends real mouse, touch, pen or keyboard input first checks whether the app's window is minimized. If it is, the command sends nothing, exits 1, and prints the `winapp ui focus -w <hwnd>` command that brings the window back. Commands that don't need the window on screen, like `ui invoke`, keep working.\n</details>",
-        "kind": "full"
-      }
-    ],
-    "videos": [
-      {
-        "sha": "5c07ec157377979e156f80befc65522e29d54640",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: App minimized; winapp ui click Go reports a click at (-31910,-31955), exit 0; search shows Clicks: 0; ui focus restores it; click then lands (Clicks: 1)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps; winapp ui click Go refuses: window is minimized, no input sent, run winapp ui focus -w hwnd; after ui focus the click lands (Clicks: 1)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the MSIX winapp alias on main: false click success, Clicks: 0, then focus + click = 1](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 46 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the MSIX winapp alias on the PR: minimized refusal with ui focus hint, then focus + click = 1](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 40 s)](https://github.com/microsoft/winappCli/blob/8418ffa13a65f563f423b77f8781eec8b7e5fa5f/pr-1638/5c07ec1-52827515868/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "kind": "full"
       }
     ]

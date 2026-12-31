@@ -1,0 +1,134 @@
+{
+  "kind": "delta",
+  "previous_sha": "5c07ec157377979e156f80befc65522e29d54640",
+  "head_sha": "c8c514e8402323ef6bf5bd07332d7ac9897865ee",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "s_isWindowMinimized is still stubbed only inside RunWithMinimizedTargetAsync; shared test setup unchanged"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "restore advice still prints the raw handle (now possibly the drop window's), not its GA_ROOT top-level window"
+    }
+  ],
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F1",
+      "title": "Unit tests can fail on a busy dev desktop",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c8c514e8402323ef6bf5bd07332d7ac9897865ee/src/winapp-CLI/WinApp.Cli/Helpers/UiInjectionReporting.cs#L37",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 1
+    },
+    {
+      "id": "F2",
+      "previous_id": "F2",
+      "title": "The restore command can name a window ui focus won't restore",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/c8c514e8402323ef6bf5bd07332d7ac9897865ee/src/winapp-CLI/WinApp.Cli/Helpers/UiInjectionReporting.cs#L65",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "the main user-visible change (refusing input to a minimized window) is unchanged; the new drag case is shown in the recorded clip"
+    },
+    "code": {
+      "action": "carry",
+      "why": "same components; drag now also passes its drop window to the existing check"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "new AFTER clip of the drag-onto-a-minimized-window case added by the new commit"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "drag checks re-run on the new PR build"
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_round": "not run (no blocking findings, families agreed)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family pass on the delta"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family pass on the delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family pass on the delta"
+    }
+  ],
+  "surfaces": "skipped (delta-only re-check: one reviewer per family; the delta touches only an internal helper, one command's call sites and tests)",
+  "live_test": "done",
+  "reason": "AFTER only (main unchanged); the new commit changes ui drag's minimized-window check, re-tested on the portable exe",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 36.1,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Two-window WinForms app, Bin window minimized: winapp ui drag DragItem DropBin is refused naming the Bin window (exit 1); winapp ui focus -w <hwnd> restores it; the same drag then succeeds with the cursor on DropBin"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 6,
+    "writing": 3
+  },
+  "problems_hit": [
+    "FindWindow from the side user's exec returned 0 for the test window; used winapp ui list-windows --json to get the handle instead",
+    "The cropped terminal still (media/r1-after-term.png) is partly covered by the test app's window on the right, so the end of the refusal line is cut off; the clip shows the full text"
+  ],
+  "assumptions": [
+    "MSIX not re-tested: the new commit doesn't touch packaging, the manifest, install or the alias",
+    "BEFORE not re-run: main is unchanged since the last review",
+    "No annotated image: no previous finding was fixed and there is no new blocking finding",
+    "A Claude reviewer's minor note (the refusal says 'Target window' when it is the drop window) was dropped as a nit: the handle and the recovery command are correct, and the recovery works live"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

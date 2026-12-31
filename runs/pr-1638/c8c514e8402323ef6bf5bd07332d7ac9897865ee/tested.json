@@ -1,0 +1,7 @@
+[
+  { "check": "ui drag from a visible window onto a button in a minimized second window of the same app: refuses with 'HWND <drop window> is minimized ... run winapp ui focus -w <drop window>', exit 1, no input sent", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4; media/r1-after-term.png" },
+  { "check": "ui drag --json with the drop window minimized: error code foreground_not_target, message names the drop window, exit 1", "exe": "pass", "msix": "n/a", "evidence": "exec output on the PR build" },
+  { "check": "Suggested recovery: ui focus -w <drop window> restores it, then the same ui drag succeeds (exit 0)", "exe": "pass", "msix": "n/a", "evidence": "media/r1-after.mp4" },
+  { "check": "ui drag with the source window minimized is still refused (names the source window), exit 1", "exe": "pass", "msix": "n/a", "evidence": "exec output on the PR build" },
+  { "check": "No regression: ui drag between two visible windows, ui drag to a bare coordinate, and ui click all still work (exit 0)", "exe": "pass", "msix": "n/a", "evidence": "exec output on the PR build" }
+]
