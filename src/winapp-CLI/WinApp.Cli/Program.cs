@@ -4,6 +4,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Spectre.Console;
+using Spectre.Console.Rendering;
 using System.Text;
 using WinApp.Cli.Commands;
 using WinApp.Cli.ExecutionTargets.GuestAgent;
@@ -87,6 +88,11 @@ internal static class Program
             Console.OutputEncoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
             Console.InputEncoding = Encoding.UTF8;
         });
+
+        // Attach after the encoding change, which replaces the Console.Out writer that AnsiConsole captures on first use.
+        using var redirectedText = Console.IsOutputRedirected
+            ? new RenderHookScope(AnsiConsole.Console, new RedirectedTextHook())
+            : null;
 
         var loggingMode = ResolveLoggingMode(args);
         if (loggingMode.ConflictError is not null)

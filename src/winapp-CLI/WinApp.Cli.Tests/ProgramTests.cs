@@ -5,6 +5,7 @@ using Microsoft.Extensions.Logging;
 using WinApp.Cli;
 using WinApp.Cli.Commands;
 using WinApp.Cli.ExecutionTargets.Abstractions;
+using WinApp.Cli.Services.Performance;
 
 namespace WinApp.Cli.Tests;
 
@@ -234,6 +235,53 @@ public class ProgramMainTests
             "A --cli-schema request must succeed even when the parser recorded errors for other tokens.");
         Assert.IsTrue(stdout.Contains('{', StringComparison.Ordinal),
             $"--cli-schema must emit machine-readable JSON. Got: {stdout}");
+    }
+
+    [TestMethod]
+    public async Task RedirectedOutput_KeepsTextWholeAndSectionRulesAt80Columns()
+    {
+        var capture = new PerfCaptureDocument
+        {
+            Id = Guid.NewGuid().ToString("N"), Directory = _tempCacheDir, SessionName = "test",
+            Target = new(Environment.ProcessId, DateTime.UtcNow), State = "completed",
+            Frequency = 1000, ReadyQpc = 1000, StopQpc = 2000,
+            ProcessResources = new() { Samples = [new(1000, 10, 20, new(10, 20, 3, 4)), new(2000, 30, 40, new(30, 40, 4, 5))] },
+        };
+        capture.Save();
+
+        var (exitCode, stdout, stderr) = await UiCommandTests.RunQueryProcessAsync(
+            ["perf", "analyze", _tempCacheDir, "--view", "resources"]);
+
+        Assert.AreEqual(0, exitCode, stderr);
+        var lines = stdout.Split(Environment.NewLine);
+        Assert.Contains("Counters cover the bound process only. One-second sampling can miss spikes; CPU spans observed samples, not the entire startup. Timeline CPU values are cumulative since process creation.", lines);
+        var rules = lines.Where(line => line.StartsWith("──", StringComparison.Ordinal)).ToArray();
+        Assert.IsNotEmpty(rules, stdout);
+        Assert.IsTrue(rules.All(line => line.Length == 80), stdout);
+    }
+
+    [TestMethod]
+    public async Task RedirectedLogLine_StaysWhole()
+    {
+        var project = Directory.CreateDirectory(Path.Combine(_tempCacheDir, new string('a', 80))).FullName;
+        var manifest = Path.Combine(project, "Package.appxmanifest");
+        await File.WriteAllTextAsync(manifest, "");
+
+        var (exitCode, stdout, stderr) = await UiCommandTests.RunQueryProcessAsync(
+            ["manifest", "generate", project, "--if-exists", "overwrite"]);
+
+        Assert.AreEqual(0, exitCode, stderr);
+        Assert.IsTrue(stdout.Split(Environment.NewLine).Any(line => line.EndsWith($"Overwriting existing manifest file: {manifest}", StringComparison.Ordinal)), stdout);
+    }
+
+    [TestMethod]
+    public async Task RedirectedHelp_KeepsPanelsAndDescriptionAt80Columns()
+    {
+        var (exitCode, stdout, stderr) = await UiCommandTests.RunQueryProcessAsync(["--help"]);
+
+        Assert.AreEqual(0, exitCode, stderr);
+        Assert.AreEqual(80, stdout.Split(Environment.NewLine).Max(line => line.Length), stdout);
+        Assert.Contains("╭", stdout);
     }
 }
 
