@@ -102,6 +102,7 @@ internal class AppLauncherService(ILogger<AppLauncherService> logger) : IAppLaun
             // The app can outlive winapp, so its output can't go to pipes winapp owns, and it can't
             // inherit the caller's pipes, or a script capturing winapp's output waits for the app to exit.
             psi.CreateNoWindow = true;
+            psi.FileName = Path.GetFullPath(exePath);
             process = OutlivingProcess.StartDiscardingOutput(psi);
         }
         else

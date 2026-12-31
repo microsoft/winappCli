@@ -541,7 +541,29 @@ public class AppLauncherServiceTests
         }
         finally
         {
-            try { workingDir.Delete(recursive: true); } catch { /* best-effort cleanup */ }
+            try { workingDir.Delete(recursive: true); } catch (IOException) { /* best-effort cleanup */ }
+        }
+    }
+
+    [TestMethod]
+    [DoNotParallelize]
+    public async Task LaunchExecutable_SuppressMode_AcceptsPathWithoutDrive()
+    {
+        var cmd = TestPaths.SystemExecutable("cmd.exe");
+        var withoutDrive = cmd[Path.GetPathRoot(cmd)!.TrimEnd('\\').Length..];
+        var originalDirectory = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = Environment.SystemDirectory;
+            using var launched = _service.LaunchExecutable(withoutDrive, "/c exit 3", null, LaunchStdioMode.Suppress);
+
+            using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            await launched.WaitForExitAsync(cts.Token);
+            Assert.AreEqual(3, launched.ExitCode);
+        }
+        finally
+        {
+            Environment.CurrentDirectory = originalDirectory;
         }
     }
 
