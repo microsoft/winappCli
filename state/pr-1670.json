@@ -1,0 +1,26 @@
+{
+  "number": 1670,
+  "title": "Fall back to Windows PowerShell Appx cmdlets on 0x80073D19 (secondary logon)",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1670",
+  "headSha": "51e6bd64921fdf38648e20ee3286b75c76942e74",
+  "ciMode": "full",
+  "ciReason": "run 52900894520 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8261038937"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `51e6bd6` (code review plus a live before → after test on a throwaway GitHub runner), started 17:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
