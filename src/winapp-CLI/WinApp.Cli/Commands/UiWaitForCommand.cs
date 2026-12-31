@@ -305,7 +305,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 {
                     var source = property ?? "value";
                     var actual = FormatValueForError(lastValue);
-                    var expectation = contains ? $"expected to contain \"{value}\"" : $"expected \"{value}\"";
+                    var expected = FormatValueForError(value);
+                    var expectation = contains ? $"expected to contain {expected}" : $"expected {expected}";
                     logger.LogError("'{Selector}' found, but its {Source} was {Actual} ({Expectation}) after {Timeout}ms",
                         selectorStr, source, actual, expectation, timeout);
                 }
@@ -344,10 +345,18 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
 
             var singleLine = value.Replace("\r", "\\r", StringComparison.Ordinal)
                                   .Replace("\n", "\\n", StringComparison.Ordinal);
-            var bounded = singleLine.Length > MaxErrorValueLength
-                ? string.Concat(singleLine.AsSpan(0, MaxErrorValueLength), "...")
-                : singleLine;
-            return $"\"{bounded}\"";
+            if (singleLine.Length > MaxErrorValueLength)
+            {
+                var truncateLength = MaxErrorValueLength;
+                if (char.IsHighSurrogate(singleLine[truncateLength - 1]))
+                {
+                    truncateLength--;
+                }
+
+                return $"\"{string.Concat(singleLine.AsSpan(0, truncateLength), "...")}\"";
+            }
+
+            return $"\"{singleLine}\"";
         }
     }
 }

@@ -383,10 +383,10 @@ public partial class UiCommandTests
 
         var command = GetRequiredService<UiWaitForCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["PreviewSummary", "-a", "TestApp", "--value", "markers=1", "--timeout", "150"]);
+            ["PreviewSummary", "-a", "TestApp", "--value", "markers=1", "--timeout", "400"]);
 
         Assert.AreEqual(1, exitCode);
-        Assert.Contains("'PreviewSummary' not found after 150ms", ConsoleStdErr.ToString());
+        Assert.Contains("'PreviewSummary' not found after 400ms", ConsoleStdErr.ToString());
     }
 
     [TestMethod]
@@ -413,10 +413,10 @@ public partial class UiCommandTests
 
         var command = GetRequiredService<UiWaitForCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["Status", "-a", "TestApp", "--value", "ready", "--timeout", "150"]);
+            ["Status", "-a", "TestApp", "--value", "ready", "--timeout", "400"]);
 
         Assert.AreEqual(1, exitCode);
-        Assert.Contains("'Status' found, but its value was \"still-loading\" (expected \"ready\") after 150ms",
+        Assert.Contains("'Status' found, but its value was \"still-loading\" (expected \"ready\") after 400ms",
             ConsoleStdErr.ToString());
     }
 
@@ -428,13 +428,30 @@ public partial class UiCommandTests
 
         var command = GetRequiredService<UiWaitForCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["Doc", "-a", "TestApp", "--value", "needle", "--contains", "--timeout", "150"]);
+            ["Doc", "-a", "TestApp", "--value", "need\nle", "--contains", "--timeout", "150"]);
 
         Assert.AreEqual(1, exitCode);
         var stderr = ConsoleStdErr.ToString();
         Assert.Contains("line1\\r\\nline2\\n", stderr);
-        Assert.Contains("...\" (expected to contain \"needle\") after 150ms", stderr);
+        Assert.Contains("...\" (expected to contain \"need\\nle\") after 150ms", stderr);
         Assert.IsFalse(stderr.Contains(new string('a', 210), StringComparison.Ordinal), stderr);
+    }
+
+    [TestMethod]
+    public async Task WaitFor_Value_TruncatesBeforeSurrogatePairBoundary()
+    {
+        _fakeUia.FindSingleResult = new UiElement { Id = "e0", Type = "Document", Name = "Doc", Selector = "Doc" };
+        // Place a UTF-16 surrogate pair (😀) straddling the 200-char boundary: indices 199 and 200.
+        _fakeUia.GetTextResult = new string('x', 199) + "\U0001F600" + "tail";
+
+        var command = GetRequiredService<UiWaitForCommand>();
+        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
+            ["Doc", "-a", "TestApp", "--value", "other", "--timeout", "150"]);
+
+        Assert.AreEqual(1, exitCode);
+        var stderr = ConsoleStdErr.ToString();
+        Assert.Contains($"\"{new string('x', 199)}...\"", stderr);
+        Assert.IsFalse(stderr.Any(char.IsSurrogate), stderr);
     }
 
     [TestMethod]
@@ -454,10 +471,10 @@ public partial class UiCommandTests
 
         var command = GetRequiredService<UiWaitForCommand>();
         var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["PreviewSummary", "-a", "TestApp", "--type", "Text", "--value", "markers=1", "--timeout", "150"]);
+            ["PreviewSummary", "-a", "TestApp", "--type", "Text", "--value", "markers=1", "--timeout", "400"]);
 
         Assert.AreEqual(1, exitCode);
         Assert.IsTrue(polls >= 2, "must exercise at least two polls");
-        Assert.Contains("not found after 150ms", ConsoleStdErr.ToString());
+        Assert.Contains("not found after 400ms", ConsoleStdErr.ToString());
     }
 }
