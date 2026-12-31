@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1563",
   "headSha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
   "ciMode": "full",
-  "ciReason": "reviewed already",
+  "ciReason": "run 52708079723 completed/success - CI green",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -34,7 +34,7 @@
       "sha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
       "kind": "delta",
       "mode": "full",
-      "status": "done",
+      "status": "replaced",
       "startedAt": "2026-12-30T08:37:07.0972710Z",
       "finishedAt": "2026-12-30T08:43:04.8731759Z",
       "runDir": null,
@@ -170,8 +170,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "🔁 **Re-checking `52ceed3`** (changes since `c272611`), started 18:17 UTC. This comment is replaced when it's done.",
+  "aiLabelKey": "reviewing",
   "carry": {
     "videos": [
       {
