@@ -477,12 +477,16 @@ function New-MemoryText($prevRecord, [string]$commentMd, $tested, $meta, $openFi
     [void]$sb.AppendLine("`n## Open findings (use these ids in previous_findings_status and previous_id)")
     foreach ($f in @($openFindings)) { [void]$sb.AppendLine("- F$($f.n) · $($f.severity) · $($f.title)") }
   }
-  if ($carry -is [Collections.IDictionary] -and $carry.Count) {
-    [void]$sb.AppendLine("`n## Sections in the current comment (the worker carries these into your comment unless you regenerate or drop them)")
-    foreach ($k in $script:CarryKeys.Keys) {
-      $e = @($carry[$k] | Where-Object { $_ }) | Select-Object -First 1
-      if ($e) { [void]$sb.AppendLine("- ``$k``: $(($script:CarryKeys[$k].heading -replace '^#### ', '')) (from ``$(Get-Short $e.sha)``)") }
-    }
+  if (-not ($carry -is [Collections.IDictionary])) { $carry = @{} }
+  [void]$sb.AppendLine("`n## Sections in the current comment (the worker carries these into your comment unless you regenerate or drop them)")
+  foreach ($k in $script:CarryKeys.Keys) {
+    $e = @(if ($carry.Contains($k)) { $carry[$k] | Where-Object { $_ } }) | Select-Object -First 1
+    $name = $script:CarryKeys[$k].heading -replace '^#### ', ''
+    # Sections added to the layout after the earlier review: there is nothing to carry, so the re-check must write them.
+    if (-not $e -and $k -eq 'surface') { [void]$sb.AppendLine("- ``$k``: $name · **missing: regenerate it** (required in every comment; there is nothing to carry)"); continue }
+    if (-not $e) { continue }
+    $gap = if ($k -eq 'code' -and "$($e.md)" -notmatch '\*\*How it works now\*\*') { ' · **has no How it works now bullets: regenerate this section**' } else { '' }
+    [void]$sb.AppendLine("- ``$k``: $name (from ``$(Get-Short $e.sha)``)$gap")
   }
   if ($tested) {
     [void]$sb.AppendLine("`n## What was tested")
