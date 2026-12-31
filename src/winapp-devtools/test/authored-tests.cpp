@@ -909,6 +909,25 @@ static void Test_EditedSourceKeepsUntouchedDeclarations()
     build({ "<Grid>", "<Border/>", b, "<!-- end -->", c, "</Grid>" }, { 3, 5 });
     write(sourcePath, join({ "<Grid>", "<!--", b, "<!-- end -->", c, "</Grid>" }));
     Check(shown(3) == 0, "an opened comment that pairs with a later end hides what it covers");
+    build({ "<Grid>", a, "<![CDATA[]]>", b, "</Grid>" }, { 2, 4 });
+    write(sourcePath, join({ "<Grid><![CDATA[", a, "<![CDATA[]]>", b, "</Grid>" }));
+    Check(shown(2) == 0, "a declaration that is now CDATA text is hidden");
+    write(sourcePath, join({ "<Grid><![CDATA[ <!-- ]]>", a, "<![CDATA[]]>", b, "</Grid>" }));
+    Check(shown(2) == 2, "a comment mark inside CDATA text opens nothing");
+
+    build({ "<Grid>", a, "</Grid>" }, { 2 });
+    write(sourcePath, "<Grid>\n\r" + a + "\n</Grid>\n");
+    Check(shown(2) == 3, "a carriage return on its own counts as a line");
+    write(sourcePath, "<Grid>\r\n" + a + "\r\n</Grid>\r\n");
+    Check(shown(2) == 2, "changing the line endings hides nothing");
+
+    // The same tag is another type once its prefix means another namespace.
+    const std::string local = "<local:TextBlock Text='L'/>";
+    build({ "<Grid xmlns:local='using:Old'>", local, a, "</Grid>" }, { 2, 3 });
+    write(sourcePath, join({ "<Grid xmlns:local='using:New'>", local, a, "</Grid>" }));
+    Check(shown(2) == 0 && shown(3) == 3, "changing a prefix's namespace hides only the declarations that use it");
+    write(sourcePath, join({ "<Grid xmlns:local='using:Old' xmlns:more='using:More'>", local, a, "</Grid>" }));
+    Check(shown(2) == 2 && shown(3) == 3, "adding a prefix hides nothing below it");
 
     // Identical lines: the file alone can't tell which copy the running element came from.
     build({ "<Grid>", a, a, c, "</Grid>" }, { 2, 3, 4 });
@@ -921,6 +940,12 @@ static void Test_EditedSourceKeepsUntouchedDeclarations()
     Check(shown(2) == 0 && shown(4) == 0, "the copy left after two edits is not assumed to be the last one");
     write(sourcePath, join({ "<Grid>", b, a, "</Grid>" }));
     Check(shown(2) == 0 && shown(4) == 0, "nor the first one");
+    build({ "<Grid>", a, a, a, c, "</Grid>" }, { 2, 3, 4, 5 });
+    write(sourcePath, join({ "<Grid>", a, a, c, "<Border/>", "</Grid>" }));
+    Check(shown(2) == 0 && shown(3) == 0 && shown(4) == 0, "a deleted copy is not shown at the line of the next one");
+    build({ "<Grid>", a, b, "  " + a, "</Grid>" }, { 2, 3 });
+    write(sourcePath, join({ "<Grid>", a, "</Grid>" }));
+    Check(shown(2) == 0, "a copy that differs only in indentation counts as a copy");
 
     // Likely source also reports its parent's line, which the caller compares with the parent's own.
     const std::string likely = "\"attribution\":\"likely\",\"evidence\":\"Compiler artifacts are missing.\",";

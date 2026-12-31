@@ -16,6 +16,7 @@
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "DevToolsAuthored.h"
@@ -38,8 +39,9 @@ struct SourceEdit
 {
     bool same = false;
     size_t before = 0, after = 0;       // unchanged lines at the start and at the end
-    bool afterReadsTheSame = false;     // the edit does not put the unchanged end inside a comment, or take it out of one
-    std::vector<std::wstring> changed;  // the lines on disk between them
+    bool afterReadsTheSame = false;     // the edit does not put the unchanged end inside a comment or CDATA, or take it out
+    std::vector<std::wstring> lines;    // the file on disk
+    std::set<std::wstring> rebound;     // namespace prefixes that can mean more than one namespace; "" is the default one
 };
 struct SourceStamp { unsigned long long write = 0, size = 0; std::shared_ptr<const SourceEdit> edit; };
 struct CoordinateFile
@@ -235,21 +237,56 @@ bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::ws
     if (contentHash) *contentHash = DevToolsContentHash(text);
     out->clear();
     std::wstring cur;
-    for (wchar_t c : text) {
-        if (c == L'\n') { out->push_back(cur); cur.clear(); }
-        else if (c != L'\r') cur.push_back(c);
+    for (size_t i = 0; i < text.size(); ++i) {
+        // A carriage return on its own ends a line too, as it does for the XAML compiler.
+        if (text[i] == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n') continue;
+        if (text[i] == L'\n' || text[i] == L'\r') { out->push_back(cur); cur.clear(); }
+        else cur.push_back(text[i]);
     }
     out->push_back(cur);
     return true;
 }
 
-bool EndsInsideComment(const std::vector<std::wstring>& lines, size_t count)
+// The first `count` lines without their comments, CDATA text and processing instructions. `until` receives what ends the
+// one they stop inside, or nothing.
+std::wstring MarkupOnly(const std::vector<std::wstring>& lines, size_t count, std::wstring* until)
 {
-    bool inside = false;
-    for (size_t i = 0; i < count; ++i)
-        for (size_t at = 0; (at = lines[i].find(inside ? L"-->" : L"<!--", at)) != std::wstring::npos; inside = !inside)
-            at += inside ? 3 : 4;
-    return inside;
+    std::wstring markup;
+    until->clear();
+    for (size_t i = 0; i < count; ++i) {
+        const std::wstring& l = lines[i];
+        for (size_t at = 0; at < l.size(); ) {
+            if (!until->empty()) {
+                const size_t end = l.find(*until, at);
+                if (end == std::wstring::npos) break;
+                at = end + until->size();
+                until->clear();
+            }
+            else if (l.compare(at, 4, L"<!--") == 0) { *until = L"-->"; at += 4; }
+            else if (l.compare(at, 9, L"<![CDATA[") == 0) { *until = L"]]>"; at += 9; }
+            else if (l.compare(at, 2, L"<?") == 0) { *until = L"?>"; at += 2; }
+            else markup += l[at++];
+        }
+        markup += L'\n';
+    }
+    return markup;
+}
+
+// Adds every namespace that `markup` gives each prefix.
+void CollectNamespaces(const std::wstring& markup, std::map<std::wstring, std::set<std::wstring>>* namespaces)
+{
+    for (size_t at = 0; (at = markup.find(L"xmlns", at)) != std::wstring::npos; ) {
+        at += 5;
+        const size_t nameEnd = markup.find_first_of(L"= \t\n", at);
+        const size_t open = markup.find_first_not_of(L"= \t\n", nameEnd);
+        if (open == std::wstring::npos) return;
+        if (markup[open] != L'"' && markup[open] != L'\'') continue;
+        const size_t close = markup.find(markup[open], open + 1);
+        if (close == std::wstring::npos) return;
+        const size_t name = markup[at] == L':' ? at + 1 : at;
+        (*namespaces)[markup.substr(name, nameEnd - name)].insert(markup.substr(open + 1, close - open - 1));
+        at = close;
+    }
 }
 
 SourceEdit CompareWithBuild(const CoordinateFile& file, const std::vector<std::wstring>& lines, const std::wstring& hash)
@@ -267,10 +304,30 @@ SourceEdit CompareWithBuild(const CoordinateFile& file, const std::vector<std::w
         edit.before -= shared;
         edit.after -= shared;
     }
-    const size_t end = lines.size() - edit.after;
-    edit.afterReadsTheSame = EndsInsideComment(built, built.size() - edit.after) == EndsInsideComment(lines, end);
-    edit.changed.assign(lines.begin() + edit.before, lines.begin() + end);
+    std::wstring builtUntil, until;
+    MarkupOnly(built, built.size() - edit.after, &builtUntil);
+    MarkupOnly(lines, lines.size() - edit.after, &until);
+    edit.afterReadsTheSame = builtUntil == until;
+    std::map<std::wstring, std::set<std::wstring>> namespaces;
+    CollectNamespaces(MarkupOnly(built, built.size(), &until), &namespaces);
+    CollectNamespaces(MarkupOnly(lines, lines.size(), &until), &namespaces);
+    for (const auto& prefix : namespaces)
+        if (prefix.second.size() > 1) edit.rebound.insert(prefix.first);
+    edit.lines = lines;
     return edit;
+}
+
+// Whether a copy of `declaration`, however indented, is at least partly in lines `from` to `to` of `lines`.
+bool HasCopyTouching(const std::vector<std::wstring>& lines, size_t from, size_t to, const std::vector<std::wstring>& declaration)
+{
+    const auto trimmed = [](std::wstring_view text) {
+        const size_t start = text.find_first_not_of(L" \t");
+        return start == std::wstring_view::npos ? std::wstring_view() : text.substr(start, text.find_last_not_of(L" \t") + 1 - start);
+    };
+    const size_t reach = declaration.size() - 1;
+    const auto end = lines.begin() + (std::min)(to + reach, lines.size());
+    return std::search(lines.begin() + (from > reach ? from - reach : 0), end, declaration.begin(), declaration.end(),
+        [&](const std::wstring& a, const std::wstring& b) { return trimmed(a) == trimmed(b); }) != end;
 }
 
 // Where the built lines `line` to `endLine` are on disk now, or 0 when that is not certain.
@@ -279,19 +336,19 @@ unsigned int CurrentLine(const CoordinateFile& file, const SourceEdit& edit, uns
     if (edit.same) return line;
     const auto& built = file.builtLines;
     if (line == 0 || endLine < line || endLine > built.size()) return 0;
-    const size_t afterStart = built.size() - edit.after;
+    const size_t afterStart = built.size() - edit.after, shownAfterStart = edit.lines.size() - edit.after;
     const bool isBefore = endLine <= edit.before;
     if (!isBefore && (line <= afterStart || !edit.afterReadsTheSame)) return 0;
-    // The lines from the edit to the declaration must not also be among the edited ones: after several edits, the copy
-    // that is left could be the other one.
-    const auto from = built.begin() + (isBefore ? line - 1 : afterStart);
-    const auto to = built.begin() + (isBefore ? edit.before : endLine);
-    const auto changedEnd = built.begin() + afterStart;
-    if (std::search(built.begin() + edit.before, changedEnd, from, to) != changedEnd ||
-        std::search(edit.changed.begin(), edit.changed.end(), from, to) != edit.changed.end()) return 0;
-    return isBefore ? line : static_cast<unsigned int>(line - afterStart + edit.before + edit.changed.size());
+    // With a copy among the edited lines, the one that is left could be the other one.
+    const std::vector<std::wstring> declaration(built.begin() + (line - 1), built.begin() + endLine);
+    if (HasCopyTouching(built, edit.before, afterStart, declaration) ||
+        HasCopyTouching(edit.lines, edit.before, shownAfterStart, declaration)) return 0;
+    // The same tag names another type once its prefix means another namespace.
+    for (const auto& prefix : edit.rebound)
+        for (const auto& text : declaration)
+            if (prefix.empty() || text.find(prefix + L":") != std::wstring::npos) return 0;
+    return isBefore ? line : static_cast<unsigned int>(line - afterStart + shownAfterStart);
 }
-
 const CachedFile& GetFile(const std::wstring& path)
 {
     {
