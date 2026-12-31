@@ -1,0 +1,133 @@
+{
+  "verdict": "no-blocking-findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Focus check can stop typing when reading focus is denied",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/55d4ae75f8ef8720c46e1c0a1ccf04c011d47481/src/winapp-CLI/WinApp.UIAutomation/Services/UiAutomationService.cs#L1182",
+      "raised_by": "gemini",
+      "confirmed_by": [
+        "claude",
+        "gpt"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "dropped_findings": [
+    "GPT: focus check could pass while the old control still gets the keys (disputed by Claude and Gemini; the live test showed keys landing in the named control)"
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "claude-opus-5.5",
+    "surfaces": "claude-opus-5.5",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "surfaces": [
+    "security",
+    "cli-ux",
+    "ship-surfaces"
+  ],
+  "subagents_launched": 9,
+  "live_test": "done",
+  "reason": "Ran ui send-keys --target with each side's own build (portable exe and MSIX alias) against a WinForms test window, the WinUI sample and Character Map",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 36.2,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "send-keys --target MainBox reports Posted, but get-value MainBox prints an empty line; send-keys --target TrapBox reports Posted and the text lands in MainBox"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 29.5,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "send-keys --target MainBox types hi (get-value prints hi); send-keys --target TrapBox types nothing and prints the 'Typed nothing' error"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 21.1,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "Same three commands with the main MSIX alias: same wrong-control behavior as portable"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 21.7,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "Same three commands with the PR MSIX alias: MainBox gets hi, TrapBox fails with the 'Typed nothing' message"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 2,
+    "breaking": 1
+  },
+  "minutes_by_phase": {
+    "review": 15,
+    "live_test": 40,
+    "writing": 10
+  },
+  "problems_hit": [
+    "Start-Process -WindowStyle Hidden on the PowerShell host also hid the WinForms window; switched to powershell -WindowStyle Hidden inside the argument list",
+    "On main, get-value MainBox printed an empty line and the later TrapBox command typed into MainBox, so the final main screenshot shows 'hi' in MainBox from the wrong command",
+    "First render of the annotated image failed: the OCR regex 'get.value MainBox' did not match; fixed the regexes from the OCR output and the second render passed",
+    "Could not reproduce the minor finding (elevated window holding focus): side users have no admin path"
+  ],
+  "assumptions": [
+    "A PowerShell WinForms window (MainBox, OtherBox, and a TrapBox that hands focus back to a button) stood in for the WinForms app described in the PR",
+    "The WinUI sample ran unpackaged and self-contained, because a secondary logon can't deploy the Windows App Runtime packages (0x80073D19); this change does not depend on packaging",
+    "send-keys and get-value ran from each side's own build, because the PR changes winapp ui; -a 'SendKeys Test' matched the window title",
+    "x64 runner only; the PR author saw the Character Map race on ARM64, and it did not show here (5/5 on both builds)"
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 1,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": [
+      "Character Map repro on main: run 2 saw the text lost in 9 of 10 tries (exe) and in the MSIX run; run 1 saw main type correctly 5 of 5 on x64"
+    ]
+  }
+}
