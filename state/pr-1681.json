@@ -1,0 +1,26 @@
+{
+  "number": 1681,
+  "title": "DevTools refuses Infinity for MinWidth and other sizes instead of crashing the app",
+  "author": "nmetulev",
+  "url": "https://github.com/microsoft/winappCli/pull/1681",
+  "headSha": "f1f8a179b2b8844c4c38577969a99366c8009d10",
+  "ciMode": null,
+  "ciReason": "run 53018127285 in_progress - CI not finished",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8262546559"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · ⏳ Waiting for CI\n\nI'll review `f1f8a17` once the **Build and Package** CI run finishes for it.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "waiting"
+}
