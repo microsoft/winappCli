@@ -133,6 +133,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 var selector = UiQueryOptions.Parse(parseResult, selectorParser, selectorArg);
                 var sw = Stopwatch.StartNew();
                 string? incomplete = null;
+                bool elementFound = false;
+                string? lastValue = null;
 
                 while (sw.ElapsedMilliseconds < timeout)
                 {
@@ -217,6 +219,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                             {
                                 // The matched identity can disappear between lookup and the value read.
                                 // Resolve the full query again, rather than reading a replacement by name.
+                                elementFound = false;
+                                lastValue = null;
                                 await pollDelay.DelayAsync(100, cancellationToken);
                                 continue;
                             }
@@ -247,6 +251,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                                 return 0;
                             }
                             // Value doesn't match yet — keep polling
+                            elementFound = true;
+                            lastValue = currentValue;
                         }
                         else
                         {
@@ -269,6 +275,11 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                             return 0;
                         }
                     }
+                    else
+                    {
+                        elementFound = false;
+                        lastValue = null;
+                    }
 
                     await pollDelay.DelayAsync(100, cancellationToken);
                 }
@@ -289,6 +300,15 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 {
                     logger.LogError("Could not tell whether '{Selector}' is {State} after {Elapsed}ms: {Reason}",
                         selectorStr, gone ? "gone" : "there", sw.ElapsedMilliseconds, incomplete);
+                }
+                else if (elementFound && value is not null)
+                {
+                    var source = property ?? "value";
+                    var actual = FormatValueForError(lastValue);
+                    var expected = FormatValueForError(value);
+                    var expectation = contains ? $"expected to contain {expected}" : $"expected {expected}";
+                    logger.LogError("'{Selector}' found, but its {Source} was {Actual} ({Expectation}) after {Timeout}ms",
+                        selectorStr, source, actual, expectation, timeout);
                 }
                 else
                 {
@@ -312,6 +332,31 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 UiErrors.GenericError(logger, ex, json, parseResult.InvocationConfiguration.Error);
                 return 1;
             }
+        }
+
+        private const int MaxErrorValueLength = 200;
+
+        private static string FormatValueForError(string? value)
+        {
+            if (value is null)
+            {
+                return "(none)";
+            }
+
+            var singleLine = value.Replace("\r", "\\r", StringComparison.Ordinal)
+                                  .Replace("\n", "\\n", StringComparison.Ordinal);
+            if (singleLine.Length > MaxErrorValueLength)
+            {
+                var truncateLength = MaxErrorValueLength;
+                if (char.IsHighSurrogate(singleLine[truncateLength - 1]))
+                {
+                    truncateLength--;
+                }
+
+                return $"\"{string.Concat(singleLine.AsSpan(0, truncateLength), "...")}\"";
+            }
+
+            return $"\"{singleLine}\"";
         }
     }
 }
