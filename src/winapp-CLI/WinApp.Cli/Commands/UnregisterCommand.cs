@@ -113,6 +113,73 @@ internal partial class UnregisterCommand : Command, IShortDescription, ITargetAw
         IAnsiConsole ansiConsole,
         ILogger<UnregisterCommand> logger) : AsynchronousCommandLineAction
     {
+        private const string MauiPlaceholderName = "maui-package-name-placeholder";
+
+        private sealed record BuiltManifestKey(string PackageName, string Publisher)
+        {
+            public bool Equals(BuiltManifestKey? other) =>
+                other is not null
+                && string.Equals(PackageName, other.PackageName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(Publisher, other.Publisher, StringComparison.OrdinalIgnoreCase);
+
+            public override int GetHashCode() =>
+                HashCode.Combine(
+                    StringComparer.OrdinalIgnoreCase.GetHashCode(PackageName),
+                    StringComparer.OrdinalIgnoreCase.GetHashCode(Publisher));
+        }
+
+        /// <summary>The generated manifests under the project's bin folder, one per (package name, publisher).</summary>
+        private static async Task<(Dictionary<BuiltManifestKey, FileInfo>? Manifests, string? Error)> FindBuiltManifestsAsync(string appDirectory, CancellationToken cancellationToken)
+        {
+            var manifests = new Dictionary<BuiltManifestKey, FileInfo>();
+            var bin = new DirectoryInfo(Path.Combine(appDirectory, "bin"));
+            if (!bin.Exists)
+            {
+                return (manifests, null);
+            }
+
+            var options = new EnumerationOptions { RecurseSubdirectories = true, MatchCasing = MatchCasing.CaseInsensitive };
+            IEnumerable<FileInfo> files;
+            try
+            {
+                files = bin.EnumerateFiles("AppxManifest.xml", options).ToList();
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return (null, $"Failed to scan '{bin.FullName}' for manifests: {ex.Message}");
+            }
+
+            foreach (var file in files)
+            {
+                if (IsStagedCopyAlongsideBuildManifest(file))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    var content = await File.ReadAllTextAsync(file.FullName, Encoding.UTF8, cancellationToken);
+                    var identity = MsixService.ParseAppxManifestAsync(content);
+                    manifests.TryAdd(new BuiltManifestKey(identity.PackageName, identity.Publisher), file);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    return (null, $"Failed to read manifest '{file.FullName}': {ex.Message}");
+                }
+            }
+
+            return (manifests, null);
+        }
+
+        private static bool IsStagedCopyAlongsideBuildManifest(FileInfo file)
+        {
+            var dir = file.Directory;
+            return dir is not null
+                && dir.Name.Equals("AppX", StringComparison.OrdinalIgnoreCase)
+                && dir.Parent is { } parent
+                && parent.EnumerateFiles("AppxManifest.xml", new EnumerationOptions { MatchCasing = MatchCasing.CaseInsensitive }).Any();
+        }
+
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
             var input = parseResult.GetValue(InputArgument);
@@ -264,6 +331,57 @@ internal partial class UnregisterCommand : Command, IShortDescription, ITargetAw
 
                 var appDirectory = isFolder ? input.FullName : input.DirectoryName!;
                 manifest = ManifestHelper.FindManifest(appDirectory);
+                var fromBuiltManifest = false;
+                var mauiManifest = new FileInfo(Path.Combine(appDirectory, "Platforms", "Windows", "Package.appxmanifest"));
+                if (!manifest.Exists && mauiManifest.Exists)
+                {
+                    // MAUI fills in the identity at build time, so prefer the manifest the build generated.
+                    var (built, builtError) = await FindBuiltManifestsAsync(appDirectory, cancellationToken);
+                    if (builtError is not null)
+                    {
+                        return FailWith(builtError, isJson);
+                    }
+
+                    if (built!.Count > 1)
+                    {
+                        var packageDescriptions = built.Keys.Select(k =>
+                            built.Keys.Count(other => string.Equals(other.PackageName, k.PackageName, StringComparison.OrdinalIgnoreCase)) > 1
+                                ? $"{k.PackageName} ({k.Publisher})"
+                                : k.PackageName);
+                        return FailWith(
+                            $"The build output under '{appDirectory}' holds manifests for more than one package ({string.Join(", ", packageDescriptions)}). Pass --manifest instead of an input.",
+                            isJson);
+                    }
+
+                    if (built.Count == 1)
+                    {
+                        manifest = built.Values.First();
+                        fromBuiltManifest = true;
+                    }
+                    else
+                    {
+                        string mauiContent;
+                        try
+                        {
+                            mauiContent = await File.ReadAllTextAsync(mauiManifest.FullName, Encoding.UTF8, cancellationToken);
+                        }
+                        catch (Exception ex) when (ex is not OperationCanceledException)
+                        {
+                            return FailWith($"Failed to read manifest '{mauiManifest.FullName}': {ex.Message}", isJson);
+                        }
+
+                        if (!mauiContent.Contains(MauiPlaceholderName, StringComparison.Ordinal))
+                        {
+                            manifest = mauiManifest;
+                        }
+                        else
+                        {
+                            return FailWith(
+                                $"No built manifest found under '{appDirectory}'. '{mauiManifest.Name}' only holds a placeholder package name until the app is built. Build the project first, or pass --manifest.",
+                                isJson);
+                        }
+                    }
+                }
                 if (!manifest.Exists && isFolder)
                 {
                     // Same fallback as `run <folder>`: a build-output folder can use the manifest in the current directory.
@@ -281,6 +399,10 @@ internal partial class UnregisterCommand : Command, IShortDescription, ITargetAw
                 if (isFolder)
                 {
                     owners.AddRange(Directory.EnumerateFiles(appDirectory, "*.csproj").Concat(Directory.EnumerateFiles(appDirectory, "*.vcxproj")));
+                }
+                if (fromBuiltManifest && manifest.DirectoryName is { Length: > 0 } builtManifestDirectory)
+                {
+                    owners.Add(builtManifestDirectory);
                 }
                 trustedRoots.Add(appDirectory);
                 input = null;
