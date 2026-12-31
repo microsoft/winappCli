@@ -1,0 +1,127 @@
+{
+  "verdict": "changes requested",
+  "blocking": 1,
+  "nonBlocking": 0,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "The new line is missing when the app's package name changed since the last run",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/17750ef2e874a701f5f654ae83492582980c9be6/src/winapp-CLI/WinApp.Cli/Services/MsixService.Identity.cs#L305",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "skipped (only a private helper and an extra error line; no new command, option, config key or output field)",
+    "surfaces": "claude-opus-5.5",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-round-gemini": "gemini-4-neon"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces not applicable: no docs, samples or packaging changed)",
+  "subagents_launched": 7,
+  "live_test": "done",
+  "reason": "Portable exe before/after with a folder-mode app whose manifest needs a missing framework; MSIX alias run on both sides (the MSIX winapp can't deploy packages on this runner, so only the removal-refused path was reachable).",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 22.7,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "RvDemoApp installed: True -> winapp run .\\app --no-launch fails with the missing-framework error and no extra line -> RvDemoApp installed: False"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 30.9,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "RvDemoApp installed: True -> winapp run .\\app --no-launch fails with the same error plus 'The previous version of the app was removed before this failed...' -> RvDemoApp installed: False"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 25.8,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "MSIX alias: removal refused (0x80073D19), registration fails, no extra line, RvDemoApp installed: True"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 25.3,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "MSIX alias: same as main by design: removal refused, registration fails, no extra line (correct since nothing was removed), RvDemoApp installed: True"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    },
+    {
+      "file": "media/r2-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 10,
+    "live test": 35,
+    "writing": 8
+  },
+  "problems_hit": [
+    "MSIX-installed winapp gets 0x80073D19 from every package deployment call on this runner (main and PR), so MSIX could only exercise the removal-refused path; registrations for the MSIX clips were prepared with the portable exe",
+    "First recording take missed the start; re-recorded with a 6 s wait after starting the recorder",
+    "term-show runs each line with '2>&1', which breaks 'if' statements; used pipelines instead",
+    "First finding-1 render used the wrong 'BEFORE · main' label; fixed the spec (work/finding-1b.json) and re-rendered",
+    "A failed run leaves the broken manifest staged, so a repeat run can report 'already registered... skipping'; reset with a good manifest before each take (pre-existing behavior)",
+    "Running exec on both sides at once caused one registration race; ran sides sequentially afterwards",
+    "A stray System Properties dialog is visible in the first frames of the clips (desktop noise)"
+  ],
+  "assumptions": [
+    "A folder-mode app (manifest + copied cmd.exe) with a missing framework dependency stands in for the PR's NotesApp scenario",
+    "F1 is blocking even though it needs a package-name change, because a failing registration is the condition the feature exists to handle, it was reproduced live, and Claude, GPT and Gemini all agreed",
+    "The MSIX deployment failure is an environment limitation, since main behaves the same"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 2,
+    "contradictions": [
+      "F1 severity: run 1 rated it minor without trying it live; run 2 reproduced it live on the portable exe, so the blocking rule makes it blocking"
+    ]
+  }
+}
