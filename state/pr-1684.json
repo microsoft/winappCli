@@ -3,9 +3,9 @@
   "title": "Let ui commands act on web pages in WinUI 3 WebView2",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1684",
-  "headSha": "8caaefccb2afa7c1d64fc1e62f94e48ba0d32576",
+  "headSha": "dc873e7a9404a9b566555e8a951e0a8b3aa01ad1",
   "ciMode": "full",
-  "ciReason": "run 53030203892 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "ciReason": "run 53051867156 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -96,8 +96,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "⏳ **New push `dc873e7`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "surface": [
       {
