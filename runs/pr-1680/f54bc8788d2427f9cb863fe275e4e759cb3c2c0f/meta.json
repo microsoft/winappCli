@@ -1,0 +1,158 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 3,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "A deleted element can be shown at the line of an identical sibling when the sibling's line changed in the same save (shared-line tags or reflow)",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f54bc8788d2427f9cb863fe275e4e759cb3c2c0f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsAuthored.cpp#L321",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "A page that redeclares the default xmlns on a nested element still hides every declaration on any edit",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f54bc8788d2427f9cb863fe275e4e759cb3c2c0f/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsAuthored.cpp#L276",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    },
+    {
+      "id": "F3",
+      "title": "\"Not confirmed\" still says the whole file changed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/f54bc8788d2427f9cb863fe275e4e759cb3c2c0f/src/winapp-CLI/WinApp.Cli/Commands/DevToolsGetSourceCommand.cs#L505",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 3.0
+    }
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_necessity": "skipped (no new user-facing surface or abstraction; first review)",
+    "surfaces": "claude-sonnet-5.5 (areas: cli-ux, ship-surfaces; security not applicable: no process launch, downloads, trust, install or IPC changes)",
+    "gpt_round1": "gpt-6.2-sol",
+    "gemini_round1": "gemini-4-neon",
+    "cross_claude": "claude-opus-5.5",
+    "cross_gpt": "gpt-6.2-sol",
+    "cross_gemini": "gemini-4-neon"
+  },
+  "surfaces": "cli-ux, ship-surfaces",
+  "subagents_launched": 8,
+  "live_test": "done",
+  "reason": "Ran samples\\winui-app with DevTools via winapp run (unpackaged) on main and the PR, portable exe and MSIX alias; same get-source / edit / get-source steps on each.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r2-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 37.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "get-source CounterButton (41-46), save two lines above it, get-source CounterButton and SubmitButton: both 'Not confirmed: MainWindow.xaml changed since the app was built'"
+    },
+    {
+      "file": "media/r2-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 33.1,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Same steps: after the save, CounterButton shows MainWindow.xaml:43-48 and SubmitButton 85-91 with their XAML"
+    },
+    {
+      "file": "media/r2-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 32,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Same steps with the main MSIX winapp alias: both buttons 'Not confirmed' after the save"
+    },
+    {
+      "file": "media/r2-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 32.5,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Same steps with the PR MSIX winapp alias: CounterButton 43-48, SubmitButton 85-91 after the save"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r2-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 8,
+    "live_test": 14,
+    "writing": 6
+  },
+  "problems_hit": [
+    "Two early exec calls timed out (MCP request timeout) while the sample app was still building on the side users; a simpler retry worked.",
+    "First render_evidence run failed: OCR split 'confirmed' into 'confi rmed'; regex shortened to 'Not conf' and line numbers only."
+  ],
+  "assumptions": [
+    "The sample app ran unpackaged and self-contained (winapp run --property WindowsPackageType=None --property WindowsAppSDKSelfContained=true), because side users can't deploy the Windows App Runtime packages. The change is in DevTools source mapping and does not depend on packaging.",
+    "The flow was driven through winapp devtools get-source in a terminal; the in-app DevTools header uses the same engine call and was not checked visually.",
+    "F1 rated medium (minor) by the cross round under the likelihood bar (identical unnamed opening tags plus a delete-and-reflow in one save); not reproduced live because it needs a different sample layout and rebuild.",
+    "No DevTools toolbar controls were driven, so no coordinate clicks were used.",
+    "Merge: run 1's shared-line case (DevToolsAuthored.cpp:321) and run 2's delete-and-reflow case (DevToolsAuthored.cpp:334) were treated as one finding: both come from the whole-line repeated-declaration check missing a copy of an identical sibling."
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 1,
+    "findings_only_r2": 1,
+    "evidence_from": 2,
+    "contradictions": []
+  }
+}
