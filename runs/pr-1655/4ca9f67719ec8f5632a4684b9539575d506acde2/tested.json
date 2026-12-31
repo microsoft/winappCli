@@ -1,0 +1,32 @@
+[
+  {
+    "check": "get-state on a component whose hook sits after a combining hook (UseIsDarkTheme): hook 2 is no longer labeled 'dark'; dark and filter are listed as [?]",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "Run 1: media/r1-before.mp4, media/r1-after.mp4, media/r1-before-msix.mp4, media/r1-after-msix.mp4; media/r1-whatchanged.png mark 1. main: '[2] dark state string = \"all\"'. PR: '[2] state string = \"all\" settable', '[?] dark', '[?] filter'. Run 2: pass on exe and MSIX (media/r2-after-term.png, media/r2-after.mp4, media/r2-after-msix.mp4)."
+  },
+  {
+    "check": "set-state by a name DevTools can't place (dark) refuses instead of changing another hook, and the app's value is unchanged",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "main: 'hook [2] dark (state string): \"all\" -> \"changed\"' (it changed filter). PR: 'Error: DevTools can't tell which hook 'dark' is ...', exit 1; app keeps filter = all. media/r1-whatchanged.png mark 2. Both runs pass."
+  },
+  {
+    "check": "set-state by index still works for the unnamed hook",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "PR portable exe: 'winapp devtools set-state \"<Counter>\" 2 some' succeeded (\"all\" -> \"some\") and the app re-rendered. Not repeated on the MSIX. Both runs pass."
+  },
+  {
+    "check": "Password hook behind a custom hook helper (UseCompact) is named correctly and redacted, not shown under the helper's name",
+    "exe": "pass",
+    "msix": "pass",
+    "evidence": "main: '[0] compact state string = \"hunter2\" settable'. PR: '[0] password state string = <redacted>', '[?] compact'. media/r1-whatchanged.png mark 3. Both runs pass."
+  },
+  {
+    "check": "get-state --json also redacts the password hook",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Run 1 only, PR portable exe: the <Login> hook has \"redacted\": true and no value in --json output."
+  }
+]

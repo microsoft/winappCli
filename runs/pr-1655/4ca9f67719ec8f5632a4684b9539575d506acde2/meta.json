@@ -1,0 +1,135 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "Password hidden less often in a CLI fallback case",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/4ca9f67719ec8f5632a4684b9539575d506acde2/src/winapp-CLI/WinApp.Cli/Services/DevTools/ReactorHookSource.cs#L412",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "A password-named helper with no state hides and locks every text hook",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/4ca9f67719ec8f5632a4684b9539575d506acde2/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.Reactor.inc#L1948",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "models_used": {
+    "correctness-and-tests": "claude-opus-5.5",
+    "alternative-solution": "claude-opus-5.5",
+    "necessity": "skipped (small bug fix, no new command, flag or surface)",
+    "surfaces": "claude-opus-5.5 (areas: security, cli-ux, ship-surfaces)",
+    "gpt-pass": "gpt-6.2-sol",
+    "gemini-pass": "gemini-4-neon",
+    "cross-claude": "claude-opus-5.5",
+    "cross-gpt": "gpt-6.2-sol",
+    "cross-gemini": "gemini-4-neon"
+  },
+  "subagents_launched": 8,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX tested on main and the PR with a Reactor test app; results match the PR body.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 33.6,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Reactor app running; terminal runs get-state <Counter> (hook 2 labeled dark), set-state <Counter> dark changed (succeeds, changes filter), get-state <Login> (password shown as \"hunter2\" under compact)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 33.0,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same commands: hook 2 unnamed with dark and filter as [?], set-state dark refused with the new error, password redacted"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 33.1,
+      "strip_check": "pass",
+      "key_moment": 8,
+      "what": "Same commands through the MSIX winapp alias on main: same wrong name, set-state changes filter, password shown"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 28.9,
+      "strip_check": "pass",
+      "key_moment": 6,
+      "what": "Same commands through the MSIX winapp alias on the PR: [?] dark/filter, set-state error, password redacted"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 25,
+    "live test": 45,
+    "writing": 10
+  },
+  "problems_hit": [
+    "The exec tool timed out when a script's output contained non-ASCII characters; worked around by replacing non-ASCII characters in the output.",
+    "One cleanup after the before-MSIX run stopped the rvbefore user's winapp processes by name instead of by PID (only that side's own run was affected)."
+  ],
+  "assumptions": [
+    "The repo has no Reactor sample, so a small Reactor test app (Microsoft.UI.Reactor 0.1.0-preview.19, Windows App SDK 2.2.0) was built identically on both sides with the PR body's Counter component and a Login component with a helper hook before a password.",
+    "The app runs unpackaged and self-contained via winapp run, because the side users are secondary logons that can't deploy the Windows App Runtime; nothing in this PR depends on packaging.",
+    "F1 and F2 are minor: raised by GPT, confirmed by Claude and Gemini at medium severity only; each needs an unusual code shape and F2 fails closed.",
+    "A low finding (the last published hook keeps its index) was dropped because two families disputed it: Reactor publishes unassigned hooks as ?:<method>.",
+    "set-state by index and --json redaction were checked on the PR portable exe only."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 1,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

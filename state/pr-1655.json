@@ -11,16 +11,94 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8237406923"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-52862603462",
+      "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-30T23:31:55.2430686Z",
+      "finishedAt": "2026-12-31T00:14:39.4265654Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8239034130",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52862603462",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8239034130"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "Password hidden less often in a CLI fallback case",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/4ca9f67719ec8f5632a4684b9539575d506acde2/src/winapp-CLI/WinApp.Cli/Services/DevTools/ReactorHookSource.cs#L412",
+      "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+      "runId": "gh-52862603462",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "A password-named helper with no state hides and locks every text hook",
+      "severity": "minor",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/4ca9f67719ec8f5632a4684b9539575d506acde2/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsTap.Reactor.inc#L1948",
+      "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+      "runId": "gh-52862603462",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `4ca9f67` (code review plus a live before → after test on a throwaway VM), started 23:31 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "tested": [
+      {
+        "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `get-state` no longer labels the hook after `UseIsDarkTheme()` as `dark`; `dark` and `filter` show as `[?]` | ✅ | ✅ |\n| `set-state \"<Counter>\" dark changed` stops with an error instead of changing `filter`; the app's value stays the same | ✅ | ✅ |\n| `set-state \"<Counter>\" 2 some` still works | ✅ | – |\n| A password after a helper hook (`UseCompact()`) gets its own name and shows as `<redacted>`, not `\"hunter2\"` under `compact` | ✅ | ✅ |\n| `get-state --json` marks that password `\"redacted\": true` | ✅ | – |"
+      }
+    ],
+    "code": [
+      {
+        "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+        "kind": "full",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_r[\"Reactor app<br/>publishes hooks=0:count;1:title;2:dark;?:filter\"] --> b_p[\"ParseHooks<br/>🗑️ drops repeated indexes\"]:::del\n    b_p --> b_t[\"Engine: name live hooks<br/>trusts every published index\"]\n    b_t --> b_c[\"CLI get-state / set-state\"]\n    b_c --> b_s[\"CLI source fallback<br/>(ReactorHookSource)\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_r[\"Reactor app<br/>publishes hooks=0:count;1:title;2:dark;?:filter\"] --> a_p[\"✏️ ParseHooks<br/>keeps repeated indexes\"]:::chg\n    a_p --> a_d[\"🆕 DropUncertainIndexes<br/>untrusted index becomes [?]\"]:::new\n    a_x[\"✏️ C# source reader<br/>confirms names up to the first unknown hook\"]:::chg --> a_d\n    a_d --> a_t[\"✏️ Engine: name live hooks<br/>hides a dropped password's value\"]:::chg\n    a_t --> a_c[\"✏️ CLI set-state<br/>refuses a [?] name, new error\"]:::chg\n    a_c --> a_s[\"✏️ CLI source fallback<br/>hides text when an unplaced hook is a password\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 the engine drops an index it can't trust · ✏️ get-state shows dark and filter as [?] · ✏️ set-state by that name stops with an error</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  participant R as Reactor\n  U->>C: devtools get-state \"<Counter>\"\n  C->>E: Reactor.component\n  E->>R: published hooks\n  R-->>E: 0:count;1:title;2:dark;?:filter\n  E-->>C: live hook 2 named \"dark\" (it is really filter)\n  C-->>U: [2] dark state string = \"all\"\n  U->>C: set-state \"<Counter>\" dark changed\n  C->>E: Reactor.setState hook 2 (changes filter, reports success)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant C as winapp CLI\n  participant E as DevTools engine (in app)\n  participant R as Reactor\n  U->>C: devtools get-state \"<Counter>\"\n  C->>E: Reactor.component\n  E->>R: published hooks\n  R-->>E: 0:count;1:title;2:dark;?:filter\n  E->>E: 🆕 drop index 2 (followed by ?), check against C# source\n  E-->>C: ✏️ live hook 2 unnamed; dark and filter listed as [?]\n  C-->>U: ✏️ [2] state string = \"all\", [?] dark, [?] filter\n  U->>C: set-state \"<Counter>\" dark changed\n  C-->>U: ✏️ Error: DevTools can't tell which hook 'dark' is\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nA Reactor component's state lives in \"hooks\", numbered in the order the code calls them. Reactor tells DevTools each hook's name and number, but the number is wrong when a hook comes after a branch, a loop, or a hook that calls other hooks, like `UseIsDarkTheme()`. On `main`, DevTools believed it: `get-state` showed the `filter` value under the name `dark`, `set-state ... dark` quietly changed `filter`, and a password could show up in plain text under another hook's name. Now DevTools drops any number it can't trust and checks the names against the component's C# source. Names it can't place are listed as `[?]`, `set-state` by such a name stops with an error telling you to use the index, and a password stays hidden.\n</details>"
+      }
+    ],
+    "user": [
+      {
+        "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+        "kind": "full",
+        "md": "#### What changed, for the user\n![get-state no longer labels hook 2 as dark, set-state refuses the name dark, and the password is redacted](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: hook 2 labeled dark, set-state dark changed filter, password shown as hunter2](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: hook 2 unnamed, dark and filter listed as [?], set-state dark refused, password redacted](media/r1-after-term.png)\n</details>"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+        "kind": "full",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Reactor app running; terminal runs get-state Counter (hook 2 labeled dark), set-state Counter dark changed (succeeds, changes filter), get-state Login (password shown as \"hunter2\" under compact)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 34 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same commands: hook 2 unnamed with dark and filter as ?, set-state dark refused with the new error, password redacted](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same commands through the MSIX winapp alias on main: same wrong name, set-state changes filter, password shown](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same commands through the MSIX winapp alias on the PR: ? dark/filter, set-state error, password redacted](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/6d71794c3e00275547c5d38be03993f37367f1e8/pr-1655/4ca9f67-52862603462/r1-after-msix.mp4?raw=true)</sub>\n\n</details>"
+      }
+    ]
+  },
+  "statusNote": null
 }
