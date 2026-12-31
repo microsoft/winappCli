@@ -1,88 +1,11 @@
 {
   "kind": "delta",
   "previous_sha": "c272611c861d506de017381468bd00fafed46d41",
+  "head_sha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
   "verdict": "⚠️ 3 blocking findings",
   "blocking": 3,
   "nonBlocking": 6,
-  "sections": {
-    "surface": {
-      "action": "carry",
-      "why": "The merge didn't change the PR's options; surface-diff.json still shows only --stacks and --profile-stacks added."
-    },
-    "user": {
-      "action": "carry",
-      "why": "This push only merges main; what users see from stack sampling didn't change."
-    },
-    "code": {
-      "action": "carry",
-      "why": "The stack-sampling components and flow are unchanged; the merge only kept both sides' helpers in PerfCommand.cs."
-    },
-    "videos": {
-      "action": "carry",
-      "why": "No re-recording needed: the push changes nothing the clips show."
-    },
-    "tested": {
-      "action": "carry",
-      "why": "No previous check's code changed, so no check was re-run."
-    }
-  },
-  "previous_findings_status": [
-    {
-      "id": "F1",
-      "status": "open",
-      "note": "ManagedCollector.cs and the decoder are unchanged since c272611."
-    },
-    {
-      "id": "F2",
-      "status": "open",
-      "note": "PerfStackQuery.cs is unchanged since c272611."
-    },
-    {
-      "id": "F3",
-      "status": "open",
-      "note": "WinApp.Cli.csproj still publishes a separate collector exe."
-    },
-    {
-      "id": "F4",
-      "status": "open",
-      "note": "Decode paths at stop and analyze are unchanged."
-    },
-    {
-      "id": "F5",
-      "status": "open",
-      "note": "RunCommand.Performance.cs and PerfStackWorker.cs are unchanged."
-    },
-    {
-      "id": "F6",
-      "status": "open",
-      "note": "ManagedCollector.cs is unchanged."
-    },
-    {
-      "id": "F7",
-      "status": "open",
-      "note": "ManagedCollector.cs is unchanged."
-    },
-    {
-      "id": "F8",
-      "status": "open",
-      "note": "WinApp.Cli.csproj copy steps are unchanged."
-    }
-  ],
   "findings": [
-    {
-      "id": "F9",
-      "title": "This PR no longer merges with `main`: there is a conflict in the perf command tests",
-      "severity": "blocking",
-      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs#L35",
-      "raised_by": "claude",
-      "confirmed_by": [
-        "gpt",
-        "gemini"
-      ],
-      "reproduced_live": false,
-      "blocking_rule": "cross-family",
-      "record_n": 9.0
-    },
     {
       "id": "F1",
       "previous_id": "F1",
@@ -106,6 +29,21 @@
       "reproduced_live": true,
       "blocking_rule": "reproduced-live",
       "record_n": 2
+    },
+    {
+      "id": "F9",
+      "previous_id": "F9",
+      "title": "This PR doesn't merge with `main`: there is a conflict in the perf command tests",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs#L34",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "record_n": 9
     },
     {
       "id": "F3",
@@ -134,7 +72,7 @@
     {
       "id": "F5",
       "previous_id": "F5",
-      "title": "Stack option errors point the wrong way",
+      "title": "Stack option errors point the wrong way (\"Invalid profile directory\" prefix in run; perf start told to use --profile-mode)",
       "severity": "minor",
       "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Commands/RunCommand.Performance.cs#L104",
       "raised_by": "claude",
@@ -175,34 +113,106 @@
       "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
       "raised_by": "claude",
       "confirmed_by": [],
-      "reproduced_live": false,
+      "reproduced_live": true,
       "blocking_rule": "none",
       "record_n": 8
     }
   ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "open",
+      "note": "ManagedCollector.cs and the decoder are unchanged since c272611"
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "PerfStackQuery.cs is unchanged since c272611"
+    },
+    {
+      "id": "F3",
+      "status": "open",
+      "note": "collector still ships as a separate exe"
+    },
+    {
+      "id": "F4",
+      "status": "open",
+      "note": "stop-time and analyze-time decoding unchanged"
+    },
+    {
+      "id": "F5",
+      "status": "open",
+      "note": "RunCommand.Performance.cs and PerfStackWorker.cs unchanged"
+    },
+    {
+      "id": "F6",
+      "status": "open",
+      "note": "ManagedCollector.cs unchanged"
+    },
+    {
+      "id": "F7",
+      "status": "open",
+      "note": "ManagedCollector.cs unchanged"
+    },
+    {
+      "id": "F8",
+      "status": "open",
+      "note": "WinApp.Cli.csproj unchanged"
+    },
+    {
+      "id": "F9",
+      "status": "open",
+      "note": "merging main up to 0f04aa08 fixed the first conflict, but newer main commit 23a0e871 conflicts again in PerfCommandTests.cs"
+    }
+  ],
+  "sections": {
+    "surface": {
+      "action": "regenerate",
+      "why": "memory.md marked it missing"
+    },
+    "user": {
+      "action": "carry",
+      "why": "This PR's changes since the last review didn't change what users see"
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "memory.md marked it as missing the How it works now bullets"
+    },
+    "videos": {
+      "action": "carry",
+      "why": "the merge didn't change the recorded flow; managed-cpu code is byte-identical"
+    },
+    "tested": {
+      "action": "carry",
+      "why": "no live re-test: the merge doesn't change any code a previous check exercised"
+    }
+  },
   "models_used": {
     "claude_delta": "claude-opus-5.5",
     "gpt_delta": "gpt-6.2-sol",
     "gemini_delta": "gemini-4-neon",
-    "cross_round": "not run: all three families agreed"
+    "cross_round": "not run (all three families agreed: no new blocking findings; F9 conflict confirmed by all)"
   },
   "subagents_launched": [
     {
-      "name": "delta-opus",
-      "model": "claude-opus-5.5"
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "result": "no blocking in merge; confirmed PerfCommandTests.cs conflict with origin/main"
     },
     {
-      "name": "delta-gpt",
-      "model": "gpt-6.2-sol"
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "result": "no blocking in merge; confirmed conflict"
     },
     {
-      "name": "delta-gemini",
-      "model": "gemini-4-neon"
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "result": "no blocking in merge; confirmed conflict"
     }
   ],
-  "surfaces": "skipped (delta is a main merge; no PR-owned command, option, docs or packaging lines changed)",
+  "surfaces": "skipped (delta is only a merge of main; the PR's own surface files are unchanged)",
   "live_test": "skipped",
-  "reason": "The only new commit merges main; no PR-owned code that a previous finding or tested check exercises changed (WinApp.PerfCollector, PerfStackQuery, PerfStackWorker, RunCommand.Performance, WinApp.Cli.csproj untouched). The new finding is a git merge conflict, shown with git merge-tree.",
+  "reason": "The only new commit merges main. It changes none of the code that F1/F2 or the earlier live checks exercised (the PerfCollector, PerfStack* and managed-cpu rendering are byte-identical to c272611), and none of the packaging. No earlier finding claims a fix.",
   "video_recorded": false,
   "msix_tested": false,
   "videos": [],
@@ -212,19 +222,19 @@
   "annotations": [],
   "surface": {
     "source": "cli-schema",
-    "rows": 2,
+    "rows": 8,
     "breaking": 0
   },
   "minutes_by_phase": {
-    "review": 5,
+    "review": 6,
     "live_test": 0,
-    "writing": 4
+    "writing": 6
   },
   "problems_hit": [],
   "assumptions": [
-    "CI summary reports the PR as CONFLICTING with main; treated as a blocking finding (F9), confirmed by all three model families via git merge-tree.",
-    "Earlier findings keep their previous write-up and live evidence from c272611 since their code is unchanged.",
-    "Line numbers in links for F1-F8 are unchanged because the files are identical between c272611 and 52ceed3."
+    "The merge commit 52ceed38 is the only change since c272611; its PR-relevant resolution is limited to PerfCommand.cs helpers.",
+    "F9 stays blocking: git merge-tree against current origin/main (35ff4521) still conflicts in PerfCommandTests.cs, and GitHub reports CONFLICTING.",
+    "F1 and F2 stay blocking because they were reproduced live on c272611 and their code is unchanged."
   ],
   "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
   "merge": {

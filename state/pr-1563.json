@@ -76,17 +76,36 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53020322499",
       "blocking": 3,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-53043734234",
+      "sha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T21:49:16.9612987Z",
+      "finishedAt": "2026-12-31T21:58:10.3715806Z",
+      "runDir": null,
+      "prevSha": "c272611c861d506de017381468bd00fafed46d41",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8266415587",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53043734234",
+      "blocking": 3,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
     "8196454672",
     "8215342932",
-    "8262908597"
+    "8262908597",
+    "8266415587"
   ],
   "hidden": [
     "8196454672",
-    "8215342932"
+    "8215342932",
+    "8262908597"
   ],
   "findings": [
     {
@@ -218,12 +237,12 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `52ceed3`** (changes since `c272611`), started 21:49 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "changes",
   "carry": {
-    "code": [
+    "user": [
       {
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"perf start / run --profile\"] --> b_etw[\"ETW session<br/>(private, attach mode)\"]\n    b_etw --> b_store[\"capture folder<br/>trace.etl + capture.json\"]\n    b_store --> b_an[\"perf analyze<br/>summary, frames, hotspots, ...\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ perf start / run --profile<br/>--stacks managed, --profile-stacks\"] --> a_etw[\"ETW session<br/>(private, attach mode)\"]\n    a_cmd --> a_worker[\"🆕 PerfStackWorker<br/>launches the helper\"]\n    a_worker --> a_col[\"🆕 WinApp.PerfCollector.exe<br/>EventPipe sampler (NativeAOT)\"]\n    a_etw --> a_store[\"✏️ capture folder<br/>+ stacks/ (nettrace, samples, capture.json)\"]\n    a_col --> a_store\n    a_store --> a_q[\"🆕 PerfStackQuery<br/>ranks functions, rebuilds if needed\"]\n    a_q --> a_an[\"✏️ perf analyze<br/>+ --view managed-cpu\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_worker,a_col,a_q new\n  class a_cmd,a_store,a_an chg\n```\n\n<details><summary><b>How it flows</b> · ✏️ perf start takes --stacks managed · 🆕 a helper attaches EventPipe to the .NET app · 🆕 perf analyze ranks the sampled functions</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant W as winapp\n  participant E as ETW session\n  participant A as .NET app\n  U->>W: perf start --app <pid>\n  W->>E: start private session for the app\n  A-->>E: runtime, XAML, composition events\n  U->>W: perf stop <id>\n  W->>E: stop, write trace.etl\n  U->>W: perf analyze --view managed-cpu\n  W-->>U: Invalid query (no such view)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  actor U as Developer\n  participant W as winapp\n  participant C as PerfCollector helper\n  participant A as .NET app\n  U->>W: ✏️ perf start --app <pid> --stacks managed\n  W->>C: 🆕 launch helper for the pid\n  C->>A: 🆕 attach EventPipe sample profiler\n  A-->>C: 🆕 stack samples (nettrace)\n  U->>W: perf stop <id>\n  W->>C: 🆕 stop, decode samples into stacks/\n  U->>W: ✏️ perf analyze --view managed-cpu\n  W-->>U: 🆕 functions ranked by self / inclusive samples\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nBefore this PR, `winapp perf` could tell you that a .NET app was slow (long frames, layout, GC), but not which of your functions were using the time. This PR adds an opt-in `--stacks managed` switch. A small helper program attaches the .NET runtime's built-in sampler (EventPipe) to the app and records which function is running about every millisecond. `perf analyze --view managed-cpu` then lists the functions that appear most often in the samples, which shows where to look first. It only works for modern .NET apps that allow diagnostics, and it needs a normal (non-administrator) terminal.\n</details>",
+        "md": "#### What changed, for the user\n![perf analyze --view managed-cpu now ranks .NET functions by sample count](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: perf analyze --view managed-cpu is an invalid query](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: perf analyze --view managed-cpu lists .NET functions ranked by samples](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-term.png?raw=true)\n</details>",
         "sha": "c272611c861d506de017381468bd00fafed46d41",
         "kind": "full"
       }
@@ -235,16 +254,23 @@
         "kind": "full"
       }
     ],
+    "surface": [
+      {
+        "sha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
+        "kind": "delta",
+        "md": "#### Public surface\n| | What | Breaking? |\n|---|---|---|\n| 🆕 Added | `winapp perf start --stacks <none\\|managed>`: opt-in .NET function sampling during a capture (default `none`) | no |\n| 🆕 Added | `winapp run --profile-stacks <none\\|managed>`: the same for `winapp run --profile`, with `--profile-mode attach` only | no |\n| 🆕 Added | `winapp perf analyze --view managed-cpu`: ranks sampled .NET functions by Self and Inclusive samples | no |\n| ✏️ Changed | `winapp perf analyze --sort`: `self`, `inclusive` and `count` now also apply to `managed-cpu` (`count` ranks recorded call paths) | no |\n| 🆕 Added | `--json` output of `perf analyze`: a `stackSamples` object (sample counts, coverage, loss) for `managed-cpu` | no |\n| 🆕 Added | Capture folder: a `stacks\\` folder (`capture.json`, `managed.nettrace`, `managed.ndjson`) when sampling is on | no |\n| 🆕 Added | Shipped file `perf-collector\\WinApp.PerfCollector.exe` in the portable zip, MSIX, npm and NuGet packages | no |\n| ✏️ Changed | `winapp-performance` skill: tells agents when and how to use `--stacks managed` and `--view managed-cpu` | no |"
+      }
+    ],
+    "code": [
+      {
+        "sha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c",
+        "kind": "delta",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp perf start / run --profile\"] --> b_worker[\"PerfCaptureWorker<br/>ETW recording\"]\n    b_worker --> b_etl[\"Capture folder<br/>capture.json + ETL\"]\n    b_analyze[\"winapp perf analyze\"] --> b_query[\"PerfQuery<br/>views up to components\"]\n    b_query --> b_etl\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ winapp perf start / run --profile<br/>--stacks / --profile-stacks managed\"] --> a_worker[\"✏️ PerfCaptureWorker<br/>also starts the stack worker\"]\n    a_worker --> a_etl[\"Capture folder<br/>capture.json + ETL\"]\n    a_worker --> a_sworker[\"🆕 PerfStackWorker\"]:::new\n    a_sworker --> a_collector[\"🆕 perf-collector\\WinApp.PerfCollector.exe<br/>EventPipe attach + decode\"]:::new\n    a_collector --> a_stacks[\"🆕 stacks\\ folder<br/>capture.json, managed.nettrace, managed.ndjson\"]:::new\n    a_analyze[\"✏️ winapp perf analyze<br/>--view managed-cpu\"] --> a_squery[\"🆕 PerfStackQuery<br/>Self / Inclusive ranking\"]:::new\n    a_squery --> a_stacks\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_cmd,a_worker,a_analyze chg\n```\n\n**How it works now**\n- ✏️ `PerfCommand` / `RunCommand`: only recorded ETW events → accept `--stacks managed` / `--profile-stacks managed` and pass the mode to `PerfCaptureService`, which rejects it outside attach mode.\n- ✏️ `PerfCaptureWorker`: ran the ETW session only → also starts a `PerfStackWorker` and saves its status (`StackCapture`) and warnings into `capture.json` at stop.\n- 🆕 `WinApp.PerfCollector.exe` (NativeAOT, under `perf-collector\\`): attaches to the target over EventPipe (.NET's diagnostic stream), writes `managed.nettrace`, then decodes it with the adapted PerfView reader into `managed.ndjson` with resolved method names.\n- 🆕 `PerfStackQuery`: `--view managed-cpu` reads `managed.ndjson`, filters by time range and thread, and ranks functions by Self or Inclusive samples, or call paths with `--sort count`. If the samples file is missing or damaged, it rebuilds it from `managed.nettrace` with the collector.\n- ✏️ `PerfQuery.Validate` and the text renderer: accept the new view and print Self %/Inclusive % columns with shortened function names (`StackLabel`).\n- ✏️ Packaging (`WinApp.Cli.csproj`, `package-msix.ps1`, `package-nuget.ps1`, npm `package.json`): copy the collector exe and its license and notice files next to `winapp.exe`.\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nBefore, `winapp perf` could show which UI work was slow, but not which of your .NET functions were running. This PR adds an opt-in mode that samples the app's .NET call stacks while it records. A small helper program connects to the app through .NET's built-in diagnostics channel and saves the samples. Later, `winapp perf analyze --view managed-cpu` lists the functions that showed up most often, so you can see where time went. The counts are samples, not exact CPU time.\n</details>"
+      }
+    ],
     "videos": [
       {
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe, busy PowerShell 7 (.NET 10) target: perf start --stacks managed - Unrecognized '--stacks'; perf stop has no capture; perf analyze --view managed-cpu - Invalid query](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe, same target: perf start --stacks managed - perf stop - perf analyze --view managed-cpu lists LogMemberInvocation 71.8% self, AmsiUtils, Monitor.Enter_Slowpath, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 33 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias, same steps: Unrecognized '--stacks', then Invalid query for managed-cpu](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias, same steps: managed-cpu table with 3186 ranked samples, coverage complete](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
-        "sha": "c272611c861d506de017381468bd00fafed46d41",
-        "kind": "full"
-      }
-    ],
-    "user": [
-      {
-        "md": "#### What changed, for the user\n![perf analyze --view managed-cpu now ranks .NET functions by sample count](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: perf analyze --view managed-cpu is an invalid query](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: perf analyze --view managed-cpu lists .NET functions ranked by samples](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-after-term.png?raw=true)\n</details>",
         "sha": "c272611c861d506de017381468bd00fafed46d41",
         "kind": "full"
       }

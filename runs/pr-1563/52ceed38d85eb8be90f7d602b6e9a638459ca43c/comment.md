@@ -1,57 +1,25 @@
 <!-- winapp-reviewer v1 -->
 ### 🤖 AI review · ⚠️ 3 blocking findings
-**Next →** @qiutongMS resolve the merge conflict with `main` and fix 2 findings. Maintainers: nothing yet.
+**Next →** @qiutongMS fix 3 findings (two capture-failure paths and the merge conflict with `main`). Maintainers: nothing yet.
 
 <sub>Reviewed `52ceed3` · re-checked the changes since `c272611` · AI-generated, maintainers decide</sub>
 
-This PR adds opt-in .NET stack sampling to `winapp perf`: `winapp perf start --stacks managed` (and `winapp run --profile-stacks managed`) records .NET call stacks, and `winapp perf analyze --view managed-cpu` ranks the functions that used the CPU. On a running app it works as described (tested live on `c272611`). Two gaps are still open: an app that exits or crashes during the capture, and an app the helper can't attach to. The PR also no longer merges cleanly with `main`.
+This PR lets you record .NET function samples during a capture: `winapp perf start --stacks managed` or `winapp run --profile-stacks managed`. Then `winapp perf analyze --view managed-cpu` ranks the sampled functions. The main flow worked live on `c272611` with both the portable exe and the MSIX. Three problems are still open. When the app exits or crashes during a capture, the stack results are lost or reported as incomplete. When the helper can't attach, analyze reports a damaged trace instead of the real reason. The branch also conflicts with `main` again.
 
 <details><summary>Since the last review (`c272611` → `52ceed3`)</summary>
 
-The only new commit merges `main` into this PR. Its conflict fix in `PerfCommand.cs` keeps both the PR's stack-report helpers and `main`'s Reactor per-pass helpers, so nothing is lost. The stack-sampling code itself didn't change. Since then, `main` has moved on and now conflicts with this PR in one test file (F9).
+The only new commit merges `main` (up to `0f04aa08`) into the branch. The PR's own stack-sampling code is unchanged. The conflict in `PerfCommand.cs` was resolved by keeping both sides. Since then, newer `main` commits have touched the same test file, so the PR conflicts again.
 
 | Earlier finding | Status |
 |---|---|
-| F1 · Closing or crashing the app during a stack capture breaks the managed results | still open: [`ManagedCollector.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58) is unchanged |
-| F2 · Analyze blames a damaged trace when the helper can't attach | still open: [`PerfStackQuery.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35) is unchanged |
-| F3 · Collector ships as a second NativeAOT exe | still open: `WinApp.Cli.csproj` is unchanged |
-| F4 · Samples decoded at stop and again at analyze | still open: unchanged |
-| F5 · Stack option errors point the wrong way | still open: `RunCommand.Performance.cs` and `PerfStackWorker.cs` are unchanged |
-| F6 · A decode failure at stop resets EndQpc | still open: unchanged |
-| F7 · Live method-load events dropped at Informational level | still open: unchanged |
-| F8 · Collector LICENSE/NOTICE/runtimeconfig land next to winapp.exe | still open: `WinApp.Cli.csproj` is unchanged |
+| Closing or crashing the app during a stack capture breaks the managed results | still open: [`ManagedCollector.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58) and the decoder are unchanged |
+| When the helper can't attach, analyze blames a damaged trace | still open: [`PerfStackQuery.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35) is unchanged |
+| This PR no longer merges with `main` | still open: it conflicts again, now with `main` commit 23a0e871 in [`PerfCommandTests.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs#L34) |
+| 6 minor findings | still open: the code they point at is unchanged |
 </details>
 
 #### Findings
 <sub>Maintainers: tick 👍 / 👎 / 😕 under a finding to rate it. Ratings help tune the reviewer.</sub>
-
-**🟠 Blocking** · This PR no longer merges with `main`: there is a conflict in the perf command tests · [`PerfCommandTests.cs:35`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs#L35) <!-- finding F9 -->
-<details><summary>Show me · why it matters · smallest fix</summary>
-
-<sub>New since `c272611`.</sub>
-
-```text
-> git merge-tree --write-tree origin/main 52ceed38
-CONFLICT (content): Merge conflict in src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs   (exit 1)
-
-<<<<<<< origin/main
-    [DataRow("start", "recording", null, "Performance recording started in the background (capture ID capture-id).\nTo stop it, run: winapp perf stop capture-id\n\nRecording to: C:\\capture\n")]
-=======
-    public void RunCaptureShowsInitialAndFinalWarningsWithoutRepeatingThem() { ... }
-    [TestMethod]
-    [DataRow("start", "recording", null, "Capture ID: capture-id\nStop: winapp perf stop capture-id\n")]
->>>>>>> HEAD
-```
-
-**Why it matters:** GitHub marks the PR as conflicting, so it can't be merged. On `main`, #1612 changed what `winapp perf start` prints and updated this test row. This PR added a new test directly above the same row.
-
-**Smallest fix:** merge `main` again. Keep `RunCaptureShowsInitialAndFinalWarningsWithoutRepeatingThem`, and take `main`'s version of the `"start"` row. The rest auto-merges: `PerfCommand.cs` and `PerfCaptureWorker.cs` merge cleanly. The PR's docs and skill don't quote the old `Capture ID:` / `Stop:` lines, so nothing else needs rewording.
-</details>
-
-- [ ] 👍 useful <!-- wr-rate 9 up -->
-- [ ] 👎 wrong or noise <!-- wr-rate 9 down -->
-- [ ] 😕 unsure <!-- wr-rate 9 unsure -->
-
 
 **🟠 Blocking** · Closing or crashing the app during a stack capture breaks the managed results · [`ManagedCollector.cs:58`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58) <!-- finding F1 -->
 <details><summary>Show me · why it matters · smallest fix</summary>
@@ -78,8 +46,7 @@ Expected: a normal exit ends the capture as complete, and a crash keeps the samp
 
 **Smallest fix:** skip the `StopAsync` error when `target.HasExited`, and let the decoder stop at end of stream and keep the events it already read. The test `ManagedSamplesRemainReadableWhenTargetExitsNormally` accepts `partial`, so tighten it to `completed`.
 
-The other run also saw a mid-capture exit end as `partial`, with all function names resolved. It didn't check a crash.
-<sub>Found by 1 of 2 review runs. Code unchanged since `c272611`; reproduced live there.</sub>
+Reproduced live on `c272611`. The code is unchanged in `52ceed3`.
 </details>
 
 - [ ] 👍 useful <!-- wr-rate 1 up -->
@@ -106,12 +73,42 @@ Expected: analyze says stack collection never started and repeats the reason sav
 
 **Smallest fix:** in `PerfStackQuery.Execute`, rebuild only when the collector attached (`status.StartQpc` / `AttachAfterQpc` set) and the nettrace isn't empty. Otherwise throw with `status.Error`. Add one test for a `failed` capture with an empty nettrace.
 
-<sub>Code unchanged since `c272611`; reproduced live there.</sub>
+Reproduced live on `c272611`. The code is unchanged in `52ceed3`.
 </details>
 
 - [ ] 👍 useful <!-- wr-rate 2 up -->
 - [ ] 👎 wrong or noise <!-- wr-rate 2 down -->
 - [ ] 😕 unsure <!-- wr-rate 2 unsure -->
+
+
+**🟠 Blocking** · This PR doesn't merge with `main`: there is a conflict in the perf command tests · [`PerfCommandTests.cs:34`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs#L34) <!-- finding F9 -->
+<details><summary>Show me · why it matters · smallest fix</summary>
+
+```text
+> git merge-tree --write-tree --name-only origin/main 52ceed3
+CONFLICT (content): Merge conflict in src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs
+```
+
+GitHub also reports the PR as `CONFLICTING`. The earlier merge of `main` (up to `0f04aa08`) fixed the first conflict. Since then, `main` commit 23a0e871 ("Clarify `winapp perf start` output…") changed the expected `start` text in `[DataRow("start", "recording", …)]`. That line sits right below where this PR adds `RunCaptureShowsInitialAndFinalWarningsWithoutRepeatingThem`, so the two edits collide:
+
+```text
+<<<<<<< origin/main
+    [DataRow("start", "recording", null, "Performance recording started in the background (capture ID capture-id).\nTo stop it, run: winapp perf stop capture-id\n\nRecording to: C:\\capture\n")]
+=======
+    public void RunCaptureShowsInitialAndFinalWarningsWithoutRepeatingThem() { ... }
+    [TestMethod]
+    [DataRow("start", "recording", null, "Capture ID: capture-id\nStop: winapp perf stop capture-id\n")]
+>>>>>>> HEAD
+```
+
+**Why it matters:** the PR can't be merged until this is resolved.
+
+**Smallest fix:** merge `main` again. Keep the PR's new warning test, and take `main`'s new `start` DataRow text plus the two new tests that follow it. The other `main` changes in this file merge without conflicts.
+</details>
+
+- [ ] 👍 useful <!-- wr-rate 9 up -->
+- [ ] 👎 wrong or noise <!-- wr-rate 9 down -->
+- [ ] 😕 unsure <!-- wr-rate 9 unsure -->
 
 
 <details><summary>⚪ 6 minor findings</summary>
@@ -142,8 +139,20 @@ Expected: analyze says stack collection never started and repeats the reason sav
   - [ ] 😕 unsure <!-- wr-rate 8 unsure -->
 </details>
 
+#### Public surface
+| | What | Breaking? |
+|---|---|---|
+| 🆕 Added | `winapp perf start --stacks <none\|managed>`: opt-in .NET function sampling during a capture (default `none`) | no |
+| 🆕 Added | `winapp run --profile-stacks <none\|managed>`: the same for `winapp run --profile`, with `--profile-mode attach` only | no |
+| 🆕 Added | `winapp perf analyze --view managed-cpu`: ranks sampled .NET functions by Self and Inclusive samples | no |
+| ✏️ Changed | `winapp perf analyze --sort`: `self`, `inclusive` and `count` now also apply to `managed-cpu` (`count` ranks recorded call paths) | no |
+| 🆕 Added | `--json` output of `perf analyze`: a `stackSamples` object (sample counts, coverage, loss) for `managed-cpu` | no |
+| 🆕 Added | Capture folder: a `stacks\` folder (`capture.json`, `managed.nettrace`, `managed.ndjson`) when sampling is on | no |
+| 🆕 Added | Shipped file `perf-collector\WinApp.PerfCollector.exe` in the portable zip, MSIX, npm and NuGet packages | no |
+| ✏️ Changed | `winapp-performance` skill: tells agents when and how to use `--stacks managed` and `--view managed-cpu` | no |
+
 #### What changed, for the user
-<sub>From the review of `c272611` · This push only merges main; what users see from stack sampling didn't change.</sub>
+<sub>From the review of `c272611` · This PR's changes since the last review didn't change what users see</sub>
 ![perf analyze --view managed-cpu now ranks .NET functions by sample count](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-whatchanged.png?raw=true)
 
 <details><summary>Plain before / after screenshots</summary>
@@ -158,80 +167,49 @@ Expected: analyze says stack collection never started and repeats the reason sav
 </details>
 
 #### What changed in the code
-<sub>From the review of `c272611` · The stack-sampling components and flow are unchanged; the merge only kept both sides' helpers in PerfCommand.cs.</sub>
 <sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>
 
 ```mermaid
 flowchart LR
   subgraph BEFORE["Before · main"]
     direction TB
-    b_cmd["perf start / run --profile"] --> b_etw["ETW session<br/>(private, attach mode)"]
-    b_etw --> b_store["capture folder<br/>trace.etl + capture.json"]
-    b_store --> b_an["perf analyze<br/>summary, frames, hotspots, ..."]
+    b_cmd["winapp perf start / run --profile"] --> b_worker["PerfCaptureWorker<br/>ETW recording"]
+    b_worker --> b_etl["Capture folder<br/>capture.json + ETL"]
+    b_analyze["winapp perf analyze"] --> b_query["PerfQuery<br/>views up to components"]
+    b_query --> b_etl
   end
   subgraph AFTER["After · this PR"]
     direction TB
-    a_cmd["✏️ perf start / run --profile<br/>--stacks managed, --profile-stacks"] --> a_etw["ETW session<br/>(private, attach mode)"]
-    a_cmd --> a_worker["🆕 PerfStackWorker<br/>launches the helper"]
-    a_worker --> a_col["🆕 WinApp.PerfCollector.exe<br/>EventPipe sampler (NativeAOT)"]
-    a_etw --> a_store["✏️ capture folder<br/>+ stacks/ (nettrace, samples, capture.json)"]
-    a_col --> a_store
-    a_store --> a_q["🆕 PerfStackQuery<br/>ranks functions, rebuilds if needed"]
-    a_q --> a_an["✏️ perf analyze<br/>+ --view managed-cpu"]
+    a_cmd["✏️ winapp perf start / run --profile<br/>--stacks / --profile-stacks managed"] --> a_worker["✏️ PerfCaptureWorker<br/>also starts the stack worker"]
+    a_worker --> a_etl["Capture folder<br/>capture.json + ETL"]
+    a_worker --> a_sworker["🆕 PerfStackWorker"]:::new
+    a_sworker --> a_collector["🆕 perf-collector\WinApp.PerfCollector.exe<br/>EventPipe attach + decode"]:::new
+    a_collector --> a_stacks["🆕 stacks\ folder<br/>capture.json, managed.nettrace, managed.ndjson"]:::new
+    a_analyze["✏️ winapp perf analyze<br/>--view managed-cpu"] --> a_squery["🆕 PerfStackQuery<br/>Self / Inclusive ranking"]:::new
+    a_squery --> a_stacks
   end
   BEFORE ~~~ AFTER
   classDef new stroke:#2da44e,stroke-width:3px
   classDef chg stroke:#d4a72c,stroke-width:3px
   classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4
-  class a_worker,a_col,a_q new
-  class a_cmd,a_store,a_an chg
+  class a_cmd,a_worker,a_analyze chg
 ```
 
-<details><summary><b>How it flows</b> · ✏️ perf start takes --stacks managed · 🆕 a helper attaches EventPipe to the .NET app · 🆕 perf analyze ranks the sampled functions</summary>
-
-**Before · main**
-
-```mermaid
-sequenceDiagram
-  actor U as Developer
-  participant W as winapp
-  participant E as ETW session
-  participant A as .NET app
-  U->>W: perf start --app <pid>
-  W->>E: start private session for the app
-  A-->>E: runtime, XAML, composition events
-  U->>W: perf stop <id>
-  W->>E: stop, write trace.etl
-  U->>W: perf analyze --view managed-cpu
-  W-->>U: Invalid query (no such view)
-```
-
-**After · this PR**
-
-```mermaid
-sequenceDiagram
-  actor U as Developer
-  participant W as winapp
-  participant C as PerfCollector helper
-  participant A as .NET app
-  U->>W: ✏️ perf start --app <pid> --stacks managed
-  W->>C: 🆕 launch helper for the pid
-  C->>A: 🆕 attach EventPipe sample profiler
-  A-->>C: 🆕 stack samples (nettrace)
-  U->>W: perf stop <id>
-  W->>C: 🆕 stop, decode samples into stacks/
-  U->>W: ✏️ perf analyze --view managed-cpu
-  W-->>U: 🆕 functions ranked by self / inclusive samples
-```
-</details>
+**How it works now**
+- ✏️ `PerfCommand` / `RunCommand`: only recorded ETW events → accept `--stacks managed` / `--profile-stacks managed` and pass the mode to `PerfCaptureService`, which rejects it outside attach mode.
+- ✏️ `PerfCaptureWorker`: ran the ETW session only → also starts a `PerfStackWorker` and saves its status (`StackCapture`) and warnings into `capture.json` at stop.
+- 🆕 `WinApp.PerfCollector.exe` (NativeAOT, under `perf-collector\`): attaches to the target over EventPipe (.NET's diagnostic stream), writes `managed.nettrace`, then decodes it with the adapted PerfView reader into `managed.ndjson` with resolved method names.
+- 🆕 `PerfStackQuery`: `--view managed-cpu` reads `managed.ndjson`, filters by time range and thread, and ranks functions by Self or Inclusive samples, or call paths with `--sort count`. If the samples file is missing or damaged, it rebuilds it from `managed.nettrace` with the collector.
+- ✏️ `PerfQuery.Validate` and the text renderer: accept the new view and print Self %/Inclusive % columns with shortened function names (`StackLabel`).
+- ✏️ Packaging (`WinApp.Cli.csproj`, `package-msix.ps1`, `package-nuget.ps1`, npm `package.json`): copy the collector exe and its license and notice files next to `winapp.exe`.
 
 <details><summary><b>💡 Explain it simply</b></summary>
 
-Before this PR, `winapp perf` could tell you that a .NET app was slow (long frames, layout, GC), but not which of your functions were using the time. This PR adds an opt-in `--stacks managed` switch. A small helper program attaches the .NET runtime's built-in sampler (EventPipe) to the app and records which function is running about every millisecond. `perf analyze --view managed-cpu` then lists the functions that appear most often in the samples, which shows where to look first. It only works for modern .NET apps that allow diagnostics, and it needs a normal (non-administrator) terminal.
+Before, `winapp perf` could show which UI work was slow, but not which of your .NET functions were running. This PR adds an opt-in mode that samples the app's .NET call stacks while it records. A small helper program connects to the app through .NET's built-in diagnostics channel and saves the samples. Later, `winapp perf analyze --view managed-cpu` lists the functions that showed up most often, so you can see where time went. The counts are samples, not exact CPU time.
 </details>
 
 #### Before → after · recorded live
-<sub>Recorded on `c272611` · No re-recording needed: the push changes nothing the clips show.</sub>
+<sub>Recorded on `c272611` · the merge didn't change the recorded flow; managed-cpu code is byte-identical</sub>
 <sub>Same steps on `main` and on this PR, portable exe</sub>
 
 **Before · main · portable exe**
@@ -262,7 +240,7 @@ Before this PR, `winapp perf` could tell you that a .NET app was slow (long fram
 </details>
 
 #### Tested live (things CI doesn't check)
-<sub>Tested on `c272611` · No previous check's code changed, so no check was re-run.</sub>
+<sub>Tested on `c272611` · no live re-test: the merge doesn't change any code a previous check exercised</sub>
 | | Portable exe | MSIX install |
 |---|---|---|
 | `perf start --stacks managed` records .NET stacks (main: "Unrecognized '--stacks'") | ✅ | ✅ |
