@@ -348,6 +348,19 @@ internal sealed partial class UiAutomationService
             if (!uiTarget.IsExplicitWindow)
             {
                 var mainHwnd = (nint)uiTarget.WindowHandle;
+                try
+                {
+                    var liveHwnd = (nint)windowRoot.get_CurrentNativeWindowHandle();
+                    if (liveHwnd != 0)
+                    {
+                        mainHwnd = liveHwnd;
+                    }
+                }
+                catch (System.Runtime.InteropServices.COMException)
+                {
+                    // Fall back to uiTarget.WindowHandle and CompareElements deduplication below.
+                }
+
                 foreach (var (hwnd, _, _) in GetAllAppWindows(uiTarget))
                 {
                     ct.ThrowIfCancellationRequested();
@@ -355,7 +368,7 @@ internal sealed partial class UiAutomationService
                     try
                     {
                         var otherRoot = GetRootElementForHwnd(hwnd);
-                        if (otherRoot is not null)
+                        if (otherRoot is not null && !allWindowRoots.Any(r => _automation.CompareElements(r, otherRoot)))
                         {
                             allWindowRoots.Add(otherRoot);
                         }

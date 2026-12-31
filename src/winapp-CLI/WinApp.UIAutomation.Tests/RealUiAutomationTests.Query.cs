@@ -37,6 +37,12 @@ public partial class RealUiAutomationTests
         var leaf = await svc.FindScrollableContainersAsync(
             target, new UiSelector { Query = "btnInvoke" }, CancellationToken.None);
         Assert.IsEmpty(leaf, "Scoping --root to a non-scrollable leaf must report no scrollable containers.");
+
+        // When WindowHandle is 0 (PID-only target), windowRoot must not be added twice and break unique AutomationId promotion.
+        var pidOnlyTarget = new UiTarget { ProcessId = target.ProcessId, WindowHandle = 0 };
+        var fromPidOnly = await svc.FindScrollableContainersAsync(pidOnlyTarget, rootSelector: null, CancellationToken.None);
+        Assert.IsTrue(fromPidOnly.Any(c => c.Selector == "pnlScroll"),
+            $"Expected unique AutomationId pnlScroll with WindowHandle=0; got: {string.Join(", ", fromPidOnly.Select(c => c.Selector))}");
     }
 
     [TestMethod]
