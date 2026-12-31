@@ -18,7 +18,9 @@ static void ResetCommentsViewState()
     ReleaseCommentRowUi();
     g_commentRows.clear();
     g_commentRowLive.clear();
-    g_commentsView = false;
+    g_selectedCommentId.clear();
+    g_selectedCommentWire = 0;
+    g_inspectorView = InspectorView::Tree;
 }
 
 void DevToolsWindow_SetCommentBridge(DevToolsWindowCommentsFn commentsFn,
@@ -32,18 +34,40 @@ void DevToolsWindow_SetCommentBridge(DevToolsWindowCommentsFn commentsFn,
 
 void DevToolsWindow_SetPathWalk(DevToolsWindowWalkFn walkFn) { g_walkFn = walkFn; }
 void DevToolsWindow_SetReactorAsk(DevToolsWindowReactorAskFn askFn) { g_reactorAskFn = std::move(askFn); }
+void DevToolsWindow_SetShownChanged(std::function<void(bool shown)> shownFn) { g_shownChangedFn = std::move(shownFn); }
 void DevToolsWindow_SetReferences(DevToolsWindowReferencesFn referencesFn) { g_referencesFn = std::move(referencesFn); }
 void DevToolsWindow_SetPendingReferences(DevToolsWindowPendingReferencesFn pendingFn) { g_pendingReferencesFn = std::move(pendingFn); }
 
-void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::function<void()> refreshFn)
+void DevToolsWindow_SetCodeAuthored(DevToolsWindowAuthoredFn authoredFn, std::function<void()> refreshFn,
+                                    std::function<std::function<bool()>()> namesSinceFn)
 {
+    g_namesSinceFn = std::move(namesSinceFn);
     g_codeAuthoredFn = std::move(authoredFn);
     g_codeAuthoredRefreshFn = std::move(refreshFn);
 }
 
+void DevToolsWindow_SetSelectionMoved(std::function<void(InstanceHandle, InstanceHandle)> movedFn)
+{
+    g_selectionMovedFn = std::move(movedFn);
+}
+
+void DevToolsWindow_NamesCurrent()
+{
+    if (!g_treeReclassifyPending) NamesRead().EndWaits();
+}
+
+void DevToolsWindow_NotePick(InstanceHandle wire, bool namesCurrent)
+{
+    g_pickedNamesRead = g_namesSinceFn ? g_namesSinceFn() : nullptr;
+    // A hidden window keeps its old rows until it is shown again.
+    g_pickedWire = namesCurrent && !g_route1WindowHidden ? 0 : wire;
+    g_removedSelection = {}; // the newest pick, or a client's deselection, wins
+}
+
 void DevToolsWindow_Reclassify()
 {
-    if (!DevToolsWindow_IsOpen()) return;
+    // A hidden window keeps the request for when it is shown again.
+    if (!g_route1WindowInsp || !Route1WindowAlive()) return;
     g_treeReclassifyPending = true;
     ArmTreeRefresh();
 }
@@ -51,13 +75,18 @@ void DevToolsWindow_Reclassify()
 void DevToolsWindow_RefreshComments()
 {
     if (!DevToolsWindow_IsOpen()) return;
-    if (g_commentsView) RefreshCommentsPane();
+    if (g_inspectorView == InspectorView::Comments) RefreshCommentsPane();
     else                UpdateCommentsCount(CountOpenComments());
 }
 
 void DevToolsWindow_ShowComments()
 {
-    if (DevToolsWindow_IsOpen()) SetCommentsView(true);
+    if (DevToolsWindow_IsOpen()) SetInspectorView(InspectorView::Comments);
+}
+
+void DevToolsWindow_ShowSettings()
+{
+    if (DevToolsWindow_IsOpen()) SetInspectorView(InspectorView::Settings);
 }
 
 bool DevToolsWindow_RevealWithoutFocus()
@@ -104,7 +133,13 @@ if (g_route1WindowHidden) {
                     ShowWindow(h, IsIconic(h) ? SW_RESTORE : SW_SHOW);
                 }
                 g_route1WindowHidden = false;
-                RefreshTreeFromApp();
+                const InstanceHandle selected = g_selectedWire ? g_selectedWire : g_removedSelection.wire;
+                const bool renamed = std::exchange(g_treeReclassifyPending, false);
+                const NamesRead names;
+                RefreshTreeFromApp(renamed);
+                // An earlier pick moves along with the selection; a new one is the control itself.
+                if (preselectWire == selected && !g_pickedWire) preselectWire = g_selectedWire;
+                if (renamed) names.EndWaits();
                 // Put the app-side selection chrome back on the retained selection. The close cleared it
                 // (ResetAppVisibleModes) because leaving an adorner on the app with no window to turn it off
                 // is worse; but the inspector still shows that element selected and its properties, so
@@ -121,7 +156,10 @@ if (g_route1WindowHidden) {
                 reinterpret_cast<IUnknown*>(win)->Release();
             }
             DevToolsOverlayLog(L"route1.open re-activate existing (live) window");
-            if (preselectWire) SelectNodeByWire(preselectWire);
+            if (preselectWire) {
+                if (g_inspectorView == InspectorView::Settings) SetInspectorView(InspectorView::Tree);
+                SelectNodeByWire(preselectWire);
+            }
             // The app may have changed this element since the window last read it.
             if (reopening || (preselectWire && preselectWire == g_selWire)) {
                 WalkForget();
@@ -129,6 +167,7 @@ if (g_route1WindowHidden) {
             }
             LiveWatchSelection();
             SetModeToggleState(g_pickBtnCtrl, g_pickOnUi, DevToolsOverlay_IsPickArmed());
+            NoteInspectorShown(true);
             return S_OK;
         }
         DevToolsOverlayLog(L"route1.open existing window was closed; rebuilding");
@@ -331,19 +370,40 @@ if (g_route1WindowHidden) {
                 g_shell.nav = find(L"InspectorNav").try_as<DevToolsXC::NavigationView>();
                 g_shell.treeTab = find(L"TreeTabBtn").try_as<DevToolsXC::NavigationViewItem>();
                 g_shell.commentsTab = find(L"CommentsTabBtn").try_as<DevToolsXC::NavigationViewItem>();
+                g_shell.inspectorCard = find(L"InspectorCard").try_as<DevToolsX::UIElement>();
+                g_shell.settingsPage = find(L"SettingsPage").try_as<DevToolsX::UIElement>();
+                g_shell.startToolbarPreference = find(L"StartToolbarPreference").try_as<DevToolsX::UIElement>();
+                g_shell.startEnabled = find(L"DevToolsStartEnabled").try_as<DevToolsXC::ToggleSwitch>();
+                g_shell.startShown = find(L"DevToolsStartShown").try_as<DevToolsXC::ToggleSwitch>();
+                g_shell.startEnabledState = find(L"StartDevToolsState").try_as<DevToolsXC::TextBlock>();
+                g_shell.startShownState = find(L"StartToolbarState").try_as<DevToolsXC::TextBlock>();
+                for (const auto name : { L"StartDevToolsCard", L"StartToolbarPreference" }) {
+                    if (const auto card = find(name).try_as<DevToolsXC::Grid>()) ConfigureSettingsCard(card);
+                }
+                g_shell.settingsError = find(L"SettingsError").try_as<DevToolsXC::TextBlock>();
                 g_shell.commentsBadge = find(L"CommentsBadge").try_as<DevToolsXC::InfoBadge>();
-                g_shell.commentsCount = find(L"CommentsCountLbl").try_as<DevToolsXC::TextBlock>();
                 g_shell.detailTitle = find(L"DetailTitle").try_as<DevToolsXC::TextBlock>();
                 g_shell.detailCrumb = find(L"DetailCrumb").try_as<DevToolsXC::TextBlock>();
-                g_shell.treeHeader = find(L"TreePanelHeader").try_as<DevToolsX::UIElement>();
                 g_shell.commentsHeader = find(L"CommentsPanelHeader").try_as<DevToolsX::UIElement>();
                 g_shell.detailsHeader = find(L"DetailsHeader").try_as<DevToolsX::UIElement>();
                 g_shell.showInTree = find(L"ShowInTreeBtn").try_as<DevToolsX::UIElement>();
                 g_shell.addComment = find(L"AddCommentBtn").try_as<DevToolsX::UIElement>();
                 if (const auto& nav = g_shell.nav) {
-                    nav.SelectionChanged([gen = g_route1Gen](auto&&, DevToolsXC::NavigationViewSelectionChangedEventArgs const& args) {
+                    ConfigureSettingsNavigation();
+                    nav.Loaded([gen = g_route1Gen](auto&&, auto&&) {
                         if (gen != g_route1Gen) return;
-                        OnInspectorRailSelection(g_shell.commentsTab && args.SelectedItem() == g_shell.commentsTab);
+                        try { ConfigureSettingsNavigation(); }
+                        catch (const winrt::hresult_error& e) {
+                            g_navSyncing = false;
+                            DevToolsOverlayLog(L"route1.settings navigation failed hr=0x%08X", e.code().value);
+                        }
+                    });
+                    nav.SelectionChanged([gen = g_route1Gen](auto&&, DevToolsXC::NavigationViewSelectionChangedEventArgs const& args) {
+                        // The initial Tree selection arrives before Loaded creates SettingsItem.
+                        // Loaded synchronizes the rail with the page requested while opening.
+                        if (gen != g_route1Gen || !g_shell.settingsTab) return;
+                        OnInspectorRailSelection(args.IsSettingsSelected() ? InspectorView::Settings :
+                            g_shell.commentsTab && args.SelectedItem() == g_shell.commentsTab ? InspectorView::Comments : InspectorView::Tree);
                     });
                 } else {
                     DevToolsOverlayLog(L"route1.wire MISS: InspectorNav -- the Comments panel cannot be opened");
@@ -351,7 +411,7 @@ if (g_route1WindowHidden) {
                 if (auto button = g_shell.showInTree.try_as<DevToolsXCP::ButtonBase>()) {
                     button.Click([gen = g_route1Gen](auto&&, auto&&) {
                         if (gen != g_route1Gen) return;
-                        SetCommentsView(false);
+                        SetInspectorView(InspectorView::Tree);
                         if (!g_selWire) return;
                         if (g_selectedWire == g_selWire) RevealSelectedRowAfterViewChange();
                         else SelectNodeByWire(g_selWire, SelectCause::Comment);
@@ -362,13 +422,19 @@ if (g_route1WindowHidden) {
                         if (gen == g_route1Gen && g_openCommentBox) g_openCommentBox();
                     });
                 }
+                RefreshLaunchSettings();
+                for (const auto& toggle : { g_shell.startEnabled, g_shell.startShown }) {
+                    if (toggle) toggle.Toggled([gen = g_route1Gen](auto&&, auto&&) {
+                        if (gen == g_route1Gen) OnLaunchSettingsToggled();
+                    });
+                }
             } catch (const winrt::hresult_error& e) {
                 DevToolsOverlayLog(L"route1.wire shell controls failed hr=0x%08X -- the rail or details header may not respond",
                               e.code().value);
             }
             reinterpret_cast<IUnknown*>(feC)->Release();
         }
-        g_commentsView = false;
+        g_inspectorView = InspectorView::Tree;
         g_commentRows.clear();
         UpdateCommentsCount(CountOpenComments());
     }
@@ -641,6 +707,7 @@ if (g_route1WindowHidden) {
     }
 
     SelectNodeByWire(preselectWire);
+    NoteInspectorShown(true);
 
     reinterpret_cast<IUnknown*>(win)->Release();
     content->Release();
@@ -696,6 +763,7 @@ HRESULT DevToolsWindow_Close()
     ResetAppVisibleModes(hwnd);
     LiveUnwatch();
     g_route1WindowHidden = true;
+    NoteInspectorShown(false);
     if (!g_flushingEditor) FlushFocusedEditor(false);
     RetirePaneEditors();
     RetireKindEditors();
@@ -723,9 +791,9 @@ bool DevToolsWindow_OnPicked(InstanceHandle wire, bool releaseCommit)
     if (fromWindow) {
         FocusInspectorAfterPick();
     }
-    if (g_commentsView) {
-        SetCommentsView(false);
-        DevToolsOverlayLog(L"route1.pick committed in comments view -> switched to the Visual tree tab");
+    if (g_inspectorView != InspectorView::Tree) {
+        SetInspectorView(InspectorView::Tree);
+        DevToolsOverlayLog(L"route1.pick -> switched to the Visual tree tab");
     }
     // Picking the element already shown re-reads it: the pane is a snapshot, and a pick is a request to look again.
     const bool reread = wire && wire == g_selWire;

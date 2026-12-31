@@ -57,6 +57,14 @@ internal sealed class FakePriService : IPriService
         return Task.FromResult(LanguagesToReturn);
     }
 
+    public bool? HasStringResourcesResult { get; set; }
+
+    public Task<bool?> HasStringResourcesAsync(
+        FileInfo priFile,
+        TaskContext taskContext,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(HasStringResourcesResult);
+
     public List<(string Layout, string PackageName)> ReindexIdentityCalls { get; } = [];
 
     public Task ReindexIdentityAsync(DirectoryInfo layout, string packageName, TaskContext taskContext, CancellationToken cancellationToken = default)

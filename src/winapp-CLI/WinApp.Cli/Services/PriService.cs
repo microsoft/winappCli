@@ -138,6 +138,53 @@ internal partial class PriService(
     [GeneratedRegex(@"qualifiers=""[^""]*Language-([a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*)", RegexOptions.IgnoreCase, "en-US")]
     private static partial Regex PriDumpLanguageQualifierRegex();
 
+    private static List<string> DiscoverPackageReswFiles(DirectoryInfo packageDir, TaskContext taskContext)
+    {
+        // Only index .resw files under the package root's Strings\ folder (the standard MRT layout)
+        // so duplicate or stray .resw files in unrelated subfolders (e.g. node_modules\) do not fail MakePri.
+        var options = new EnumerationOptions
+        {
+            MatchCasing = MatchCasing.CaseInsensitive,
+            RecurseSubdirectories = true,
+            AttributesToSkip = FileAttributes.ReparsePoint,
+            IgnoreInaccessible = true,
+        };
+
+        var stringsPrefix = "Strings" + Path.DirectorySeparatorChar;
+        var included = new List<string>();
+        var skipped = new List<string>();
+
+        foreach (var file in packageDir.EnumerateFiles("*.resw", options))
+        {
+            var relativePath = Path.GetRelativePath(packageDir.FullName, file.FullName);
+            if (relativePath.StartsWith(stringsPrefix, StringComparison.OrdinalIgnoreCase))
+            {
+                included.Add(relativePath);
+            }
+            else
+            {
+                skipped.Add(relativePath);
+            }
+        }
+
+        if (skipped.Count > 0)
+        {
+            skipped.Sort(StringComparer.OrdinalIgnoreCase);
+            const int maxDisplayed = 3;
+            var preview = string.Join(", ", skipped.Take(maxDisplayed));
+            if (skipped.Count > maxDisplayed)
+            {
+                preview = $"{preview}, and {skipped.Count - maxDisplayed} more";
+            }
+
+            var noun = skipped.Count == 1 ? ".resw file" : ".resw files";
+            taskContext.AddStatusMessage(
+                $"{UiSymbols.Warning} Skipped {skipped.Count} {noun} outside Strings\\ ({preview}). If these are your app's strings, move them under Strings\\<lang>\\.");
+        }
+
+        return included;
+    }
+
     /// <summary>
     /// Creates a PRI configuration file for the given package directory
     /// </summary>
@@ -161,6 +208,8 @@ internal partial class PriService(
 
         priResourceCandidates = [.. priResourceCandidates
             .Where(path => MrtAssetHelper.PriIncludedExtensions.Contains(Path.GetExtension(path)))
+            // String resources are referenced by key (ms-resource:), not by manifest file paths.
+            .Concat(DiscoverPackageReswFiles(packageDir, taskContext))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(path => path, StringComparer.OrdinalIgnoreCase)];
 
@@ -191,6 +240,12 @@ internal partial class PriService(
             var resourcesNode = xmlDoc.SelectSingleNode("/resources");
             if (resourcesNode != null)
             {
+                // The layout is packed as one MSIX, so every candidate must stay in resources.pri.
+                // makepri's default <packaging> splits scales/languages into resources.*.pri files
+                // meant for separate resource packages, which a single MSIX never gets.
+                var packagingNode = resourcesNode.SelectSingleNode("packaging");
+                packagingNode?.ParentNode?.RemoveChild(packagingNode);
+
                 var indexNode = resourcesNode.SelectSingleNode("index");
                 if (indexNode != null)
                 {
@@ -359,6 +414,74 @@ internal partial class PriService(
         {
             taskContext.AddDebugMessage($"{UiSymbols.Warning} Failed to extract languages from PRI: {ex.Message}");
             return [];
+        }
+    }
+
+    public async Task<bool?> HasStringResourcesAsync(
+        FileInfo priFile,
+        TaskContext taskContext,
+        CancellationToken cancellationToken = default)
+    {
+        var dumpOutputFile = Path.Combine(Path.GetTempPath(), $"winapp-pri-dump-{Guid.NewGuid():N}.xml");
+        var dumpPath = LongPathHelper.EnsureExtendedLengthPrefix(dumpOutputFile);
+        try
+        {
+            var ifPath = LongPathHelper.EnsureExtendedLengthPrefix(priFile.FullName);
+            var arguments = $@"dump /if ""{ifPath}"" /of ""{dumpPath}"" /dt Basic /o";
+
+            await buildToolsService.RunBuildToolAsync(
+                new MakePriTool(),
+                arguments,
+                taskContext,
+                printErrors: false,
+                cancellationToken: cancellationToken);
+
+            if (!File.Exists(dumpPath))
+            {
+                return null;
+            }
+
+            using var stream = new FileStream(dumpPath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings
+            {
+                DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null,
+            });
+
+            while (reader.Read())
+            {
+                if (reader.NodeType == XmlNodeType.Element
+                    && string.Equals(reader.Name, "Candidate", StringComparison.Ordinal)
+                    && string.Equals(reader.GetAttribute("type"), "String", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            taskContext.AddDebugMessage($"{UiSymbols.Warning} Failed to inspect PRI for string resources: {ex.Message}");
+            return null;
+        }
+        finally
+        {
+            if (File.Exists(dumpPath))
+            {
+                try
+                {
+                    File.Delete(dumpPath);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    taskContext.AddDebugMessage($"Could not remove '{dumpPath}': {ex.Message}");
+                }
+            }
         }
     }
 }

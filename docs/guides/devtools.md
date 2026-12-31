@@ -36,6 +36,10 @@ version.
 
    ![The DevTools inspector window with the element tree and properties](../images/devtools-inspector.png)
 
+   Choose **Properties** to filter and edit values, or **Layout** to see the spacing
+   diagram and size details. The tab stays selected when you choose another element.
+   The element name, source and Comment action are shared by both tabs.
+
    Click anywhere in a property's header, such as **Height Auto**, to expand or
    collapse it. With the keyboard, Tab to the header and press Enter or Space.
    Tab again to reach its editors; editing does not collapse the property.
@@ -63,8 +67,14 @@ devtools` commands still work. With `dotnet run` and the
 dotnet run -p:WinAppRunDevTools=off      # or headless, or on
 ```
 
-To change the default for your user account (the toolbar's **⋯** menu changes the
-same setting):
+Open **⋯ > Settings** on the toolbar, or select **Settings** at the bottom of
+the DevTools window's navigation rail. Under **Launch preferences**, turn off
+**Start DevTools by default** to skip DevTools, or leave it on and turn off
+**Show toolbar on launch** to start headless. These choices apply to future
+`winapp run` launches across your projects, not the current app.
+
+The CLI changes the same setting. If DevTools is off and you can't reach Settings,
+turn it back on with `winapp config set run.devtools on`:
 
 ```powershell
 winapp config set run.devtools off    # or headless, or on
@@ -97,10 +107,9 @@ that check fails, the running app stays open and no replacement starts. Without
 - Saved comments show as markers on their elements; the arrow beside **Comments**
   lists them and hides or shows the markers.
 - **Ctrl+Shift+F12** brings back a hidden toolbar; **⋯** hides it, keeps it open, or
-  sets what happens when the app starts.
+  opens [Settings](#turn-devtools-on-or-off).
 - In a [Reactor app](devtools-reactor.md), a red count shows render errors and keyed-list
   warnings since launch, and **Highlight updates** outlines components as they re-render.
-
 - When collapsed, the toolbar reads **DevTools**. It reads **Picking** or **Commenting** while that mode is on,
   because then your clicks go to DevTools instead of the app.
 - `winapp ui screenshot` leaves the toolbar, markers and comment panel out of the image.
@@ -117,6 +126,59 @@ is disabled. Clear the filter to expand or collapse rows again.
 In a property's resource-key editor, type part of a key, then click a suggestion
 or choose it with **Down arrow** and **Enter**. Choosing fills the field without
 changing the app. Press **Enter** again or select **Apply** to assign the resource.
+
+### Drive the toolbar with `winapp ui`
+
+`winapp ui inspect` and `winapp ui search` describe your app, so they leave the toolbar
+out unless you search for one of its exact AutomationIds. List it, then act on it by
+AutomationId instead of screen position:
+
+```powershell
+winapp ui inspect DevToolsOverlay -a <app> -i
+winapp ui invoke DevToolsToolbarExpand -a <app>       # open the collapsed toolbar
+winapp ui invoke DevToolsToolbarOpenWindow -a <app>   # open the DevTools window
+```
+
+| Control | AutomationId |
+|---|---|
+| Collapsed toolbar (**DevTools**) | `DevToolsToolbarExpand` |
+| **Select element** | `DevToolsToolbarPick` |
+| **Comments** (`--action expand` opens its menu) | `DevToolsToolbarComments` |
+| **Layout adorners** | `DevToolsToolbarLayout` |
+| **Switch app theme** | `DevToolsToolbarTheme` |
+| **Highlight updates** ([Reactor apps](devtools-reactor.md) only) | `DevToolsToolbarHighlightUpdates` |
+| **Open DevTools window** | `DevToolsToolbarOpenWindow` |
+| **⋯** | `DevToolsToolbarMore` |
+| Comments menu: **Open comments list**, **Show comment markers** | `DevToolsCommentsMenuOpenList`, `DevToolsCommentsMenuShowMarkers` |
+| **⋯** menu: **Hide toolbar**, **Keep toolbar open**, **Settings** | `DevToolsMenuHideToolbar`, `DevToolsMenuKeepToolbarOpen`, `DevToolsMenuSettings` |
+
+Toolbar buttons exist only while the toolbar is open, and menu items only while their
+menu is open. If `winapp ui` can't find one, open it first:
+
+- Collapsed toolbar: `winapp ui invoke DevToolsToolbarExpand -a <app>`.
+- **⋯** menu: `winapp ui invoke DevToolsToolbarMore -a <app>`.
+- Comments menu: `winapp ui invoke DevToolsToolbarComments -a <app> --action expand`. A plain
+  `invoke` turns on **Comments** mode instead of opening the menu.
+- Hidden toolbar (after **Hide toolbar**): press **Ctrl+Shift+F12**, or run
+  `winapp devtools call Overlay.show -a <app>`.
+
+### DevTools in other UI Automation tools
+
+While DevTools is attached, its toolbar is part of your app's UI Automation tree. Only
+`winapp ui` leaves it out. Accessibility Insights, Narrator, FlaUI, Appium and WinAppDriver
+all see it, so a UI test that counts buttons or walks the whole tree can find extra
+elements. For your own UI tests, launch the app without DevTools:
+
+```powershell
+winapp run . --devtools off             # one run
+winapp config set run.devtools off      # every run for your user account
+```
+
+DevTools already stays off in CI (when `CI` is set). Otherwise, skip the `DevToolsOverlay`
+pane and any element whose AutomationId starts with `DevToolsToolbar`, `DevToolsMenu` or
+`DevToolsCommentsMenu` (the toolbar's open menus are separate popups outside that pane).
+DevTools is added when `winapp run` or `dotnet run` launches your app. It isn't part of
+your app's package, so the apps you ship never contain it.
 
 ## Review comments with an agent
 
@@ -205,10 +267,34 @@ edit your source and are gone when the app restarts. Setting a bound property re
 its binding until you restart the app; the output warns you. `diagnose-binding` shows
 what a binding resolves to; add `--json` for every observation.
 
-For a brush, pass a fixed color, such as
-`winapp devtools set-property SaveButton Background '#FF0067C0'`.
-The CLI does not create `{ThemeResource key}` or `{StaticResource key}` references.
-To change the reference permanently, edit the XAML and rebuild the app.
+To use a resource instead of a fixed value, pass it the way you would write it in
+XAML, or pass the key with `--resource theme|static`:
+
+```powershell
+winapp devtools set-property SaveButton Background '{ThemeResource AccentFillColorDefaultBrush}'
+winapp devtools set-property SaveButton Style AccentButtonStyle --resource static
+```
+
+A `{ThemeResource}` value follows light and dark theme changes. Both `get-property`
+and the inspector show the resource kind and key assigned from either tool, for example
+`Foreground: #E4000000 [DevTools ThemeResource TextFillColorPrimaryBrush]`. If the key isn't found
+from the element, its parents or the app, nothing is written and the command fails
+with `resource-not-found`. To write text such as `{ThemeResource X}` literally, add
+`--type`. To change the reference permanently, edit the XAML and rebuild the app.
+
+If DevTools cannot safely restore the previous reference after a rejected assignment,
+the command stops with `unsafe-resource-write` without changing the app. This can
+happen when the property has a binding or a resource reference that DevTools cannot
+rebuild. Plain values set by app code or Windows do not need a XAML attribute to be
+restored. To accept the risk explicitly:
+
+```powershell
+winapp devtools set-property SaveButton Background AccentFillColorDefaultBrush --resource theme --force
+```
+
+`--force` applies only to resource assignments, including query-targeted writes.
+A rejected forced write may restore the visible value but lose its binding or
+future theme updates. Restart the app to recover its original references.
 
 In the inspector, choose **ThemeResource** or **StaticResource** in the property's
 kind list to try a resource on the running app. Type a key, such as `BBAccentBrush`;

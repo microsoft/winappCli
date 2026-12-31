@@ -57,11 +57,11 @@ internal class CertGenerateCommand : Command, IShortDescription
         {
             Description = "Install the certificate to the local machine store after generation"
         };
-        IfExistsOption = new Option<IfExists>("--if-exists")
+        IfExistsOption = EnumOption.Configure(new Option<IfExists>("--if-exists")
         {
             Description = "Behavior when output file exists: 'error' (fail, default), 'skip' (keep existing), or 'overwrite' (replace)",
             DefaultValueFactory = (argumentResult) => IfExists.Error,
-        };
+        });
         ExportCerOption = new Option<bool>("--export-cer")
         {
             Description = "Export a .cer file (public key only) alongside the .pfx"
@@ -105,7 +105,7 @@ internal class CertGenerateCommand : Command, IShortDescription
                     {
                         return JsonErrorOutput.Write(ansiConsole, $"Certificate file already exists: {output}");
                     }
-                    logger.LogError("{UISymbol} Certificate file already exists: {Output}{NewLine}Please specify a different output path or remove the existing file.", UiSymbols.Error, output, System.Environment.NewLine);
+                    logger.LogError("{UISymbol} Certificate file already exists: {Output}{NewLine}Please specify a different output path, remove the existing file, or pass --if-exists overwrite to replace it.", UiSymbols.Error, output, System.Environment.NewLine);
                     return 1;
                 }
                 else if (ifExists == IfExists.Skip)

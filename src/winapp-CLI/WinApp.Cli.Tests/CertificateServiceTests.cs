@@ -34,8 +34,6 @@ public class CertificateServiceTests : BaseCommandTests
         // Load the install PFX in-memory only so no test ever persists a machine key container.
         // Production keeps the default MachineKeySet|PersistKeySet (see InstallKeyStorageFlags).
         svc.InstallKeyStorageFlags = X509KeyStorageFlags.EphemeralKeySet;
-        // Keep generated certificates out of the developer's CurrentUser\My store.
-        svc.PersistToCurrentUserStore = false;
         return (svc, bt, gi);
     }
 
@@ -44,30 +42,6 @@ public class CertificateServiceTests : BaseCommandTests
         using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
         store.Open(OpenFlags.ReadOnly);
         return store.Certificates.Find(findType, value, validOnly: false);
-    }
-
-    /// <summary>
-    /// Removes exactly the certificates matching <paramref name="thumbprint"/> from CurrentUser\My
-    /// and deletes their persisted keys. Keyed by thumbprint so it can never touch real developer state.
-    /// </summary>
-    private static void RemoveFromCurrentUserStore(string thumbprint)
-    {
-        using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
-        store.Open(OpenFlags.ReadWrite);
-        foreach (var cert in store.Certificates.Find(X509FindType.FindByThumbprint, thumbprint, validOnly: false))
-        {
-            using (cert)
-            {
-                if (cert.GetRSAPrivateKey() is RSACng rsa)
-                {
-                    using (rsa)
-                    {
-                        rsa.Key.Delete();
-                    }
-                }
-                store.Remove(cert);
-            }
-        }
     }
 
     private static TaskContext MakeContext(LogLevel minLevel, out CapturingLogger<TaskContext> logger)
@@ -137,69 +111,55 @@ public class CertificateServiceTests : BaseCommandTests
         Assert.IsTrue(generated.HasPrivateKey, "PFX should carry the private key");
         Assert.IsEmpty(
             FindInCurrentUserStore(X509FindType.FindByThumbprint, generated.Thumbprint),
-            "With persistence disabled the certificate must not be added to CurrentUser\\My");
+            "Generated certificate must not be added to CurrentUser\\My");
     }
 
     [TestMethod]
-    public async Task GenerateDevCertificateAsync_Default_AddsCertificateToCurrentUserStore()
+    public async Task GenerateDevCertificateAsync_RepeatedOverwrite_LeavesNothingInCurrentUserStore()
     {
         var (svc, _, _) = NewService();
-        svc.PersistToCurrentUserStore = true;
-        var pfx = new FileInfo(Path.Join(_tempDirectory.FullName, "persist.pfx"));
+        var subject = $"WinappOverwriteStoreTest-{Guid.NewGuid():N}";
+        var pfx = new FileInfo(Path.Join(_tempDirectory.FullName, "overwrite-store.pfx"));
 
         await svc.GenerateDevCertificateAsync(
-            $"CN=WinappPersistTest-{Guid.NewGuid():N}", pfx, TestTaskContext, password: "pw", validDays: 1,
+            $"CN={subject}", pfx, TestTaskContext, password: "pw", validDays: 1,
             cancellationToken: TestContext.CancellationToken);
+        using var first = X509CertificateLoader.LoadPkcs12FromFile(pfx.FullName, "pw", X509KeyStorageFlags.EphemeralKeySet);
 
-        using var generated = X509CertificateLoader.LoadPkcs12FromFile(pfx.FullName, "pw", X509KeyStorageFlags.EphemeralKeySet);
-        try
-        {
-            var inStore = FindInCurrentUserStore(X509FindType.FindByThumbprint, generated.Thumbprint);
-            Assert.HasCount(1, inStore, "The certificate should be added to CurrentUser\\My");
-            Assert.IsTrue(inStore[0].HasPrivateKey, "The store entry should be linked to its persisted private key");
-        }
-        finally
-        {
-            RemoveFromCurrentUserStore(generated.Thumbprint);
-        }
+        await svc.GenerateDevCertificateAsync(
+            $"CN={subject}", pfx, TestTaskContext, password: "pw", validDays: 1,
+            cancellationToken: TestContext.CancellationToken);
+        using var second = X509CertificateLoader.LoadPkcs12FromFile(pfx.FullName, "pw", X509KeyStorageFlags.EphemeralKeySet);
+
+        Assert.AreNotEqual(first.Thumbprint, second.Thumbprint, "Overwriting should generate a new certificate");
+        Assert.IsEmpty(
+            FindInCurrentUserStore(X509FindType.FindBySubjectName, subject),
+            "Repeated generation/overwrites must not leave certificates in CurrentUser\\My");
     }
 
     [TestMethod]
     public async Task GenerateDevCertificateAsync_WriteFailure_ThrowsInvalidOperation()
     {
         var (svc, _, _) = NewService();
-        // Persist so the test proves a failed write does not leave an orphaned store entry.
-        svc.PersistToCurrentUserStore = true;
         var subject = $"WinappWriteFail-{Guid.NewGuid():N}";
         // Point the output at the temp directory itself: writing bytes to a directory fails.
         var badOutput = new DirectoryInfo(_tempDirectory.FullName);
         var outputAsFile = new FileInfo(badOutput.FullName);
 
-        try
-        {
-            var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-                svc.GenerateDevCertificateAsync($"CN={subject}", outputAsFile, TestTaskContext,
-                    cancellationToken: TestContext.CancellationToken));
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            svc.GenerateDevCertificateAsync($"CN={subject}", outputAsFile, TestTaskContext,
+                cancellationToken: TestContext.CancellationToken));
 
-            Assert.Contains("Failed to generate development certificate", ex.Message);
-            Assert.IsEmpty(
-                FindInCurrentUserStore(X509FindType.FindBySubjectName, subject),
-                "A failed generation must not leave a certificate in CurrentUser\\My");
-        }
-        finally
-        {
-            foreach (var leaked in FindInCurrentUserStore(X509FindType.FindBySubjectName, subject))
-            {
-                RemoveFromCurrentUserStore(leaked.Thumbprint);
-            }
-        }
+        Assert.Contains("Failed to generate development certificate", ex.Message);
+        Assert.IsEmpty(
+            FindInCurrentUserStore(X509FindType.FindBySubjectName, subject),
+            "A failed generation must not leave a certificate in CurrentUser\\My");
     }
 
     [TestMethod]
-    public async Task GenerateDevCertificateAsync_FailureAfterStoreAdd_RestoresExistingFilesAndStore()
+    public async Task GenerateDevCertificateAsync_FailureDuringReplace_RestoresExistingFiles()
     {
         var (svc, _, _) = NewService();
-        svc.PersistToCurrentUserStore = true;
         var subject = $"WinappOverwriteFail-{Guid.NewGuid():N}";
         var dir = _tempDirectory.CreateSubdirectory("overwrite");
         var pfx = new FileInfo(Path.Join(dir.FullName, "devcert.pfx"));
@@ -209,33 +169,23 @@ public class CertificateServiceTests : BaseCommandTests
         await File.WriteAllBytesAsync(pfx.FullName, originalPfx, TestContext.CancellationToken);
         await File.WriteAllBytesAsync(cer, originalCer, TestContext.CancellationToken);
 
-        try
+        // Holding the existing .cer open makes replacing it fail after the .pfx was already
+        // replaced, so rollback must restore the original PFX and clean up staged/backup files.
+        using (new FileStream(cer, FileMode.Open, FileAccess.Read, FileShare.Read))
         {
-            // Holding the existing .cer open makes replacing it fail after the .pfx was already
-            // replaced and the certificate added to the store, so every rollback step must run.
-            using (new FileStream(cer, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-                    svc.GenerateDevCertificateAsync($"CN={subject}", pfx, TestTaskContext, exportCer: true,
-                        cancellationToken: TestContext.CancellationToken));
-            }
+            await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                svc.GenerateDevCertificateAsync($"CN={subject}", pfx, TestTaskContext, exportCer: true,
+                    cancellationToken: TestContext.CancellationToken));
+        }
 
-            Assert.AreSequenceEqual(originalPfx, await File.ReadAllBytesAsync(pfx.FullName, TestContext.CancellationToken),
-                "A failed generation must restore the user's existing PFX");
-            Assert.AreSequenceEqual(originalCer, await File.ReadAllBytesAsync(cer, TestContext.CancellationToken),
-                "A failed generation must leave the user's existing CER untouched");
-            Assert.IsEmpty(dir.GetFiles("*.tmp"), "Staged and backup files must be cleaned up");
-            Assert.IsEmpty(
-                FindInCurrentUserStore(X509FindType.FindBySubjectName, subject),
-                "A failed generation must remove the certificate it added to CurrentUser\\My");
-        }
-        finally
-        {
-            foreach (var leaked in FindInCurrentUserStore(X509FindType.FindBySubjectName, subject))
-            {
-                RemoveFromCurrentUserStore(leaked.Thumbprint);
-            }
-        }
+        Assert.AreSequenceEqual(originalPfx, await File.ReadAllBytesAsync(pfx.FullName, TestContext.CancellationToken),
+            "A failed generation must restore the user's existing PFX");
+        Assert.AreSequenceEqual(originalCer, await File.ReadAllBytesAsync(cer, TestContext.CancellationToken),
+            "A failed generation must leave the user's existing CER untouched");
+        Assert.IsEmpty(dir.GetFiles("*.tmp"), "Staged and backup files must be cleaned up");
+        Assert.IsEmpty(
+            FindInCurrentUserStore(X509FindType.FindBySubjectName, subject),
+            "A failed generation must not leave a certificate in CurrentUser\\My");
     }
 
     [TestMethod]
@@ -892,13 +842,27 @@ public class CertificateServiceTests : BaseCommandTests
     }
 
     [TestMethod]
-    public void ExtractPublisher_WrongPassword_ThrowsInvalidOperation()
+    public void ExtractPublisher_WrongPassword_ThrowsPlainMessage()
     {
         var pfx = CreatePfx(_tempDirectory.FullName, "extract-wrongpw.pfx", "CN=WrongPw", "pw");
 
         var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
             CertificateService.ExtractPublisherFromCertificate(pfx, "not-the-password"));
-        Assert.Contains("Failed to extract publisher", ex.Message);
+        // `package` prints the innermost exception, so the plain message must not wrap the original.
+        Assert.IsNull(ex.InnerException);
+        Assert.AreEqual("The password for extract-wrongpw.pfx is wrong. Check --cert-password, or PackageCertificatePassword if the certificate comes from your project file.", ex.Message);
+    }
+
+    [TestMethod]
+    public void ExtractPublisher_FileInUse_ThrowsPlainMessage()
+    {
+        var pfx = CreatePfx(_tempDirectory.FullName, "extract-locked.pfx", "CN=Locked", "pw");
+        using var lockHandle = new FileStream(pfx.FullName, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        var ex = Assert.ThrowsExactly<InvalidOperationException>(() =>
+            CertificateService.ExtractPublisherFromCertificate(pfx, "pw"));
+        Assert.IsNull(ex.InnerException);
+        Assert.AreEqual("extract-locked.pfx is in use by another process. Close it and retry.", ex.Message);
     }
 
     [TestMethod]

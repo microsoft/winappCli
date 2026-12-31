@@ -38,27 +38,36 @@ jobs:
 
             const changedPaths = files.map(f => f.filename);
 
-            // Patterns that indicate user-facing CLI changes
-            const cliChangePatterns = [
-              /^docs\/cli-schema\.json$/,
-              /^src\/winapp-CLI\/.*\/Commands\//,
+            // Whole files whose every change is user-facing.
+            const cliFilePatterns = [
               /^src\/winapp-npm\/src\/cli\.ts$/,
               /^winapp\.example\.yaml$/,
             ];
 
-            // Check if any CLI-related files changed
-            const cliChanges = changedPaths.filter(p =>
-              cliChangePatterns.some(pattern => pattern.test(p))
-            );
+            // Under Commands/, only added or removed lines that declare a command,
+            // option, or argument count. Handler logic and help text don't.
+            const commandsPath = /^src\/winapp-CLI\/.*\/Commands\//;
+            const declaration = /\bbase\("|^[+-]\s*"[a-z][a-z0-9-]*",\s*$|\bnew (Option|Argument|Command)\b|\b(Option|Argument)<|:\s*Command\b|\b(Options|Arguments|Subcommands)\.Add\(|\bAddCommand\(|\bDefaultValueFactory\b|\bAliases\.Add\(|\bAcceptOnlyFromAmong\b|\bArity\b|\b(Hidden|Required)\s*=/;
+            const changesDeclaration = f =>
+              f.patch === undefined || // too large for the API to return a patch
+              f.patch.split('\n').some(line =>
+                /^[+-](?![+-])/.test(line) && declaration.test(line));
+
+            const cliChanges = files
+              .filter(f =>
+                cliFilePatterns.some(pattern => pattern.test(f.filename)) ||
+                (commandsPath.test(f.filename) && changesDeclaration(f)))
+              .map(f => f.filename);
 
             if (cliChanges.length === 0) {
-              console.log('No CLI-related changes detected — docs check not applicable.');
+              console.log('No command, option, or argument declarations changed — docs check not applicable.');
               return;
             }
 
-            // Check if any user-facing docs were updated.
+            // Check if any user-facing docs or shipped skills were updated.
             const docsChanges = changedPaths.filter(p =>
               p.startsWith('docs/') ||
+              p.startsWith('plugins/winapp/skills/') ||
               p === 'README.md'
             );
 
@@ -71,9 +80,9 @@ jobs:
 
             // CLI changed but no docs updated — fail the check
             core.setFailed(
-              `This PR changes CLI commands or options but no documentation was updated.\n\n` +
-              `Changed CLI files:\n${cliChanges.map(f => `  - ${f}`).join('\n')}\n\n` +
-              `Please update the relevant docs under \`docs/\`, or add the \`${SKIP_LABEL}\` label ` +
-              `if no documentation changes are needed (e.g., internal refactor, bug fix with no user-facing impact). ` +
+              `This PR adds, removes, or changes a command, option, or argument, but no docs or skills were updated.\n\n` +
+              `Files with changed declarations:\n${cliChanges.map(f => `  - ${f}`).join('\n')}\n\n` +
+              `Update the canonical reference (usually \`docs/usage.md\`), or add the \`${SKIP_LABEL}\` label ` +
+              `if no reader's action changes (for example, a hidden option or an internal rename). ` +
               `Do not add docs only to make this check pass.`
             );

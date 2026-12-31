@@ -239,7 +239,7 @@ enum class SelectCause { Explicit, Focus, Comment };
 static void SelectNodeByWire(InstanceHandle wire, SelectCause cause = SelectCause::Explicit)
 {
     if (cause != SelectCause::Focus) SetFocusNotice(L"");
-    if (!wire) { g_selectedWire = 0; SyncTreeSelection(); return; }
+    if (!wire || wire == g_removedSelection.wire) { g_selectedWire = 0; SyncTreeSelection(); return; }
     auto it = g_nodeIdxByWire.find(wire);
     if (it == g_nodeIdxByWire.end()) {
         if (RefreshTreeFromApp()) it = g_nodeIdxByWire.find(wire);
@@ -293,7 +293,7 @@ static void SelectNodeByWire(InstanceHandle wire, SelectCause cause = SelectCaus
 }
 
 // Focus/comment selection does not clear filters, so it must reveal the selected row itself.
-static void RevealSelectedRowAfterViewChange()
+static void RevealSelectedRowAfterViewChange(bool scroll = true)
 {
     if (!g_selectedWire) return;
     auto it = g_nodeIdxByWire.find(g_selectedWire);
@@ -303,7 +303,7 @@ static void RevealSelectedRowAfterViewChange()
     RecomputeTreeVisibility();
     if (!g_treeFilterQuery.empty()) ApplyTreeFilter(g_treeFilterQuery);
     ForceRowVisible(si);
-    BringRowIntoView(si);
+    if (scroll) BringRowIntoView(si);
     SyncTreeSelection();
     DevToolsOverlayLog(L"route1.view-change re-revealed selected row %zu (jmx=%d)", si, (int)g_jmxActive);
 }
@@ -490,7 +490,7 @@ struct PropFilterSink : DevToolsSinkBase
 {
     virtual HRESULT STDMETHODCALLTYPE Invoke(void* /*sender*/, void* /*args*/)
     {
-        if (gen != g_route1Gen) return S_OK;
+        if (gen != g_route1Gen || g_suppressPropFilterTextChanged) return S_OK;
         std::wstring text;
         if (g_propFilterTextBox) {
             HSTRING h = nullptr;
@@ -501,6 +501,8 @@ struct PropFilterSink : DevToolsSinkBase
                 WindowsDeleteString(h);
             }
         }
+        while (!text.empty() && text.back() == L' ') text.pop_back();
+        if (text == g_propFilterRaw) return S_OK;
         ApplyPropFilter(text);
         return S_OK;
     }

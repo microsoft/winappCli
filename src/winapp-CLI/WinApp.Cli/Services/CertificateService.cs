@@ -24,6 +24,9 @@ internal partial class CertificateService(
     /// </summary>
     public const string DefaultCertPassword = "password";
 
+    // HRESULT for ERROR_INVALID_PASSWORD, which the PFX loader sets when the password is wrong.
+    private const int ErrorInvalidPassword = unchecked((int)0x80070056);
+
     /// <summary>
     /// Security disclosure that must accompany any certificate protected by <see cref="DefaultCertPassword"/>.
     /// Plain text with no <see cref="UiSymbols"/> prefix so it is equally usable in console output
@@ -57,11 +60,6 @@ internal partial class CertificateService(
     internal X509KeyStorageFlags InstallKeyStorageFlags { get; set; } =
         X509KeyStorageFlags.MachineKeySet | X509KeyStorageFlags.PersistKeySet;
 
-    // Whether GenerateDevCertificateAsync persists its private key and adds the certificate to
-    // CurrentUser\My. Production always does; tests turn it off so the generated key is ephemeral
-    // and a test run leaves nothing behind in the user's certificate store or key containers.
-    internal bool PersistToCurrentUserStore { get; set; } = true;
-
     public record CertificateResult(
         FileInfo CertificatePath,
         string Password,
@@ -86,13 +84,11 @@ internal partial class CertificateService(
         // Normalize the publisher to a valid X.500 distinguished name.
         var subjectName = PublisherDnHelper.Normalize(publisher);
 
-        CngKey? cngKey = null;
-        string? storedThumbprint = null;
         var outputs = new List<StagedOutput>();
         try
         {
-            // 1) Create a CNG key in MS Software KSP with AllowExport. It is persisted (named) only
-            // when the certificate will be added to CurrentUser\My, which needs the key container.
+            // 1) Create an ephemeral CNG key in MS Software KSP with AllowExport so generation
+            // only writes the requested files and leaves no key container or CurrentUser\My entry behind.
             var creationParams = new CngKeyCreationParameters
             {
                 Provider = CngProvider.MicrosoftSoftwareKeyStorageProvider,
@@ -103,8 +99,7 @@ internal partial class CertificateService(
             // Set length = 2048
             creationParams.Parameters.Add(new CngProperty("Length", BitConverter.GetBytes(2048), CngPropertyOptions.None));
 
-            var keyName = PersistToCurrentUserStore ? $"MSIXDev-{Guid.NewGuid()}" : null;
-            cngKey = CngKey.Create(CngAlgorithm.Rsa, keyName, creationParams);
+            using var cngKey = CngKey.Create(CngAlgorithm.Rsa, keyName: null, creationParams);
             using var rsa = new RSACng(cngKey);
 
             // 2) Build req to mirror PS flags
@@ -120,8 +115,8 @@ internal partial class CertificateService(
             using var cert = req.CreateSelfSigned(notBefore, notAfter);
             cert.FriendlyName = "MSIX Dev Certificate";
 
-            // Stage every output next to its target first, so a failure never leaves a store entry
-            // without its files and never loses or mismatches files the user already had.
+            // Stage every output next to its target first, so a failure never loses or mismatches
+            // files the user already had.
             var pfxOutput = new StagedOutput(outputPath.FullName);
             outputs.Add(pfxOutput);
             await File.WriteAllBytesAsync(pfxOutput.Staged, cert.Export(X509ContentType.Pfx, password), cancellationToken);
@@ -135,14 +130,6 @@ internal partial class CertificateService(
                 publicCertPath = new FileInfo(cerOutput.Target);
             }
 
-            if (PersistToCurrentUserStore)
-            {
-                using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
-                store.Open(OpenFlags.ReadWrite);
-                store.Add(cert);
-                storedThumbprint = cert.Thumbprint;
-            }
-
             // Replace existing files with File.Replace: it swaps in one step, keeps the existing file's
             // ACL (a PFX may be locked down beyond its directory's defaults), and keeps the original
             // under the backup name so rollback can restore it.
@@ -151,7 +138,7 @@ internal partial class CertificateService(
                 if (File.Exists(output.Target))
                 {
                     output.Backup = StagingPathFor(output.Target);
-                    File.Replace(output.Staged, output.Target, output.Backup);
+                    File.Replace(output.Staged, output.Target, output.Backup, ignoreMetadataErrors: true);
                 }
                 else
                 {
@@ -186,12 +173,14 @@ internal partial class CertificateService(
         }
         catch (Exception error)
         {
-            RollBackFailedGeneration(cngKey, storedThumbprint, outputs, taskContext);
-            throw new InvalidOperationException($"Failed to generate development certificate: {error.Message}", error);
-        }
-        finally
-        {
-            cngKey?.Dispose();
+            RollBackFailedGeneration(outputs, taskContext);
+            // Trimmed/AOT builds can surface the raw resource key (e.g. UnauthorizedAccess_IODenied_NoPathName).
+            var reason = error is UnauthorizedAccessException && !error.Message.Contains(' ')
+                ? $"Access to '{outputPath.FullName}' was denied. Check that the file or folder is writable and not in use."
+                : error is IOException && !error.Message.Contains(' ')
+                    ? $"'{outputPath.FullName}' could not be written. Check that the file or folder is writable and not in use by another program."
+                    : error.Message;
+            throw new InvalidOperationException($"Failed to generate development certificate: {reason}", reason == error.Message ? error : null);
         }
     }
 
@@ -219,10 +208,9 @@ internal partial class CertificateService(
 
     /// <summary>
     /// Best-effort cleanup after a failed generation: restores the user's previous output files and
-    /// removes the store entry, persisted key container and staged files this call created.
-    /// Never throws.
+    /// removes staged files this call created. Never throws.
     /// </summary>
-    private void RollBackFailedGeneration(CngKey? cngKey, string? storedThumbprint, List<StagedOutput> outputs, TaskContext taskContext)
+    private static void RollBackFailedGeneration(List<StagedOutput> outputs, TaskContext taskContext)
     {
         for (var i = outputs.Count - 1; i >= 0; i--)
         {
@@ -245,38 +233,6 @@ internal partial class CertificateService(
                 }
             }
             TryDelete(output.Staged, taskContext);
-        }
-
-        if (storedThumbprint != null)
-        {
-            try
-            {
-                using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
-                store.Open(OpenFlags.ReadWrite);
-                foreach (var stored in store.Certificates.Find(X509FindType.FindByThumbprint, storedThumbprint, validOnly: false))
-                {
-                    using (stored)
-                    {
-                        store.Remove(stored);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                taskContext.AddDebugMessage($"Could not remove the generated certificate from the store: {ex.Message}");
-            }
-        }
-
-        if (cngKey != null && PersistToCurrentUserStore)
-        {
-            try
-            {
-                cngKey.Delete();
-            }
-            catch (Exception ex)
-            {
-                taskContext.AddDebugMessage($"Could not delete the generated key: {ex.Message}");
-            }
         }
     }
 
@@ -687,6 +643,16 @@ internal partial class CertificateService(
             // Return the full subject DN (e.g., "CN=Publisher, L=City, S=State, C=Country")
             return subject;
         }
+        // `package` prints the innermost exception, so these plain messages are thrown without the original
+        // as inner exception.
+        catch (CryptographicException ex) when (ex.HResult == ErrorInvalidPassword)
+        {
+            throw new InvalidOperationException($"The password for {certificatePath.Name} is wrong. Check --cert-password, or PackageCertificatePassword if the certificate comes from your project file.");
+        }
+        catch (Exception ex) when (ex.GetBaseException() is IOException inner && CliErrorText.IsFileInUse(inner))
+        {
+            throw new InvalidOperationException($"{certificatePath.Name} is in use by another process. Close it and retry.");
+        }
         catch (Exception ex) when (!(ex is FileNotFoundException || ex is InvalidOperationException))
         {
             throw new InvalidOperationException($"Failed to extract publisher from certificate: {ex.Message}", ex);
@@ -719,9 +685,20 @@ internal partial class CertificateService(
 
             if (!certDn.RawData.AsSpan().SequenceEqual(manifestDn.RawData.AsSpan()))
             {
+                // 'cert generate' refuses to replace an existing file by default. Only offer to
+                // overwrite the dev certificate: any other file may not be one we generated.
+                var overwriteArgs = string.Equals(certificatePath.Name, DefaultCertFileName, StringComparison.OrdinalIgnoreCase)
+                    ? $" --output \"{certificatePath.FullName}\" --if-exists overwrite"
+                    : string.Empty;
+
+                // Preserve a custom password hint without leaking the actual secret.
+                var passwordArgs = !UsesDefaultPassword(password)
+                    ? " --password <your password>"
+                    : string.Empty;
+
                 throw new InvalidOperationException(
                     $"Publisher in {manifestPath} ({manifestPublisher}) does not match the publisher in the certificate {certificatePath} ({certPublisher}). " +
-                    $"Regenerate the certificate with 'winapp cert generate --manifest \"{manifestPath.FullName}\"' or update the manifest Identity Publisher to match the certificate subject.");
+                    $"Regenerate the certificate with 'winapp cert generate --manifest \"{manifestPath.FullName}\"{overwriteArgs}{passwordArgs}' or update the manifest Identity Publisher to match the certificate subject.");
             }
         }
         catch (Exception ex) when (ex is not InvalidOperationException)

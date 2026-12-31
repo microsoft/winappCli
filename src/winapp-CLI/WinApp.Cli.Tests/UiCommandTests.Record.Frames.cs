@@ -409,6 +409,71 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    public async Task RecordFrameBundleWriter_TrimThatGrowsImagesPastTheLimitKeepsATruncatedPrefix()
+    {
+        // Two window-only 32x32 images fit the limit, but once they're put back into the 64x64 frames each one is
+        // about 2 KB larger, so only the first still fits. The bundle must keep it and say it's truncated rather
+        // than failing and losing every image.
+        var realJpeg = RecordFrameBundleWriter.s_encodeJpeg;
+        try
+        {
+            RecordFrameBundleWriter.s_encodeJpeg = (pixels, width, height) =>
+                width == 64 ? [.. realJpeg(pixels, width, height), .. new byte[2_000]] : realJpeg(pixels, width, height);
+            var finalDirectory = Path.Join(_tempDirectory.FullName, "trim-limited.frames");
+            var configuration = CreateFrameConfiguration(finalDirectory, maximumBundleBytes: 1024 * 1024 + 3_000);
+            await using var writer = new RecordFrameBundleWriter(new RecordFrameBundleConfiguration
+            {
+                FinalDirectory = configuration.FinalDirectory,
+                VideoPath = configuration.VideoPath,
+                Width = 64,
+                Height = 64,
+                WindowCrop = new RecordTrimPlan(64, 64, 16, 16, 32, 32, 32, 32, 32, 32),
+                MaximumBundleBytes = configuration.MaximumBundleBytes,
+                Requested = configuration.Requested,
+                Logger = configuration.Logger,
+            });
+            for (var index = 0; index < 3; index++)
+            {
+                var pixels = Enumerable.Repeat((byte)(index == 0 ? 0 : 0xFF), 32 * 32 * 4).ToArray();
+                await writer.WriteAsync(pixels, new RecordFrameSample
+                {
+                    SampleIndex = index,
+                    ElapsedMs = index * 100L,
+                    MediaTimeMs = index * 100d,
+                    WindowOnly = true,
+                }, CancellationToken.None);
+            }
+
+            var result = await writer.CompleteAsync(new RecordFrameCompletion
+            {
+                Status = "complete",
+                StopReason = "cancelled",
+                StartedUtc = DateTimeOffset.Parse("2026-01-01T00:00:00Z"),
+                ElapsedMs = 300,
+                AchievedFps = 10,
+                CadenceRatio = 1,
+                VideoStatus = "complete",
+                VideoFrameCount = 3,
+                Trim = new RecordTrimPlan(64, 64, 0, 0, 64, 64, 64, 64, 64, 64),
+            });
+
+            Assert.IsTrue(result.Truncated);
+            Assert.AreEqual((1, 1), (result.Images, result.Samples));
+            Assert.IsTrue(result.TotalBytes <= result.ByteLimit);
+            Assert.HasCount(1, Directory.GetFiles(Path.Join(finalDirectory, "frames"), "*.jpg"));
+            Assert.HasCount(1, await File.ReadAllLinesAsync(Path.Join(finalDirectory, "frames.ndjson")));
+            var manifest = JsonSerializer.Deserialize<JsonElement>(
+                await File.ReadAllTextAsync(Path.Join(finalDirectory, "manifest.json")));
+            Assert.AreEqual("truncated", manifest.GetProperty("status").GetString());
+            Assert.AreEqual(64, manifest.GetProperty("frames").GetProperty("width").GetInt32());
+        }
+        finally
+        {
+            RecordFrameBundleWriter.ResetTestSeams();
+        }
+    }
+
+    [TestMethod]
     public async Task RecordFrameBundleWriter_FixedQueueAppliesBackpressure()
     {
         using var releaseEncoder = new ManualResetEventSlim();
@@ -486,6 +551,58 @@ public partial class UiCommandTests
             },
             Logger = logger ?? NullLogger.Instance,
         };
+
+    [TestMethod]
+    public async Task RecordFrameBundleWriter_TrimCutsImagesAndMovesPointerPositions()
+    {
+        // 64x64 frames whose top-left 32x32 is the used area. After the trim, images are 32x32 and a pointer
+        // at (40, 10) in the recorded frame is outside the video.
+        var finalDirectory = Path.Join(_tempDirectory.FullName, "trimmed.frames");
+        var writer = new RecordFrameBundleWriter(CreateFrameConfiguration(finalDirectory));
+        var pixels = new byte[64 * 64 * 4];
+        await writer.WriteAsync(pixels, new RecordFrameSample
+        {
+            SampleIndex = 0,
+            Cursor = new RecordFrameCursor { X = 10, Y = 12, Visible = true, InFrame = true },
+            Clicks = [new RecordFrameClick { X = 40, Y = 10 }],
+        }, CancellationToken.None);
+        await writer.WriteAsync(pixels, new RecordFrameSample
+        {
+            SampleIndex = 1,
+            Cursor = new RecordFrameCursor { X = 40, Y = 10, Visible = true, InFrame = true },
+        }, CancellationToken.None);
+
+        var trim = new RecordTrimPlan(64, 64, 0, 0, 32, 32, 32, 32, 32, 32);
+        await writer.CompleteAsync(new RecordFrameCompletion
+        {
+            Status = "complete",
+            StopReason = "duration_elapsed",
+            StartedUtc = DateTimeOffset.UtcNow,
+            ElapsedMs = 200,
+            AchievedFps = 10,
+            CadenceRatio = 1,
+            VideoStatus = "complete",
+            VideoFrameCount = 2,
+            Trim = trim,
+        });
+        await writer.DisposeAsync();
+
+        var image = Directory.GetFiles(Path.Join(finalDirectory, "frames"), "*.jpg").Single();
+        using var decoded = SKBitmap.Decode(image);
+        Assert.AreEqual((32, 32), (decoded.Width, decoded.Height));
+        var manifest = JsonSerializer.Deserialize<JsonElement>(
+            await File.ReadAllTextAsync(Path.Join(finalDirectory, "manifest.json")));
+        Assert.AreEqual(32, manifest.GetProperty("frames").GetProperty("width").GetInt32());
+        Assert.AreEqual(32, manifest.GetProperty("frames").GetProperty("height").GetInt32());
+
+        var entries = (await File.ReadAllLinesAsync(Path.Join(finalDirectory, "frames.ndjson")))
+            .Select(line => JsonSerializer.Deserialize<JsonElement>(line)).ToArray();
+        Assert.HasCount(2, entries);
+        var inside = entries[0].GetProperty("cursor");
+        Assert.AreEqual((10, 12, true), (inside.GetProperty("x").GetInt32(), inside.GetProperty("y").GetInt32(), inside.GetProperty("inFrame").GetBoolean()));
+        Assert.AreEqual(40, entries[0].GetProperty("clicks")[0].GetProperty("x").GetInt32());
+        Assert.IsFalse(entries[1].GetProperty("cursor").GetProperty("inFrame").GetBoolean(), "the pointer was outside the trimmed area");
+    }
 
     private static RecordFrameSample Sample(int index, long elapsedMs, double mediaTimeMs)
         => new()

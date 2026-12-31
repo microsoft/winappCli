@@ -10,6 +10,22 @@
 
 namespace DevToolsTreeLayout {
 
+const wchar_t* TypeIconGlyph(const std::wstring& shortType)
+{
+    if (shortType == L"Grid" || shortType == L"VariableSizedWrapGrid") return L"\uE80A";
+    if (shortType == L"StackPanel" || shortType == L"ItemsStackPanel" ||
+        shortType == L"VirtualizingStackPanel") return L"\uE8FD";
+    if (shortType == L"TextBlock" || shortType == L"RichTextBlock") return L"\uE8D2";
+    if (shortType == L"TextBox" || shortType == L"RichEditBox" || shortType == L"PasswordBox") return L"\uE70F";
+    if (shortType == L"Image" || shortType == L"BitmapIcon") return L"\uEB9F";
+    if (shortType == L"CheckBox") return L"\uE73A";
+    if (shortType == L"RadioButton") return L"\uE915";
+    if (shortType == L"ListView" || shortType == L"GridView" || shortType == L"ItemsRepeater" ||
+        shortType == L"TreeView") return L"\uE8FD";
+    if (shortType == L"ScrollViewer") return L"\uE8CB";
+    return L"\uE739";
+}
+
 int IndentPxForLevel(int level)
 {
     if (level <= 0) return 0;
@@ -353,6 +369,48 @@ size_t RestoreCollapseByKey(const std::vector<unsigned long long>& oldKeys,
         ++restored;
     }
     return restored;
+}
+
+// A named step starts with a line feed, an unnamed one with a carriage return.
+std::wstring IdentityStep(const std::wstring& label, const std::wstring& name, bool component, unsigned int place)
+{
+    const bool named = component || !name.empty();
+    std::wstring step = label + L" " + (named ? name : std::to_wstring(place));
+    for (auto& c : step) if (c == L'\r' || c == L'\n') c = L' ';
+    return (named ? L"\n" : L"\r") + step;
+}
+
+bool NamesElement(std::wstring_view identity)
+{
+    const size_t step = identity.find_last_of(L"\r\n");
+    return step != std::wstring_view::npos && identity[step] == L'\n';
+}
+
+bool ShowsAnotherElement(std::wstring_view was, std::wstring_view now)
+{
+    const auto named = [](std::wstring_view identity) {
+        std::wstring steps;
+        bool keep = true;
+        for (const wchar_t c : identity) {
+            if (c == L'\r' || c == L'\n') keep = c == L'\n';
+            if (keep) steps += c;
+        }
+        return steps;
+    };
+    return named(was) != named(now);
+}
+
+unsigned long long FollowSelection(const std::vector<IdentifiedRow>& before, const std::vector<IdentifiedRow>& after,
+                                   unsigned long long selected)
+{
+    const auto isSelected = [&](const IdentifiedRow& row) { return row.first == selected; };
+    const auto was = std::find_if(before.begin(), before.end(), isSelected), now = std::find_if(after.begin(), after.end(), isSelected);
+    if (was == before.end() || was->second.empty()) return selected;
+    if (now != after.end() && !ShowsAnotherElement(was->second, now->second)) return selected;
+    const auto named = [&](const IdentifiedRow& row) { return row.second == was->second; };
+    if (std::count_if(before.begin(), before.end(), named) != 1 || std::count_if(after.begin(), after.end(), named) != 1)
+        return selected;
+    return std::find_if(after.begin(), after.end(), named)->first;
 }
 
 std::wstring ElideBreadcrumb(const std::wstring& full, size_t& outSegments)

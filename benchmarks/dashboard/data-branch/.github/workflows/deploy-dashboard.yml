@@ -1,0 +1,23 @@
+name: Deploy the benchmark dashboard
+
+# This file lives on the benchmark-data branch. A push there (a merged results pull request) can only run
+# workflows stored on benchmark-data, so this one starts the dashboard workflow on main, which builds the site
+# from main's code and this branch's data. Its source is benchmarks/dashboard/data-branch/ on main.
+
+on:
+  push:
+    branches: [benchmark-data]
+
+permissions: {}
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Start the dashboard workflow on main
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run benchmark-dashboard.yml --repo "$GITHUB_REPOSITORY" --ref main

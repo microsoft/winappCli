@@ -261,7 +261,7 @@ static void SyncLayoutAdorner()
 static void SetLayoutAdornersOn(bool on)
 {
     g_layoutOn = on;
-    ProtoSetToggle(L"DevToolsProtoLayout", L"DevToolsLayoutOn", L"DevToolsLayoutOff", on);
+    ProtoSetToggle(L"DevToolsToolbarLayout", L"DevToolsLayoutOn", L"DevToolsLayoutOff", on);
     SyncLayoutAdorner();
     DevToolsOverlayLog(L"overlay.layout adorners %s (selection=%llu)", on ? L"on" : L"off",
                   (unsigned long long)g_selectedHandle);

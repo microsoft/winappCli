@@ -180,7 +180,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
         return results;
     }
 
-    /// <summary>The root of WinUI DevTools' in-app toolbar and markers, which inspect and search leave out.</summary>
+    /// <summary>The root of WinUI DevTools' in-app toolbar and markers, which inspect and search leave out unless a search names one of its AutomationIds exactly.</summary>
     internal const string DevToolsChromeAutomationId = "DevToolsOverlay";
 
     private static bool IsDevToolsChrome(IUIAutomationElement element) =>
@@ -208,12 +208,16 @@ internal sealed partial class UiAutomationService : IUiAutomation
         return ids;
     }
 
-    private List<IUIAutomationElement> WithoutDevToolsChrome(IUIAutomationElement windowRoot, List<IUIAutomationElement> found)
+    // An element whose AutomationId is exactly the query is the one the caller named, so it is kept even in the chrome.
+    private List<IUIAutomationElement> WithoutDevToolsChrome(IUIAutomationElement windowRoot, List<IUIAutomationElement> found, string? query)
     {
         if (found.Count == 0) { return found; }
         var chrome = DevToolsChromeIdentities(windowRoot);
-        return chrome.Count == 0 ? found : found.Where(e => TryGetElementIdentity(e) is not { } id || !chrome.Contains(id)).ToList();
+        return chrome.Count == 0 ? found : found.Where(e => HasAutomationId(e, query) || TryGetElementIdentity(e) is not { } id || !chrome.Contains(id)).ToList();
     }
+
+    private static bool HasAutomationId(IUIAutomationElement element, string? automationId) =>
+        automationId is not null && string.Equals(SafeGetBstr(() => element.get_CurrentAutomationId()), automationId, StringComparison.Ordinal);
 
     public Task<UiElement[]> InspectAsync(UiTarget uiTarget, string? elementId, int depth, CancellationToken ct)
     {
@@ -549,7 +553,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
             var exactMatches = FindExactAutomationIdMatches(root, selector.Query, maxResults, ct);
             var found = WithoutDevToolsChrome(root, exactMatches.Count > 0
                 ? exactMatches
-                : FindPreferredQueryMatches(root, selector, maxResults, ct));
+                : FindPreferredQueryMatches(root, selector, maxResults, ct), selector.Query);
             foreach (var el in found)
             {
                 var uiEl = ToUiElement(el, "", ref nextElementId);
@@ -588,7 +592,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                         var exactMatches = FindExactAutomationIdMatches(windowRoot, selector.Query, remaining, ct);
                         var windowFound = WithoutDevToolsChrome(windowRoot, exactMatches.Count > 0
                             ? exactMatches
-                            : FindPreferredQueryMatches(windowRoot, selector, remaining, ct));
+                            : FindPreferredQueryMatches(windowRoot, selector, remaining, ct), selector.Query);
                         foreach (var el in windowFound)
                         {
                             var uiEl = ToUiElement(el, "", ref nextElementId);
@@ -1026,41 +1030,31 @@ internal sealed partial class UiAutomationService : IUiAutomation
             throw new InvalidOperationException($"Element {element.Id} is stale. Re-run 'inspect' or 'search'.");
         }
 
-        // Try InvokePattern
-        try
+        // Only a missing pattern moves on to the next one. Once a pattern is called, the call has
+        // reached the app, so a failure is reported instead of trying another pattern or an ancestor.
+        if (TryGetPattern<IUIAutomationInvokePattern>(comElement, UIA_PATTERN_ID.UIA_InvokePatternId) is { } invoke)
         {
-            var pattern = (IUIAutomationInvokePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_InvokePatternId);
-            pattern.Invoke();
+            CallPattern(element, "InvokePattern", invoke.Invoke);
             return Task.FromResult("InvokePattern");
         }
-        catch { }
 
-        // Try TogglePattern
-        try
+        if (TryGetPattern<IUIAutomationTogglePattern>(comElement, UIA_PATTERN_ID.UIA_TogglePatternId) is { } toggle)
         {
-            var pattern = (IUIAutomationTogglePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_TogglePatternId);
-            pattern.Toggle();
+            CallPattern(element, "TogglePattern", toggle.Toggle);
             return Task.FromResult("TogglePattern");
         }
-        catch { }
 
-        // Try SelectionItemPattern
-        try
+        if (TryGetPattern<IUIAutomationSelectionItemPattern>(comElement, UIA_PATTERN_ID.UIA_SelectionItemPatternId) is { } selectionItem)
         {
-            var pattern = (IUIAutomationSelectionItemPattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_SelectionItemPatternId);
-            pattern.Select();
+            CallPattern(element, "SelectionItemPattern", selectionItem.Select);
             return Task.FromResult("SelectionItemPattern");
         }
-        catch { }
 
-        // Try ExpandCollapsePattern
-        try
+        if (TryGetPattern<IUIAutomationExpandCollapsePattern>(comElement, UIA_PATTERN_ID.UIA_ExpandCollapsePatternId) is { } expandCollapse)
         {
-            var pattern = (IUIAutomationExpandCollapsePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_ExpandCollapsePatternId);
-            pattern.Expand();
+            CallPattern(element, "ExpandCollapsePattern", expandCollapse.Expand);
             return Task.FromResult("ExpandCollapsePattern");
         }
-        catch { }
 
         var hint = element.InvokableAncestor is null
             ? "No invokable ancestor was found either — this element is display-only and cannot be activated."
@@ -1068,6 +1062,40 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
         throw new InvalidOperationException(
             $"Element {element.Selector ?? element.Id} ({element.Type}) does not support any invoke pattern. {hint}");
+    }
+
+    private static T? TryGetPattern<T>(IUIAutomationElement comElement, UIA_PATTERN_ID patternId) where T : class
+    {
+        try
+        {
+            return comElement.GetCurrentPattern(patternId) as T;
+        }
+        catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Interop turns a provider's HRESULT into a typed exception (E_NOTIMPL becomes
+            // NotImplementedException), so any other failure means this pattern isn't usable.
+            return null;
+        }
+    }
+
+    private static void CallPattern(UiElement element, string patternName, Action call)
+    {
+        try
+        {
+            call();
+        }
+        catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            throw new UiInvokeFailedException(element, patternName, ex);
+        }
     }
 
     public Task<UiInvokeActionResult> InvokeAsync(UiTarget uiTarget, UiElement element, UiInvokeAction action, CancellationToken ct)
@@ -2821,52 +2849,103 @@ internal sealed partial class UiAutomationService : IUiAutomation
             return true;
         }
 
-        var walker = s_getControlViewWalker(this);
-        var child = walker.GetFirstChildElement(element);
-        var childIndex = 0;
+        var children = ReadChildren(element);
 
         // Build ancestor list for children: parent's ancestors + this element's type.
         var childAncestors = ancestorTypes is null ? new List<string>(currentDepth + 1) : new List<string>(ancestorTypes);
         childAncestors.Add(uiElement.Type);
         var childParentSelector = uiElement.Selector ?? uiElement.Id;
 
-        while (child is not null)
+        var childIndex = 0;
+        foreach (var child in children)
         {
             var childPath = string.IsNullOrEmpty(path) ? $"/{childIndex}" : $"{path}/{childIndex}";
-            var walked = WalkTree(
-                child,
-                maxDepth,
-                currentDepth + 1,
-                childPath,
-                results,
-                ref nextElementId,
-                inspectedIdentities,
-                childParentSelector,
-                childAncestors,
-                topLevelWindowHandles,
-                currentWindowHandle,
-                walkedWindowDepths,
-                elementWindow);
-            if (!walked)
-            {
-                // The rest of this sibling chain was already walked at the same or a shallower depth.
-                break;
-            }
-
-            IUIAutomationElement? next;
+            var childStart = results.Count;
+            var windowsBeforeChild = new Dictionary<nint, int>(walkedWindowDepths);
             try
             {
-                next = walker.GetNextSiblingElement(child);
+                var walked = WalkTree(
+                    child,
+                    maxDepth,
+                    currentDepth + 1,
+                    childPath,
+                    results,
+                    ref nextElementId,
+                    inspectedIdentities,
+                    childParentSelector,
+                    childAncestors,
+                    topLevelWindowHandles,
+                    currentWindowHandle,
+                    walkedWindowDepths,
+                    elementWindow);
+                if (!walked)
+                {
+                    // The rest of this sibling chain was already walked at the same or a shallower depth.
+                    break;
+                }
             }
-            catch
+            catch (COMException ex) when (ex.HResult == UiaElementNotAvailable)
             {
-                next = null;
+                // Throws if this element is gone too, so its parent leaves it out, or the inspect fails if it is
+                // the element being inspected. Otherwise only the child is gone and its siblings are still listed.
+                _ = element.get_CurrentControlType();
+                _logger.LogDebug("Leaving out an element that disappeared during the read: {Path}", childPath);
+                results.RemoveRange(childStart, results.Count - childStart);
+
+                // A window read inside the discarded part may also be listed under a live element.
+                walkedWindowDepths.Clear();
+                foreach (var (window, depth) in windowsBeforeChild) { walkedWindowDepths[window] = depth; }
             }
-            child = next;
             childIndex++;
         }
 
         return true;
+    }
+
+    /// <summary>
+    /// Lists an element's children before any of them is read. A control removed from the UI reports no next
+    /// sibling, so stepping to the next one only after the slow read would silently drop the rest.
+    /// </summary>
+    private List<IUIAutomationElement> ReadChildren(IUIAutomationElement element)
+    {
+        var walker = s_getControlViewWalker(this);
+        for (var attemptsLeft = 3; ; attemptsLeft--)
+        {
+            var children = new List<IUIAutomationElement>();
+            var child = walker.GetFirstChildElement(element);
+            while (child is not null)
+            {
+                children.Add(child);
+                try
+                {
+                    child = walker.GetNextSiblingElement(child);
+                }
+                catch
+                {
+                    child = null;
+                }
+            }
+
+            // A child removed while listing ends the list early in the same silent way, so list again.
+            if (children.Count == 0 || attemptsLeft == 1 || IsLastChild(walker, element, children[^1]))
+            {
+                return children;
+            }
+        }
+    }
+
+    private bool IsLastChild(IUIAutomationTreeWalker walker, IUIAutomationElement parent, IUIAutomationElement child)
+    {
+        try
+        {
+            var last = walker.GetLastChildElement(parent);
+            return last is null || s_compareElements(this, last, child);
+        }
+        catch (Exception ex)
+        {
+            // Only a vanished element is a reason to list again; otherwise keep what the provider gave.
+            return ex.HResult != UiaElementNotAvailable;
+        }
     }
 
     private static UiElement ToUiElement(IUIAutomationElement element, string path, ref int nextElementId,

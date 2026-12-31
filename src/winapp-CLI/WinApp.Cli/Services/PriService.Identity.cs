@@ -158,7 +158,7 @@ internal partial class PriService
             }
 
             AtomicFile.Copy(output, priPath);
-            taskContext.AddDebugMessage($"{UiSymbols.Files} Added {assets.Count} manifest asset(s) to resources.pri");
+            taskContext.AddDebugMessage($"{UiSymbols.Files} Added {assets.Count} asset(s) to resources.pri");
             return true;
         }
         finally

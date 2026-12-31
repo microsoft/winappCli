@@ -56,6 +56,24 @@ public class ReactorHookSourceTests
     }
 
     [TestMethod]
+    public void Names_GivesAnExpressionBodyNoneOfTheHooksAroundIt()
+    {
+        const string source = """
+            class Parent : Component
+            {
+                public override Element Render()
+                {
+                    var (sort, setSort) = UseState(0);
+                    return Memo(ctx => Child(ctx));
+                }
+            }
+            """;
+        Assert.AreEqual("sort", Names(source, 4, 5, "state")?.Single(), "the parent's own body");
+        var column = CSharpSourceText.SplitLines(source)[5].IndexOf("Child", StringComparison.Ordinal) + 1;
+        Assert.IsNull(Names(source, 6, column, "state"), "the child's hook is not the parent's");
+    }
+
+    [TestMethod]
     public void Names_ReadsCtxAndThisReceivers()
     {
         const string source = """

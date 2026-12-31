@@ -363,31 +363,105 @@ public class DevToolsSelectorUiAutomationTests
         Assert.AreEqual("#general", searched?.Query);
     }
 
-    [TestMethod]
-    public async Task HashName_ThatATruncatedSearchMissed_InAReactorApp_IsRefused_SoGoneIsNotReported()
-    {
-        using var agent = new FakeDevToolsProtocolAgent()
-            .Answer("DevTools.negotiate", ReactorNegotiation)
-            .Answer("VisualTree.find", """{"matches":[],"truncated":true}""");
-        var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
-        var bridge = new DevToolsSelectorUiAutomation(inner);
-        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+    /// <summary>A Reactor app with more elements than DevTools searches, so every C# name search is cut short.</summary>
+    private static FakeDevToolsProtocolAgent VeryLargeReactorApp() => new FakeDevToolsProtocolAgent()
+        .Answer("DevTools.negotiate", ReactorNegotiation)
+        .Answer("VisualTree.find", """{"matches":[],"truncated":true}""");
 
-        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            bridge.FindSingleElementAsync(target, new UiSelector { Query = "#doesNotExist", ControlType = "Button" }, CancellationToken.None));
-        Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure));
+    [TestMethod]
+    [DataRow("Save")]
+    [DataRow("#general")]
+    public async Task AWord_InAVeryLargeReactorApp_IsFoundByItsText(string text)
+    {
+        using var agent = VeryLargeReactorApp();
+        var save = new UiElement { Selector = "btn-save-1111" };
+        var inner = Proxy((method, args) => method.Name switch
+        {
+            nameof(IUiAutomation.FindSingleElementAsync) => Task.FromResult(((UiSelector)args![1]!).Query == text ? save : null),
+            nameof(IUiAutomation.SearchAsync) => Task.FromResult(((UiSelector)args![1]!).Query == text ? new[] { save } : []),
+            nameof(IUiAutomation.InspectAsync) => Task.FromResult((string?)args![1] == text ? new[] { save } : []),
+            _ => throw new NotSupportedException(method.Name),
+        });
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 1111 };
+        var selector = new UiSelector { Query = text };
+
+        Assert.AreSame(save, await bridge.FindSingleElementAsync(target, selector, CancellationToken.None));
+        Assert.AreSame(save, await bridge.FindSingleElementAsync(target, selector, requireUnique: true, CancellationToken.None));
+        Assert.AreSame(save, (await bridge.SearchAsync(target, selector, 10, CancellationToken.None)).Single());
+        Assert.AreSame(save, (await bridge.InspectAsync(target, text, 1, CancellationToken.None)).Single());
     }
 
     [TestMethod]
-    [DataRow("loadingRing")]
-    [DataRow("#loadingRing")]
-    public async Task CSharpName_WhenTheSearchFailsInAReactorApp_IsRefused_NotSearchedAsText(string text)
+    [DataRow("loadingRing", null)]
+    [DataRow("#loadingRing", null)]
+    [DataRow("Save As", "loadingRing")]
+    [DataRow("loadingRing", "Sidebar")]
+    public async Task ACSharpName_InAVeryLargeReactorApp_IsRefusedWhenNoTextMatches_SoGoneIsNotReported(string text, string? root)
+    {
+        using var agent = VeryLargeReactorApp();
+        var inner = Proxy((method, _) => method.Name switch
+        {
+            nameof(IUiAutomation.FindSingleElementAsync) => Task.FromResult<UiElement?>(null),
+            nameof(IUiAutomation.SearchAsync) => Task.FromResult(Array.Empty<UiElement>()),
+            _ => throw new NotSupportedException(method.Name),
+        });
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var selector = new UiSelector { Query = text, Root = root is null ? null : new UiSelector { Query = root } };
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.FindSingleElementAsync(target, selector, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.SearchAsync(target, selector, 10, CancellationToken.None));
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.InspectAsync(target, root ?? text, 1, CancellationToken.None),
+            "inspect would show the whole window instead");
+
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure));
+        Assert.Contains("'loadingRing'", failure.Message, "the element asked for, before its root");
+        Assert.DoesNotContain("again", failure.Message, "the next search is cut short too");
+    }
+
+    [TestMethod]
+    [DataRow("Export")]
+    [DataRow(" Save ")]
+    public async Task Inspect_InAVeryLargeReactorApp_IsRefusedWhenItsWindowLacksTheText(string text)
+    {
+        using var agent = VeryLargeReactorApp();
+        // The target window has only Save. UI Automation searches the app's other windows too, unless the target is one window.
+        var inner = Proxy((method, args) => method.Name == nameof(IUiAutomation.SearchAsync)
+            ? Task.FromResult(((UiTarget)args![0]!).IsExplicitWindow && ((UiSelector)args[1]!).Query != "Save"
+                ? [] : new[] { new UiElement { Selector = "btn-1111" } })
+            : throw new NotSupportedException(method.Name));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 1111 };
+
+        await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => bridge.InspectAsync(target, text, 1, CancellationToken.None),
+            "inspect would show the whole target window instead");
+    }
+
+    [TestMethod]
+    public async Task AWord_InAVeryLargeReactorApp_WhoseTextSearchFails_IsNotADisappearance()
+    {
+        using var agent = VeryLargeReactorApp();
+        var inner = Proxy((_, _) => throw new UiAmbiguousSelectorException("Selector matched 2 elements"));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+
+        var failure = await Assert.ThrowsExactlyAsync<UiAmbiguousSelectorException>(() =>
+            bridge.FindSingleElementAsync(target, new UiSelector { Query = "Save" }, CancellationToken.None));
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure), "so ui wait-for --gone does not report it gone");
+    }
+
+    [TestMethod]
+    [DataRow("loadingRing", "window-scope-changed")]
+    [DataRow("#loadingRing", "window-scope-changed")]
+    [DataRow("loadingRing", "no-response")]
+    public async Task CSharpName_WhenTheSearchFailsInAReactorApp_IsRefused_NotSearchedAsText(string text, string token)
     {
         // A C# name is never a UI Automation name, so searching it as text would make `wait-for --gone` say a visible
         // element is gone.
         using var agent = new FakeDevToolsProtocolAgent()
             .Answer("DevTools.negotiate", ReactorNegotiation)
-            .Error("VisualTree.find", -32000, "window-scope-changed", "The window changed while searching.");
+            .Error("VisualTree.find", -32000, token, "The search failed.");
         var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
         var bridge = new DevToolsSelectorUiAutomation(inner);
         var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
@@ -395,6 +469,22 @@ public class DevToolsSelectorUiAutomationTests
         var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
             bridge.FindSingleElementAsync(target, new UiSelector { Query = text }, CancellationToken.None));
         Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure));
+    }
+
+    [TestMethod]
+    public async Task DevToolsSlug_WhenTheAppDoesNotAnswer_SaysSo_AndIsLookedUpAgain()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Error("VisualTree.find", -32002, "names-not-current", "The app did not answer in time.");
+        var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+
+        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+            bridge.FindSingleElementAsync(target, new UiSelector { Query = "btn-save-0123456789" }, CancellationToken.None));
+
+        Assert.Contains("The app did not answer in time.", failure.Message);
+        Assert.IsTrue(DevToolsSelectorUiAutomation.IsIncomplete(failure), "so ui wait-for keeps polling");
     }
 
     [TestMethod]
@@ -495,6 +585,47 @@ public class DevToolsSelectorUiAutomationTests
 
         Assert.HasCount(2, found, "winapp ui search lists the matches");
         Assert.AreEqual("button", searched?.Query);
+    }
+
+    [TestMethod]
+    [DataRow("Text", "Text", "false", "gone")]
+    [DataRow("Button", "Text", "false", "btn-a-1111")]
+    [DataRow("Button", "Button", "false", "refused")]
+    [DataRow("Text", "not in UI Automation", "false", "refused")]
+    [DataRow("Text", "Text", "true", "refused")]
+    public async Task Gone_WithAType_CountsOnlyTheElementsSharingTheNameThatHaveIt(string typeA, string typeB, string truncated, string expected)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("DevTools.negotiate", ReactorNegotiation)
+            .Answer("VisualTree.find", """{"matches":[{"handle":"42","name":"","type":"Button","reactor":{"element":"Button","name":"error"}},{"handle":"43","name":"","type":"Button","reactor":{"element":"Button","name":"error"}}],"truncated":TRUNCATED}""".Replace("TRUNCATED", truncated, StringComparison.Ordinal))
+            .Answer("Reactor.describe", """{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"error"}],"files":[],"complete":true}""")
+            .Answer("Layout.get", """{"handle":"42","render":{"w":56,"h":32},"offset":{"x":16,"y":42},"screen":{"x":100,"y":100,"w":56,"h":32}}""", request => request.Contains("\"42\"", StringComparison.Ordinal))
+            .Answer("Layout.get", """{"handle":"43","render":{"w":56,"h":32},"offset":{"x":16,"y":42},"screen":{"x":100,"y":300,"w":56,"h":32}}""")
+            .Answer("Property.get", """{"handle":"42","props":[]}""");
+        var shown = new[]
+        {
+            new UiElement { Selector = "btn-a-1111", Type = typeA, X = 100, Y = 100, Width = 56, Height = 32 },
+            new UiElement { Selector = "btn-b-2222", Type = typeB, X = 100, Y = 300, Width = 56, Height = 32 },
+        }.Where(element => element.Type != "not in UI Automation").ToArray();
+        var inner = Proxy((method, args) => method.Name switch
+        {
+            nameof(IUiAutomation.FindWindowsByPid) => new List<(nint, int, string)> { (4242, Environment.ProcessId, "Form") },
+            nameof(IUiAutomation.InspectAsync) => Task.FromResult(shown),
+            nameof(IUiAutomation.FindSingleElementAsync) => Task.FromResult(shown.FirstOrDefault(element =>
+                element.Selector == ((UiSelector)args![1]!).Slug && element.Type == ((UiSelector)args[1]!).ControlType)),
+            _ => throw new NotSupportedException(method.Name),
+        });
+        var bridge = new DevToolsSelectorUiAutomation(inner);
+        var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var selector = new UiSelector { Query = "error", ControlType = "Button" };
+
+        if (expected == "refused")
+        {
+            var failure = await Assert.ThrowsExactlyAsync<UiAmbiguousSelectorException>(() => bridge.FindUnlessGoneAsync(target, selector, CancellationToken.None));
+            Assert.Contains("2 rendered Reactor elements are named 'error'", failure.Message);
+            return;
+        }
+        Assert.AreEqual(expected, (await bridge.FindUnlessGoneAsync(target, selector, CancellationToken.None))?.Selector ?? "gone");
     }
 
     [TestMethod]

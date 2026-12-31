@@ -25,6 +25,25 @@ namespace WinApp.Cli.Tests;
 public class ProgramJsonBridgeTests : BaseCommandTests
 {
     [TestMethod]
+    [DataRow("missing")]
+    [DataRow("unknown-option")]
+    [DataRow("invalid-json")]
+    public async Task Ask_ParseErrors_AreFlatJsonOnStdout(string error)
+    {
+        var args = error switch
+        {
+            "missing" => new[] { "ask", "--json" },
+            "unknown-option" => new[] { "ask", "tabview", "--unknown", "--json" },
+            _ => new[] { "ask", "tabview", "--json=bogus" }
+        };
+        var (stdout, stderr, exitCode) = await InvokeProgramAsync(args);
+        Assert.AreEqual(1, exitCode);
+        using var doc = JsonDocument.Parse(stdout);
+        Assert.IsTrue(doc.RootElement.TryGetProperty("error", out _));
+        Assert.AreEqual("", stderr.Trim());
+    }
+
+    [TestMethod]
     [DataRow(false)]
     [DataRow(true)]
     public async Task MalformedSandboxEnvironment_IsRejectedBeforeHostChecks(bool run)
@@ -166,12 +185,13 @@ public class ProgramJsonBridgeTests : BaseCommandTests
         if (json)
         {
             using var document = JsonDocument.Parse(stdout);
-            Assert.AreEqual("--devtools needs a value: on, off or headless", document.RootElement.GetProperty("Error").GetString());
+            Assert.AreEqual("--devtools needs a value: 'on', 'off' or 'headless'.", document.RootElement.GetProperty("Error").GetString());
         }
         else
         {
             Assert.AreEqual(string.Empty, stdout.Trim());
-            Assert.Contains("--devtools needs a value: on, off or headless", stderr);
+            Assert.Contains("--devtools needs a value: 'on', 'off' or 'headless'.", stderr);
+            Assert.Contains("Run 'winapp run --help' for usage.", stderr);
         }
     }
 
@@ -181,6 +201,8 @@ public class ProgramJsonBridgeTests : BaseCommandTests
         var (stdout, _, exitCode) = await InvokeProgramAsync(["run", _tempDirectory.FullName, "--json", "--devtools", "yes"]);
         Assert.AreEqual(1, exitCode);
         Assert.Contains("not 'yes'", stdout, "relaxed escaping keeps ' instead of \\u0027");
+        using var document = JsonDocument.Parse(stdout);
+        Assert.AreEqual("--devtools must be 'on', 'off' or 'headless', not 'yes'.", document.RootElement.GetProperty("Error").GetString());
     }
 
     [TestMethod]
@@ -189,7 +211,8 @@ public class ProgramJsonBridgeTests : BaseCommandTests
         var (stdout, stderr, exitCode) = await InvokeProgramAsync(["run", _tempDirectory.FullName, "--devtools", "yes"]);
         Assert.AreEqual(1, exitCode);
         Assert.DoesNotContain("Usage:", stdout + stderr);
-        Assert.Contains("--devtools must be on, off or headless, not 'yes'", stderr);
+        Assert.Contains("--devtools must be 'on', 'off' or 'headless', not 'yes'.", stderr);
+        Assert.Contains("Run 'winapp run --help' for usage.", stderr);
     }
     [TestMethod]
     public async Task Pen_PressureInfinity_Rejected_NoInjection()

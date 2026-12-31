@@ -35,6 +35,7 @@
 #include "DevToolsPickRoute.h"
 #include "DevToolsPerf.h"
 #include "DevToolsResourceInline.h"
+#include "DevToolsResourceKeys.h"
 #include <algorithm>
 #include "DevToolsSink.h"
 #include "DevToolsProtocol.h"
@@ -336,4 +337,5 @@ static std::wstring ShortType(const std::wstring& t)
 #include "DevToolsWindow.LiveProps.inc"
 #include "DevToolsWindow.Placement.inc"
 #include "DevToolsWindow.Comments.inc"
+#include "DevToolsWindow.Settings.inc"
 #include "DevToolsWindow.Lifecycle.inc"

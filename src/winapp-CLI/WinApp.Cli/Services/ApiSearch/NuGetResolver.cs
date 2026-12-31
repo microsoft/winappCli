@@ -23,11 +23,15 @@ internal static partial class NuGetResolver
     /// The NuGet global packages folder configured for <paramref name="projectDir"/>
     /// (see <see cref="Services.INugetService.GetNuGetGlobalPackagesDir(string)"/>).
     /// </param>
-    public static List<PackageWithWinMd> FindPackagesWithWinMd(string projectDir, string projectFile, string globalPackagesDir, string? winAppSdkRuntimePath, Action<string>? warn = null)
+    /// <param name="evaluateAssetsFile">
+    /// Where MSBuild says a project's <c>project.assets.json</c> is, or null when unknown
+    /// (see <see cref="Services.ProjectAssetsLocator.Evaluate"/>).
+    /// </param>
+    public static List<PackageWithWinMd> FindPackagesWithWinMd(string projectDir, string projectFile, string globalPackagesDir, IReadOnlyList<string> winAppSdkRuntimePaths, Action<string>? warn = null, Func<string, string?>? evaluateAssetsFile = null)
     {
         var packages = new List<PackageWithWinMd>();
 
-        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile);
+        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile);
         string? targetPlatformVersion = null;
 
         if (assetsPath != null)
@@ -66,7 +70,7 @@ internal static partial class NuGetResolver
         // to use the UWP `Windows.UI.Xaml` namespace it does not compile against). Skip
         // it and ask the caller to restore, rather than writing a misleading index.
         if (packages.Count == 0
-            && FindRestoreOutput(projectDir, projectFile) is null
+            && FindRestoreOutput(projectDir, projectFile, evaluateAssetsFile) is null
             && !File.Exists(Path.Combine(projectDir, "packages.config"))
             && ProjectDeclaresPackageReferences(projectFile))
         {
@@ -77,7 +81,7 @@ internal static partial class NuGetResolver
             return new List<PackageWithWinMd>();
         }
 
-        packages.AddRange(FindWinMdFromProjectReferences(projectFile));
+        packages.AddRange(FindWinMdFromProjectReferences(projectFile, evaluateAssetsFile));
 
         // The machine's installed WinAppSDK runtime metadata is part of a project's
         // compile surface only when the project actually references WinAppSDK. Adding it
@@ -87,7 +91,7 @@ internal static partial class NuGetResolver
         string? referencedWinAppSdkVersion = ReferencedWinAppSdkVersion(packages);
         packages.AddRange(CollectSdkPackages(
             globalPackagesDir,
-            winAppSdkRuntimePath,
+            winAppSdkRuntimePaths,
             targetPlatformVersion,
             referencedWinAppSdkVersion is not null,
             warn,
@@ -211,12 +215,12 @@ internal static partial class NuGetResolver
     /// a query runs outside any project, so it must not consult
     /// <c>project.assets.json</c>, <c>packages.config</c>, or project references.
     /// </summary>
-    public static List<PackageWithWinMd> FindSdkPackages(string globalPackagesDir, string? winAppSdkRuntimePath) =>
-        Deduplicate(CollectSdkPackages(globalPackagesDir, winAppSdkRuntimePath));
+    public static List<PackageWithWinMd> FindSdkPackages(string globalPackagesDir, IReadOnlyList<string> winAppSdkRuntimePaths) =>
+        Deduplicate(CollectSdkPackages(globalPackagesDir, winAppSdkRuntimePaths));
 
     private static List<PackageWithWinMd> CollectSdkPackages(
         string globalPackagesDir,
-        string? winAppSdkRuntimePath,
+        IReadOnlyList<string> winAppSdkRuntimePaths,
         string? preferredSdkVersion = null,
         bool includeWinAppSdkRuntime = true,
         Action<string>? warn = null,
@@ -232,16 +236,18 @@ internal static partial class NuGetResolver
 
         if (includeWinAppSdkRuntime)
         {
-            (List<string> Files, string Version) runtime = FindWinAppSdkRuntimeWinMd(winAppSdkRuntimePath);
-            // The installed runtime is machine-wide and detection picks the newest one,
-            // but a project compiles against the release it references. Indexing a 2.4
-            // runtime for a project on WinAppSDK 1.8 makes the index confirm types that
-            // release does not have, and an agent then writes code that will not build.
+            string? runtimePath = SelectWinAppSdkRuntime(winAppSdkRuntimePaths, requiredRuntimeRelease);
+            (List<string> Files, string Version) runtime = FindWinAppSdkRuntimeWinMd(runtimePath);
+            // A project compiles against the release it references. When no installed
+            // runtime belongs to that release, indexing another one (2.4 for a project on
+            // 1.8) makes the index confirm types the project cannot use, and an agent then
+            // writes code that will not build. The NuGet packages still answer for it.
             if (runtime.Files.Count > 0 && !RuntimeMatchesRelease(runtime.Version, requiredRuntimeRelease))
             {
                 warn?.Invoke(
-                    $"Installed Windows App Runtime {runtime.Version} does not match the referenced " +
-                    $"Windows App SDK {requiredRuntimeRelease}; its metadata is excluded from this project's API surface.");
+                    "Using API data from the project's NuGet packages; installed Windows App Runtime " +
+                    $"{runtime.Version} was skipped because the project uses Windows App SDK " +
+                    $"{MajorMinor(requiredRuntimeRelease!) ?? requiredRuntimeRelease}.");
             }
             else if (runtime.Files.Count > 0)
             {
@@ -251,6 +257,49 @@ internal static partial class NuGetResolver
 
         DiscoverSdkXmlDocs(packages, globalPackagesDir);
         return packages;
+    }
+
+    /// <summary>
+    /// Picks which installed Windows App Runtime folder to index, or null when none is installed.
+    /// </summary>
+    /// <remarks>
+    /// <para>For a project (<paramref name="referencedSdkVersion"/> set), the runtime from the
+    /// same <c>major.minor</c> release wins, so a machine with both 2.7 and 3.0-experimental
+    /// installed answers a 2.7 project from 2.7. If no installed runtime matches, the general
+    /// order below applies and the caller reports the mismatch.</para>
+    /// <para>Otherwise stable beats experimental, then the newer release, then the newer
+    /// package. Experimental is used only when it is all that is installed, so the
+    /// machine-wide scope does not confirm APIs that exist only in a preview.</para>
+    /// <para>The release comes from the folder name via <see cref="RuntimeReleaseLabel"/>, not
+    /// the raw package version: <c>Microsoft.WindowsAppRuntime.1.8</c> is versioned
+    /// <c>8000.946.1701.0</c> while the newer <c>Microsoft.WindowsAppRuntime.2</c> is
+    /// <c>2.4.0.0</c>, so a version sort would rank 1.8 far above 2.4.</para>
+    /// </remarks>
+    internal static string? SelectWinAppSdkRuntime(IEnumerable<string> runtimePaths, string? referencedSdkVersion)
+    {
+        string? referenced = referencedSdkVersion is null ? null : MajorMinor(referencedSdkVersion);
+        return runtimePaths
+            .Select(path =>
+            {
+                string folder = Path.GetFileName(path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar));
+                string label = RuntimeReleaseLabel(folder);
+                string? release = MajorMinor(label);
+                string[] parts = folder.Split('_');
+                return new
+                {
+                    Path = path,
+                    Matches = referenced is not null && string.Equals(release, referenced, StringComparison.Ordinal),
+                    Stable = !label.Contains('-', StringComparison.Ordinal),
+                    Release = Version.TryParse(release, out Version? r) ? r : new Version(0, 0),
+                    PackageVersion = parts.Length > 1 && Version.TryParse(parts[1], out Version? v) ? v : new Version(0, 0),
+                };
+            })
+            .OrderByDescending(r => r.Matches)
+            .ThenByDescending(r => r.Stable)
+            .ThenByDescending(r => r.Release)
+            .ThenByDescending(r => r.PackageVersion)
+            .Select(r => r.Path)
+            .FirstOrDefault();
     }
 
     /// <summary>
@@ -472,7 +521,7 @@ internal static partial class NuGetResolver
         }
     }
 
-    internal static List<PackageWithWinMd> FindWinMdFromProjectReferences(string projectFile)
+    internal static List<PackageWithWinMd> FindWinMdFromProjectReferences(string projectFile, Func<string, string?>? evaluateAssetsFile = null)
     {
         var packages = new List<PackageWithWinMd>();
         try
@@ -483,7 +532,7 @@ internal static partial class NuGetResolver
             // When restore output exists it lists the project references active for the
             // restored configuration, so raw conditional references are dropped in favor
             // of it in the loop below.
-            bool hasRestoreOutput = FindProjectAssetsJson(projectDir, projectFile) is not null;
+            bool hasRestoreOutput = FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile) is not null;
 
             // Resolved paths, so the two sources below agree on identity: the same project
             // is spelled `..\Lib\Lib.csproj` in a project file and `../Lib/Lib.csproj` in
@@ -538,7 +587,7 @@ internal static partial class NuGetResolver
             // App -> Middle -> Leaf lets App call Leaf. Indexing only the direct references
             // answers "does not exist" for every type in Leaf. Restore output already holds
             // the full closure, so it costs one file read rather than a graph walk.
-            foreach (string relative in ReadTransitiveProjectReferences(projectDir, projectFile))
+            foreach (string relative in ReadTransitiveProjectReferences(projectDir, projectFile, evaluateAssetsFile))
             {
                 if (TryResolveProjectReference(projectDir, relative, out string resolved)
                     && !buildOnly.Contains(resolved)
@@ -731,10 +780,10 @@ internal static partial class NuGetResolver
     /// <c>project.assets.json</c>. Empty when restore has not run, leaving the project
     /// file's direct references as the only source.
     /// </summary>
-    private static List<string> ReadTransitiveProjectReferences(string projectDir, string projectFile)
+    private static List<string> ReadTransitiveProjectReferences(string projectDir, string projectFile, Func<string, string?>? evaluateAssetsFile)
     {
         var results = new List<string>();
-        if (FindProjectAssetsJson(projectDir, projectFile) is not string assetsPath)
+        if (FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile) is not string assetsPath)
         {
             return results;
         }
@@ -773,9 +822,9 @@ internal static partial class NuGetResolver
         return results;
     }
 
-    internal static string? FindRestoreOutput(string projectDir, string? projectFile = null)
+    internal static string? FindRestoreOutput(string projectDir, string? projectFile = null, Func<string, string?>? evaluateAssetsFile = null)
     {
-        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile);
+        string? assetsPath = FindProjectAssetsJson(projectDir, projectFile, evaluateAssetsFile);
         if (assetsPath is not null)
         {
             return assetsPath;
@@ -800,8 +849,25 @@ internal static partial class NuGetResolver
     private static bool OwnsAssetsFile(string assetsFile, string projectFile) =>
         string.Equals(ReadRestoreProjectPath(assetsFile), Path.GetFullPath(projectFile), StringComparison.OrdinalIgnoreCase);
 
-    internal static string? FindProjectAssetsJson(string projectDir, string? projectFile = null)
+    internal static string? FindProjectAssetsJson(string projectDir, string? projectFile = null, Func<string, string?>? evaluateAssetsFile = null)
     {
+        // The evaluated path is the only right answer when there is one. A file left in `obj`
+        // from before the project moved its output describes packages it no longer uses, so
+        // nothing below may answer instead when the evaluated file is missing or refused.
+        // The default location is searched below: a project restored with -p:Platform=x64 can keep
+        // its file in a subfolder of `obj`, and the evaluation doesn't know that platform.
+        string defaultPath = Path.GetFullPath(Path.Join(projectDir, "obj", "project.assets.json"));
+        if (projectFile is not null
+            && evaluateAssetsFile?.Invoke(projectFile) is { } evaluated
+            && !string.Equals(evaluated, defaultPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return ProjectAssetsLocator.IsSafeToRead(evaluated, Path.GetFullPath(projectDir))
+                && File.Exists(evaluated)
+                && OwnsAssetsFile(evaluated, projectFile)
+                    ? evaluated
+                    : null;
+        }
+
         string objDir = Path.Combine(projectDir, "obj");
         // `obj` is regenerated by every build, so it reads like machine state — but it is a
         // path inside a cloned working tree, and a junction committed in its place sends

@@ -2,8 +2,11 @@
 // Licensed under the MIT License.
 
 using System.Security;
+using System.Security.Cryptography;
 using System.Collections.Concurrent;
 using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using Microsoft.Extensions.Logging;
 using WinApp.Cli.ConsoleTasks;
@@ -1520,7 +1523,7 @@ internal partial class MsixService
             var packageName = ParseAppxManifestAsync(manifestContent).PackageName;
             var assets = MrtAssetHelper.GetExpandedManifestReferencedFiles(stagedManifest, taskContext)
                 .Select(file => file.RelativePath);
-            await priService.MergeAssetsIntoPriAsync(layout, packageName, assets, taskContext, cancellationToken);
+            await priService.MergeAssetsIntoPriAsync(layout, packageName, assets, taskContext, cancellationToken: cancellationToken);
         }
         // Best effort: a failed merge only costs the unplated taskbar icon, so warn and keep launching.
         // An untrusted makepri still stops the run.
@@ -2213,6 +2216,23 @@ internal partial class MsixService
         var winappDir = winappDirectoryService.GetLocalWinappDirectory();
         var debugDir = new DirectoryInfo(Path.Combine(winappDir.FullName, "debug"));
 
+        var entryPointDir = Path.GetDirectoryName(entryPointPath);
+        var entryPointDirInfo = new DirectoryInfo(
+            string.IsNullOrEmpty(entryPointDir)
+                ? currentDirectoryProvider.GetCurrentDirectory()
+                : entryPointDir);
+        var normalizedEntryPointDir = Path.TrimEndingDirectorySeparator(Path.GetFullPath(entryPointDirInfo.FullName));
+        var dirKey = ComputeDirectoryKey(normalizedEntryPointDir);
+        var targetPriPath = Path.Combine(entryPointDirInfo.FullName, "resources.pri");
+        var debugPriPath = Path.Combine(debugDir.FullName, "resources.pri");
+        var basePriCachePath = Path.Combine(winappDir.FullName, $"debug-base-resources.{dirKey}.pri");
+        var basePriRecordPath = Path.Combine(winappDir.FullName, $"debug-base-resources.{dirKey}.json");
+        var exePriPath = Path.Combine(
+            entryPointDirInfo.FullName,
+            Path.GetFileNameWithoutExtension(entryPointPath) + ".pri");
+        var hasExePri = !string.Equals(exePriPath, targetPriPath, StringComparison.OrdinalIgnoreCase)
+            && File.Exists(exePriPath);
+
         taskContext.AddDebugMessage($"{UiSymbols.Note} Creating sparse package structure in: {debugDir.FullName}");
 
         // Step 1: Create debug directory, removing existing one if present
@@ -2278,92 +2298,307 @@ internal partial class MsixService
         taskContext.AddDebugMessage($"{UiSymbols.Files} Created debug manifest: {debugManifestPath.FullName}");
 
         // Step 6: Copy all assets and generate resources.pri
-        var entryPointDir = Path.GetDirectoryName(entryPointPath);
-        if (!string.IsNullOrEmpty(entryPointDir))
-        {
-            var entryPointDirInfo = new DirectoryInfo(entryPointDir);
-            var originalManifestDir = originalManifestPath.DirectoryName;
-            var expandedFiles = MrtAssetHelper.GetExpandedManifestReferencedFiles(originalManifestPath, taskContext);
+        var originalManifestDir = originalManifestPath.DirectoryName;
+        var expandedFiles = MrtAssetHelper.GetExpandedManifestReferencedFiles(originalManifestPath, taskContext);
+        var reswFiles = CollectStringsReswFiles(originalManifestPath.Directory, entryPointDirInfo);
 
-            if (!string.Equals(originalManifestDir, entryPointDirInfo.FullName, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(originalManifestDir, entryPointDirInfo.FullName, StringComparison.OrdinalIgnoreCase))
+        {
+            MrtAssetHelper.CopyAllAssets(expandedFiles, entryPointDirInfo, taskContext);
+        }
+        else
+        {
+            taskContext.AddDebugMessage($"{UiSymbols.Warning} Manifest directory and target directory are the same, skipping assets copy");
+        }
+
+        // Identify whether <entryPointDir>\resources.pri is a build output or our own previous output
+        // using the per-directory SHA-256 record stored alongside the cached base PRI.
+        // Prefer <exeName>.pri when present, matching loose-layout behavior, so a stale
+        // resources.pri (e.g. left by an earlier release) never shadows the build's PRI.
+        string? existingBasePriPath = null;
+        var usingCachedBasePri = false;
+        if (hasExePri)
+        {
+            existingBasePriPath = exePriPath;
+            DeleteIfExists(basePriCachePath);
+        }
+        else if (File.Exists(targetPriPath))
+        {
+            var record = ReadDebugBasePriRecord(basePriRecordPath, taskContext);
+            var sameEntryPointDir = record != null
+                && string.Equals(record.EntryPointDir, normalizedEntryPointDir, StringComparison.OrdinalIgnoreCase);
+            var isPreviousWinappOutput = sameEntryPointDir
+                && string.Equals(record!.WrittenPriSha256, ComputeFileSha256(targetPriPath), StringComparison.OrdinalIgnoreCase);
+
+            if (isPreviousWinappOutput)
             {
-                MrtAssetHelper.CopyAllAssets(expandedFiles, entryPointDirInfo, taskContext);
+                if (File.Exists(basePriCachePath))
+                {
+                    existingBasePriPath = basePriCachePath;
+                    usingCachedBasePri = true;
+                }
+                else if (record!.HasBasePri)
+                {
+                    taskContext.AddStatusMessage(
+                        $"{UiSymbols.Warning} Cached base resources.pri is missing; rebuilding resources.pri from scratch. Rebuild your app to restore its compiled resources.");
+                }
             }
             else
             {
-                taskContext.AddDebugMessage($"{UiSymbols.Warning} Manifest directory and target directory are the same, skipping assets copy");
-            }
+                // An unrecorded, asset-only resources.pri (such as one left by v0.9.0 before
+                // Strings/ indexing existed) cannot satisfy ms-resource: manifest strings, so
+                // rebuild from scratch when Strings/ files are present.
+                var manifestUsesMsResource = debugManifestContent.Contains("ms-resource:", StringComparison.OrdinalIgnoreCase);
+                var isStaleAssetOnlyPri = record == null
+                    && manifestUsesMsResource
+                    && reswFiles.Count > 0
+                    && await priService.HasStringResourcesAsync(new FileInfo(targetPriPath), taskContext, cancellationToken) == false;
 
-            // Generate resources.pri in a temporary staging directory, then copy only the
-            // final resources.pri into the ExternalLocation (entry point directory). This avoids
-            // leaving intermediate files such as priconfig.xml and pri.resfiles alongside app output.
-            // Sparse packages look for resources.pri in the ExternalLocation, not alongside the manifest.
-            if (expandedFiles.Count > 0)
-            {
-                string? priStagingDir = null;
-
-                try
+                if (isStaleAssetOnlyPri)
                 {
-                    taskContext.AddDebugMessage($"{UiSymbols.Note} Generating PRI for asset resource resolution...");
-                    var priResourceCandidates = expandedFiles.Select(file => file.RelativePath).ToArray();
+                    DeleteIfExists(basePriCachePath);
+                    taskContext.AddDebugMessage(
+                        $"{UiSymbols.Note} Existing '{targetPriPath}' has no string resources while manifest uses ms-resource:; rebuilding from scratch with Strings/");
+                }
+                else
+                {
+                    Directory.CreateDirectory(winappDir.FullName);
+                    File.Copy(targetPriPath, basePriCachePath, overwrite: true);
+                    existingBasePriPath = basePriCachePath;
+                    usingCachedBasePri = true;
+                }
+            }
+        }
+        else
+        {
+            DeleteIfExists(basePriCachePath);
+            DeleteIfExists(basePriRecordPath);
+        }
 
-                    priStagingDir = Path.Combine(
-                        Path.GetTempPath(),
-                        "WinAppCli-Pri-" + Guid.NewGuid().ToString("N"));
+        // Generate resources.pri in a temporary staging directory, then copy only the
+        // final resources.pri to the debug manifest directory (where Windows resolves
+        // ms-resource: manifest references during sparse registration) and to the
+        // ExternalLocation (entry point directory, for runtime asset resolution).
+        // When a prebuilt resources.pri already exists beside the entry point (e.g. from
+        // a WinUI/MSBuild build), preserve and re-index it rather than overwriting it
+        // with a partial PRI.
+        if (expandedFiles.Count > 0 || reswFiles.Count > 0 || existingBasePriPath != null)
+        {
+            string? priStagingDir = null;
 
-                    var priStagingDirInfo = Directory.CreateDirectory(priStagingDir);
+            try
+            {
+                taskContext.AddDebugMessage($"{UiSymbols.Note} Generating PRI for asset and string resource resolution...");
+                var priResourceCandidates = expandedFiles.Select(file => file.RelativePath).ToArray();
+
+                priStagingDir = Path.Combine(
+                    Path.GetTempPath(),
+                    "WinAppCli-Pri-" + Guid.NewGuid().ToString("N"));
+
+                var priStagingDirInfo = Directory.CreateDirectory(priStagingDir);
+                if (expandedFiles.Count > 0)
+                {
                     MrtAssetHelper.CopyAllAssets(expandedFiles, priStagingDirInfo, taskContext);
+                }
 
+                var stagedPriPath = Path.Combine(priStagingDirInfo.FullName, "resources.pri");
+                if (existingBasePriPath != null)
+                {
+                    if (reswFiles.Count > 0)
+                    {
+                        var sourcePriPath = usingCachedBasePri ? targetPriPath : existingBasePriPath;
+                        taskContext.AddStatusMessage(
+                            $"{UiSymbols.Warning} Using existing '{sourcePriPath}'; loose Strings/ files were not re-indexed. If your build does not generate '{Path.GetFileName(sourcePriPath)}', delete it and re-run.");
+                    }
+
+                    File.Copy(existingBasePriPath, stagedPriPath, overwrite: true);
+                    var merged = await priService.MergeAssetsIntoPriAsync(
+                        priStagingDirInfo,
+                        debugIdentity.PackageName,
+                        priResourceCandidates,
+                        taskContext,
+                        cancellationToken);
+                    if (!merged)
+                    {
+                        await priService.ReindexIdentityAsync(
+                            priStagingDirInfo,
+                            debugIdentity.PackageName,
+                            taskContext,
+                            cancellationToken);
+                    }
+                }
+                else
+                {
+                    CopyReswFiles(reswFiles, priStagingDirInfo);
+                    File.Copy(debugManifestPath.FullName, Path.Combine(priStagingDirInfo.FullName, "appxmanifest.xml"), overwrite: true);
                     await priService.CreatePriConfigAsync(
                         priStagingDirInfo,
                         taskContext,
                         precomputedPriResourceCandidates: priResourceCandidates,
                         cancellationToken: cancellationToken);
                     await priService.GeneratePriFileAsync(priStagingDirInfo, taskContext, cancellationToken: cancellationToken);
+                }
 
-                    var stagedPriPath = Path.Combine(priStagingDirInfo.FullName, "resources.pri");
-                    var targetPriPath = Path.Combine(entryPointDirInfo.FullName, "resources.pri");
+                if (!File.Exists(stagedPriPath))
+                {
+                    throw new FileNotFoundException("Generated resources.pri was not found in the staging directory.", stagedPriPath);
+                }
 
-                    if (!File.Exists(stagedPriPath))
+                File.Copy(stagedPriPath, debugPriPath, overwrite: true);
+
+                if (!string.Equals(debugPriPath, targetPriPath, StringComparison.OrdinalIgnoreCase))
+                {
+                    // Replaces the entry point's PRI atomically rather than writing through a hard link or symlink.
+                    AtomicFile.Copy(stagedPriPath, targetPriPath);
+                }
+
+                Directory.CreateDirectory(winappDir.FullName);
+                if (!usingCachedBasePri)
+                {
+                    DeleteIfExists(basePriCachePath);
+                }
+                var writtenRecord = new DebugBasePriRecord(
+                    normalizedEntryPointDir,
+                    ComputeFileSha256(targetPriPath),
+                    HasBasePri: usingCachedBasePri);
+                await File.WriteAllTextAsync(
+                    basePriRecordPath,
+                    JsonSerializer.Serialize(writtenRecord, DebugBasePriJsonContext.Default.DebugBasePriRecord),
+                    Encoding.UTF8,
+                    cancellationToken);
+
+                taskContext.AddDebugMessage($"{UiSymbols.Check} Generated resources.pri in debug and entry point directories");
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "{UISymbol} Failed to generate resources.pri: {Message}. The app may not launch correctly. Re-run with --verbose for details.", UiSymbols.Warning, ex.Message);
+                taskContext.AddDebugMessage($"{UiSymbols.Warning} PRI generation error details: {ex}");
+            }
+            finally
+            {
+                if (!string.IsNullOrWhiteSpace(priStagingDir) && Directory.Exists(priStagingDir))
+                {
+                    try
                     {
-                        throw new FileNotFoundException("Generated resources.pri was not found in the staging directory.", stagedPriPath);
+                        Directory.Delete(priStagingDir, recursive: true);
                     }
-
-                    if (File.Exists(targetPriPath))
+                    catch (Exception cleanupEx)
                     {
-                        File.Delete(targetPriPath);
-                    }
-
-                    File.Copy(stagedPriPath, targetPriPath);
-                    taskContext.AddDebugMessage($"{UiSymbols.Check} Generated resources.pri in entry point directory");
-                }
-                catch (OperationCanceledException)
-                {
-                    throw;
-                }
-                catch (Exception ex)
-                {
-                    logger.LogWarning(ex, "{UISymbol} Failed to generate resources.pri: {Message}. The app may not launch correctly. Re-run with --verbose for details.", UiSymbols.Warning, ex.Message);
-                    taskContext.AddDebugMessage($"{UiSymbols.Warning} PRI generation error details: {ex}");
-                }
-                finally
-                {
-                    if (!string.IsNullOrWhiteSpace(priStagingDir) && Directory.Exists(priStagingDir))
-                    {
-                        try
-                        {
-                            Directory.Delete(priStagingDir, recursive: true);
-                        }
-                        catch (Exception cleanupEx)
-                        {
-                            taskContext.AddDebugMessage($"{UiSymbols.Warning} Failed to clean up PRI staging directory '{priStagingDir}': {cleanupEx.Message}");
-                        }
+                        taskContext.AddDebugMessage($"{UiSymbols.Warning} Failed to clean up PRI staging directory '{priStagingDir}': {cleanupEx.Message}");
                     }
                 }
             }
         }
 
         return (debugManifestPath, debugIdentity);
+    }
+
+    private static string ComputeDirectoryKey(string normalizedDir)
+    {
+        var bytes = Encoding.UTF8.GetBytes(normalizedDir.ToUpperInvariant());
+        return Convert.ToHexString(SHA256.HashData(bytes))[..12].ToLowerInvariant();
+    }
+
+    private static string ComputeFileSha256(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static DebugBasePriRecord? ReadDebugBasePriRecord(string recordPath, TaskContext taskContext)
+    {
+        if (!File.Exists(recordPath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var json = File.ReadAllText(recordPath, Encoding.UTF8);
+            return JsonSerializer.Deserialize(json, DebugBasePriJsonContext.Default.DebugBasePriRecord);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            taskContext.AddDebugMessage($"{UiSymbols.Warning} Could not read PRI record '{recordPath}': {ex.Message}");
+            return null;
+        }
+    }
+
+    private static void DeleteIfExists(string path)
+    {
+        if (File.Exists(path))
+        {
+            File.Delete(path);
+        }
+    }
+
+    private static List<(FileInfo SourceFile, string RelativePath)> CollectStringsReswFiles(
+        DirectoryInfo? manifestDir,
+        DirectoryInfo entryPointDir)
+    {
+        var filesByRelativePath = new Dictionary<string, FileInfo>(StringComparer.OrdinalIgnoreCase);
+
+        void ScanDirectory(DirectoryInfo? rootDir)
+        {
+            if (rootDir is null || !rootDir.Exists)
+            {
+                return;
+            }
+
+            var stringsDir = new DirectoryInfo(Path.Combine(rootDir.FullName, "Strings"));
+            if (!stringsDir.Exists || stringsDir.Attributes.HasFlag(FileAttributes.ReparsePoint))
+            {
+                return;
+            }
+
+            var options = new EnumerationOptions
+            {
+                MatchCasing = MatchCasing.CaseInsensitive,
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = true,
+            };
+
+            foreach (var file in stringsDir.EnumerateFiles("*.resw", options))
+            {
+                var relativePath = Path.GetRelativePath(rootDir.FullName, file.FullName);
+                filesByRelativePath.TryAdd(relativePath, file);
+            }
+        }
+
+        ScanDirectory(manifestDir);
+        if (manifestDir is null || !string.Equals(
+            Path.TrimEndingDirectorySeparator(manifestDir.FullName),
+            Path.TrimEndingDirectorySeparator(entryPointDir.FullName),
+            StringComparison.OrdinalIgnoreCase))
+        {
+            ScanDirectory(entryPointDir);
+        }
+
+        return filesByRelativePath
+            .OrderBy(kvp => kvp.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kvp => (kvp.Value, kvp.Key))
+            .ToList();
+    }
+
+    private static void CopyReswFiles(
+        IReadOnlyList<(FileInfo SourceFile, string RelativePath)> reswFiles,
+        DirectoryInfo destinationDir)
+    {
+        foreach (var (sourceFile, relativePath) in reswFiles)
+        {
+            var destPath = Path.Combine(destinationDir.FullName, relativePath);
+            var destDir = Path.GetDirectoryName(destPath);
+            if (!string.IsNullOrEmpty(destDir))
+            {
+                Directory.CreateDirectory(destDir);
+            }
+            sourceFile.CopyTo(destPath, overwrite: true);
+        }
     }
 
     /// <summary>
@@ -2660,33 +2895,26 @@ internal partial class MsixService
     {
         taskContext.AddDebugMessage($"{UiSymbols.Clipboard} Registering sparse package with external location...");
 
-        try
-        {
-            await packageRegistrationService.RegisterSparseAsync(
-                manifestPath.FullName, externalLocation.FullName, cancellationToken);
+        await packageRegistrationService.RegisterSparseAsync(
+            manifestPath.FullName, externalLocation.FullName, cancellationToken);
 
-            taskContext.AddDebugMessage($"{UiSymbols.Check} Sparse package registered successfully");
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException($"Failed to register sparse package: {ex.Message}", ex);
-        }
+        taskContext.AddDebugMessage($"{UiSymbols.Check} Sparse package registered successfully");
     }
 
     public async Task RegisterLooseLayoutPackageAsync(FileInfo manifestPath, TaskContext taskContext, CancellationToken cancellationToken = default)
     {
         taskContext.AddDebugMessage($"{UiSymbols.Clipboard} Registering loose layout package...");
 
-        try
-        {
-            await packageRegistrationService.RegisterLooseLayoutAsync(
-                manifestPath.FullName, cancellationToken);
+        await packageRegistrationService.RegisterLooseLayoutAsync(
+            manifestPath.FullName, cancellationToken);
 
-            taskContext.AddDebugMessage($"{UiSymbols.Check} Package registered successfully");
-        }
-        catch (Exception ex)
-        {
-            throw new InvalidOperationException($"Failed to register package: {ex.Message}", ex);
-        }
+        taskContext.AddDebugMessage($"{UiSymbols.Check} Package registered successfully");
     }
 }
+
+internal sealed record DebugBasePriRecord(string EntryPointDir, string WrittenPriSha256, bool HasBasePri);
+
+[JsonSerializable(typeof(DebugBasePriRecord))]
+[JsonSourceGenerationOptions(WriteIndented = true)]
+internal partial class DebugBasePriJsonContext : JsonSerializerContext;
+

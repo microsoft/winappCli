@@ -108,11 +108,28 @@ struct QueryTreeService : TextTreeService
     std::function<void()> onRead;
     bool liveIds = false;
     unsigned liveReads = 0;
+    unsigned resourceWrites = 0;
+    bool replaceResourceSynchronously = false;
+    std::set<InstanceHandle> resourceLocals;
     explicit QueryTreeService(QueryDiagnostics& value) : TextTreeService(value.text), diagnostics(value) {}
+    HRESULT STDMETHODCALLTYPE ResolveResource(InstanceHandle handle, LPCWSTR, ResourceType, unsigned int index) override
+    {
+        if (index != 0 || !diagnostics.elements.count(handle)) return E_INVALIDARG;
+        ++resourceWrites;
+        resourceLocals.insert(handle);
+        diagnostics.elements.at(handle).text = L"Resource value";
+        if (replaceResourceSynchronously) diagnostics.elements.at(handle).text = L"App replacement";
+        return S_OK;
+    }
     // Row 5 (AutomationId) read on its own, as a boxed string, when liveIds is set.
     HRESULT STDMETHODCALLTYPE GetProperty(InstanceHandle handle, unsigned int index, InstanceHandle* value) override
     {
         *value = 0;
+        if (index == 0 && diagnostics.elements.count(handle)) {
+            *value = 0x900000 + handle;
+            diagnostics.values[*value] = winrt::box_value(diagnostics.elements.at(handle).text);
+            return S_OK;
+        }
         const auto id = automationIds.find(handle);
         if (!liveIds || index != 5 || id == automationIds.end()) return E_NOTIMPL;
         ++liveReads;
@@ -150,6 +167,15 @@ struct QueryTreeService : TextTreeService
             rows[5].ValueType = SysAllocString(L"String");
             rows[5].Value = SysAllocString(id->second.c_str());
             rows[5].Index = 5;
+        }
+        if (resourceLocals.count(handle)) {
+            auto* localSources = static_cast<PropertyChainSource*>(CoTaskMemAlloc(2 * sizeof(PropertyChainSource)));
+            if (!localSources) { FreePropChain(0, nullptr, count, rows); return E_OUTOFMEMORY; }
+            ZeroMemory(localSources, 2 * sizeof(PropertyChainSource));
+            localSources[0].Source = BaseValueSourceDefault;
+            localSources[1].Source = BaseValueSourceLocal;
+            rows[0].PropertyChainIndex = 1;
+            *sc = 2; *sources = localSources;
         }
         *pc = count; *values = rows; propertyRows += count;
         return S_OK;
@@ -754,6 +780,127 @@ static void CheckQueries(const std::function<void(bool, const char*)>& check)
     check(query(L"{\"ofType\":3}").find(L"bad-args") != std::wstring::npos, "typed protocol admission rejects numeric type");
     check(query(L"{\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":false}", true).find(L"bad-args") != std::wstring::npos,
         "typed protocol admission rejects non-string literal");
+    check(query(L"{\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"Key\",\"resource\":\"theme\",\"force\":\"true\"}", true)
+        .find(L"bad-args") != std::wstring::npos, "resource query force rejects a string instead of a boolean");
+    check(query(L"{\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"Literal\",\"force\":true}", true)
+        .find(L"bad-args") != std::wstring::npos, "force cannot bypass literal-write safeguards");
+    {
+        winrt::init_apartment(winrt::apartment_type::multi_threaded);
+        g_testResourceLookup=[](InstanceHandle,const std::wstring&) { return winrt::box_value(L"Resource value"); };
+        const auto text = diagnostics.elements[901].text;
+        const auto wire = PackWire_nolock(901);
+        DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
+        const auto refused = query(L"{\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"Key\",\"resource\":\"theme\"}", true);
+        check(refused.find(L"unsafe-resource-write") != std::wstring::npos &&
+            refused.find(L"\"status\":\"not-applied\"") != std::wstring::npos && service.resourceWrites == 0,
+            "an unsafe resource query refuses before mutation and reports not-applied");
+        const auto assigned = query(L"{\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"Key\",\"resource\":\"theme\",\"force\":true}", true);
+        check(assigned.find(L"\"ok\":true") != std::wstring::npos && service.resourceWrites == 1,
+            "a forced resource query succeeds when the same resource identity survives readback");
+        DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
+        unsigned resourceReads = 0;
+        service.onRead = [&] {
+            std::wstring kind, key;
+            if (DevToolsBindingRow_LiveResource(wire,L"Text",&kind,&key) && ++resourceReads == 2)
+                diagnostics.elements[901].text = L"App replacement";
+        };
+        const auto overwritten = query(L"{\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"Key\",\"resource\":\"static\",\"force\":true}", true);
+        check(overwritten.find(L"write-unconfirmed") != std::wstring::npos &&
+            overwritten.find(L"\"ok\":false") != std::wstring::npos &&
+            overwritten.find(L"\"status\":\"indeterminate\"") != std::wstring::npos && service.resourceWrites == 2,
+            "a resource query does not report success when the app replaced the resource before readback");
+        service.onRead = {};
+        service.replaceResourceSynchronously = true;
+        for (const bool force : {true,false}) {
+            if (!force) DevToolsBindingRow_NoteLiveWrite(wire,L"Text");
+            const auto synchronous = query(L"{\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"Key\","
+                L"\"resource\":\"static\"" + std::wstring(force ? L",\"force\":true" : L"") + L"}",true);
+            std::wstring kind,key;
+            check(synchronous.find(L"\"ok\":false") != std::wstring::npos &&
+                synchronous.find(L"\"status\":\"indeterminate\"") != std::wstring::npos &&
+                synchronous.find(L"could not confirm") != std::wstring::npos &&
+                !DevToolsBindingRow_LiveResource(wire,L"Text",&kind,&key),
+                "a synchronous resource overwrite fails query confirmation, with or without force");
+        }
+        service.replaceResourceSynchronously = false;
+        service.resourceLocals.clear();
+        DevToolsBindingRow_ForgetLiveWrite(wire,L"Text");
+        diagnostics.elements[901].text = text;
+        g_testResourceLookup={};
+        winrt::uninit_apartment();
+    }
+    {
+        // Reactor re-rendered stepOne into stepTwo and kept the same WinUI element, so the tree did not change and
+        // DevTools still remembers it as stepOne.
+        static int describes = 0;
+        static bool answers = true;
+        static const auto render = [](const wchar_t* name) {
+            ReactorAnnotation element;
+            element.wire = PackWire_nolock(901);
+            element.element = L"Button"; element.name = name; element.key = name;
+            AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+            g_reactorAnnotations = {{901, element}};
+            g_reactorCacheWhole = true;
+            g_reactorCacheEpoch = g_treeEpoch.load();
+            ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        };
+        g_testReactorDescribeOnce = [](InstanceHandle, bool* complete) {
+            ++describes;
+            *complete = true;
+            if (answers) render(L"stepTwo");
+            return answers;
+        };
+        {
+            std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+            g_reactorStatus = TapReactorStatus{};
+            g_reactorStatus.present = true;
+            g_reactorStatus.agent = L"ok"; g_reactorStatus.annotations = L"agent";
+            g_reactorStatusAt = GetTickCount64();
+        }
+        const auto find = [](const wchar_t* name) {
+            return HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"VisualTree.find\",\"params\":{\"query\":\"" +
+                std::wstring(name) + L"\"}}"));
+        };
+        const auto writeKey = [&](const wchar_t* key) {
+            g_mutatedHandle = 0;
+            query(L"{\"with\":[\"key==" + std::wstring(key) + L"\"],\"property\":\"Text\",\"value\":\"Changed\"}", true);
+            return g_mutatedHandle;
+        };
+        const auto text = diagnostics.elements[901].text;
+        render(L"stepOne");
+        check(find(L"stepOne").find(L"\"matches\":[]") != std::wstring::npos,
+            "after a re-render that changes no element, a search by the old C# name finds nothing");
+        render(L"stepOne");
+        check(find(L"stepTwo").find(L"\"name\":\"stepTwo\"") != std::wstring::npos,
+            "and a search by the new C# name finds the element, so wait-for --gone does not report it gone");
+        render(L"stepOne");
+        check(writeKey(L"stepOne") == 0, "a write by the old key changes nothing");
+        render(L"stepOne");
+        check(writeKey(L"stepTwo") == 901, "a write by the new key changes the element");
+        render(L"stepOne");
+        const auto listed = HandleRpc(nullptr, DevToolsRpcParse(L"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"VisualTree.enumerate\",\"params\":{}}"));
+        check(TapReactorNameOf(901) == L"stepTwo" && listed.find(L"\"result\"") != std::wstring::npos,
+            "a tree listing, which bracketed selectors are looked up in, reads the current Reactor elements too");
+
+        answers = false;
+        render(L"stepOne");
+        check(find(L"stepOne").find(L"names-not-current") != std::wstring::npos && writeKey(L"stepOne") == 0,
+            "when the app does not answer, a request fails instead of using a remembered name");
+        describes = 0;
+        TapReactorRefreshAuthored();
+        check(describes == 0, "the inspector's background refresh still reuses the list while the tree is unchanged");
+
+        diagnostics.elements[901].text = text;
+        g_testReactorDescribeOnce = nullptr;
+        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+        g_reactorAnnotations.clear();
+        g_reactorCacheWhole = false;
+        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        std::lock_guard<std::mutex> lock(g_reactorStatusLock);
+        g_reactorStatus = TapReactorStatus{};
+        g_reactorStatusAt = 0;
+        g_reactorKnownAbsent.store(false);
+    }
     const auto stale = PackWire_nolock(901);
     FreeSlot_nolock(901); MintSlot_nolock(901);
     check(query(L"{\"rootHandle\":\"" + std::to_wstring(stale) + L"\",\"ofType\":\"TextBlock\",\"property\":\"Text\",\"value\":\"No\"}", true)

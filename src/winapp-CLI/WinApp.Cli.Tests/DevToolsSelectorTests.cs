@@ -251,6 +251,31 @@ public class DevToolsSelectorTests
     }
 
     [TestMethod]
+    public async Task Search_TextInsideAComponent_ListsTheTreeOnce_ForAllItsInstances()
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("Reactor.describe", CounterInTwoWindows())
+            .Answer("VisualTree.enumerate", """
+                [{"handle":"20","type":"Panel","childCount":2,"children":[
+                    {"handle":"21","type":"Border","childCount":1,"children":[{"handle":"41","type":"Button","childCount":0,"children":[]}]},
+                    {"handle":"42","type":"Button","childCount":0,"children":[]}]},
+                 {"handle":"31","type":"Border","childCount":1,"children":[{"handle":"43","type":"Button","childCount":0,"children":[]}]}]
+                """)
+            .Answer("VisualTree.find", """
+                {"matches":[{"handle":"41","name":"inFirst","type":"Button"},{"handle":"42","name":"outside","type":"Button"},{"handle":"43","name":"inSecond","type":"Button"}],
+                 "query":"button","appAuthoredOnly":true,"searchedNodes":6,"censusNodes":6,"truncated":false}
+                """);
+
+        var (exit, output) = await RunAsync(new DevToolsSearchCommand(), agent, ["button", "--component", "Counter"]);
+
+        Assert.AreEqual(0, exit, output);
+        Assert.Contains("inFirst", output);
+        Assert.Contains("inSecond", output);
+        Assert.IsFalse(output.Contains("outside", StringComparison.Ordinal), output);
+        Assert.AreEqual(1, agent.Received.Count(method => method == "VisualTree.enumerate"));
+    }
+
+    [TestMethod]
     public async Task Search_Component_IncompleteDescription_SaysToRetryInsteadOfNotRendered()
     {
         using var agent = new FakeDevToolsProtocolAgent()
@@ -1281,6 +1306,32 @@ public class DevToolsSelectorTests
 
         Assert.IsTrue(resolved.Ok, resolved.Error);
         Assert.AreEqual("91", resolved.Handle);
+    }
+
+    /// <summary>
+    /// The whole-tree scan has the same element limit as the search it backs up. A miss in both must not read as gone
+    /// or stale: <c>winapp ui wait-for &lt;selector&gt; --gone</c> would report an element that is still on screen gone.
+    /// </summary>
+    [TestMethod]
+    [DataRow("[]", DisplayName = "nothing like it was seen")]
+    [DataRow("""[{"handle":"90","name":"","type":"Microsoft.UI.Xaml.Controls.Button","id":"9999999999","depth":3}]""",
+        DisplayName = "only a similar element was seen")]
+    public void Resolve_AMissInATruncatedTreeIsIncompleteNotAbsent(string matches)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", $$"""
+                {"matches":{{matches}},"query":"button","appAuthoredOnly":false,"searchedNodes":20000,"censusNodes":21000,"truncated":true}
+                """)
+            .Answer("VisualTree.enumerate", """
+                [{"handle":"90","type":"Microsoft.UI.Xaml.Controls.Button","id":"9999999999","childCount":0,"children":[]}]
+                """);
+        var tap = new VisualTreeTap((uint)agent.Pid);
+
+        var resolved = DevToolsSelector.Resolve(tap, "button-abcdef0123");
+
+        Assert.IsFalse(resolved.Ok);
+        Assert.IsTrue(resolved.Incomplete, resolved.Error);
+        Assert.IsFalse(resolved.Absent);
     }
 
     /// <summary>

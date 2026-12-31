@@ -142,7 +142,7 @@ internal partial class RunCommand
             ILaunchedProcess watcher;
             try
             {
-                watcher = appLauncherService.LaunchExecutable("dotnet", watchArguments,
+                watcher = appLauncherService.LaunchExecutable(DotNetHost.GetPath(), watchArguments,
                     currentDirectoryProvider.GetCurrentDirectory(), LaunchStdioMode.Inherit, environment);
             }
             catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)

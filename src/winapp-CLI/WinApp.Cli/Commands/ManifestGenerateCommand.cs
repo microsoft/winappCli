@@ -7,6 +7,7 @@ using System.CommandLine.Invocation;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Services;
+using WinApp.Cli.Telemetry.Events;
 
 namespace WinApp.Cli.Commands;
 
@@ -60,11 +61,11 @@ internal class ManifestGenerateCommand : Command, IShortDescription
         };
         ExecutableOption.AcceptExistingOnly();
 
-        TemplateOption = new Option<ManifestTemplates>("--template")
+        TemplateOption = EnumOption.Configure(new Option<ManifestTemplates>("--template")
         {
             Description = "Manifest template type: 'packaged' (full MSIX app, default) or 'sparse' (desktop app with package identity for Windows APIs)",
             DefaultValueFactory = (argumentResult) => ManifestTemplates.Packaged
-        };
+        });
 
         LogoPathOption = new Option<FileInfo>("--logo-path")
         {
@@ -85,7 +86,7 @@ internal class ManifestGenerateCommand : Command, IShortDescription
         Options.Add(CertGenerateCommand.IfExistsOption);
     }
 
-    public class Handler(IManifestService manifestService, ICurrentDirectoryProvider currentDirectoryProvider, IStatusService statusService, ILogger<ManifestGenerateCommand> logger) : AsynchronousCommandLineAction
+    public class Handler(IManifestService manifestService, ICurrentDirectoryProvider currentDirectoryProvider, IStatusService statusService, IProjectContextDetector projectContextDetector, ILogger<ManifestGenerateCommand> logger) : AsynchronousCommandLineAction
     {
         public override async Task<int> InvokeAsync(ParseResult parseResult, CancellationToken cancellationToken = default)
         {
@@ -98,6 +99,14 @@ internal class ManifestGenerateCommand : Command, IShortDescription
             var template = parseResult.GetValue(TemplateOption);
             var logoPath = parseResult.GetValue(LogoPathOption);
             var ifExists = parseResult.GetRequiredValue(CertGenerateCommand.IfExistsOption);
+
+            ProjectContextEvent.Log("manifest generate", () =>
+                projectContextDetector.DetectDirectory(directory) with
+                {
+                    Packaging = template == ManifestTemplates.Sparse
+                        ? ProjectContextPackaging.Sparse
+                        : ProjectContextPackaging.Packaged,
+                });
 
             // Check if manifest already exists
             var manifestPath = MsixService.FindProjectManifest(currentDirectoryProvider, directory);

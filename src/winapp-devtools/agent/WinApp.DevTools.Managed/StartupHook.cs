@@ -121,8 +121,8 @@ internal sealed class StartupHook
                 string op = ReadString(reader);
                 string property = ReadString(reader);
                 string authored = ReadString(reader);
-                if (op is not ("diagnose" or "capture" or "restore" or "restoreconfirmed" or "clear" or "writesource" or "reactor" or "reactorelement"
-                    or "reactorcomponent" or "reactorsetstate" or "reactorrerender" or "reactorinvoke" or "resourceget" or "resourceset"
+                if (op is not ("diagnose" or "capture" or "captureoriginal" or "releaseoriginal" or "restore" or "restoreconfirmed" or "restoreoriginal" or "restoreoriginalconfirmed" or "clear" or "writesource" or "writesourceprotocol" or "reactor" or "reactorelement"
+                    or "reactorcomponent" or "reactorsetstate" or "reactorrerender" or "reactorinvoke" or "reactorrenders" or "resourceget" or "resourceset"
                     or "reactorreferences"))
                     throw new InvalidDataException("unsupported binding operation");
                 using var apartment = new WinApp.DevTools.Managed.BindingTarget.Apartment();
@@ -132,7 +132,7 @@ internal sealed class StartupHook
                     "reactor" => WinApp.DevTools.Managed.ReactorProvider.Run(target),
                     "reactorelement" => WinApp.DevTools.Managed.ReactorProvider.RunElement(target),
                     "reactorreferences" => WinApp.DevTools.Managed.ReactorProvider.RunReferences(target),
-                    "reactorcomponent" or "reactorsetstate" or "reactorrerender" or "reactorinvoke" =>
+                    "reactorcomponent" or "reactorsetstate" or "reactorrerender" or "reactorinvoke" or "reactorrenders" =>
                         WinApp.DevTools.Managed.ReactorComponentOps.Run(target, op, property, authored),
                     "resourceget" or "resourceset" => WinApp.DevTools.Managed.ResourceOps.Run(target, op, property, authored),
                     _ => WinApp.DevTools.Managed.BindingDiagnosis.Run(target, op, property, authored),

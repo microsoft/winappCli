@@ -5,6 +5,7 @@ using System.CommandLine;
 using System.CommandLine.Parsing;
 using System.Text.Json;
 using Spectre.Console;
+using WinApp.Cli.Services;
 using WinApp.Cli.Services.DevTools;
 using WinApp.Cli.Services.DevTools.Comments;
 
@@ -33,7 +34,8 @@ internal class DevToolsGetSourceCommand : DevToolsLiveCommand, IHelpExamples
 
     public class Handler(
         IDevToolsTargetResolver resolver,
-        IAnsiConsole ansiConsole) : LiveHandler(resolver, ansiConsole)
+        IAnsiConsole ansiConsole,
+        ProjectAssetsLocator? assetsLocator = null) : LiveHandler(resolver, ansiConsole)
     {
         protected override Task<int> RunAsync(
             DevToolsTarget target,
@@ -276,7 +278,7 @@ internal class DevToolsGetSourceCommand : DevToolsLiveCommand, IHelpExamples
                 // The app looked for the file under its project and the projects it references; a launch without a
                 // project (a late attach) leaves that to the folder this command runs from.
                 var sourceRoot = DevToolsJson.SourceRoot(target.Tap!, cancellationToken);
-                var local = candidates.Count == 0 && sourceRoot is null ? ResolveRelativeSource(file, null, out candidates) : null;
+                var local = candidates.Count == 0 && sourceRoot is null ? ResolveRelativeSource(file, null, out candidates, assetsLocator is null ? null : assetsLocator.Evaluate) : null;
                 if (local is not null)
                 {
                     path = local;
@@ -400,20 +402,22 @@ internal class DevToolsGetSourceCommand : DevToolsLiveCommand, IHelpExamples
         /// records a path relative to the project that compiled it, which is the project at or above the folder or one
         /// it references. Null when no project is found there, or when more than one of those projects has the file
         /// (listed in <paramref name="candidates"/>): a same-named file in another project is not this one. A path
-        /// relative to the repository root is looked for in the folders above the project.
+        /// relative to the repository root is looked for in the folders above the project. <paramref name="evaluateAssetsFile"/>
+        /// says where the project's restore output, which lists its references, is.
         /// </summary>
-        internal static string? ResolveRelativeSource(string file, string? start, out List<string> candidates)
+        internal static string? ResolveRelativeSource(string file, string? start, out List<string> candidates, Func<string, string?>? evaluateAssetsFile = null)
         {
             candidates = [];
             if (!IsRelative(file) || file.Contains(':'))
             {
                 return null;
             }
-            var project = FindProjectFolder(start ?? Directory.GetCurrentDirectory());
-            if (project is null)
+            var projectFile = FindProjectFile(start ?? Directory.GetCurrentDirectory());
+            if (projectFile is null)
             {
                 return null;
             }
+            var project = Path.GetDirectoryName(projectFile)!;
             var relative = file.Replace('/', Path.DirectorySeparatorChar);
             var climbs = relative.Split(Path.DirectorySeparatorChar).Contains("..");
             var bound = CommentStoreLocator.Resolve(project) is { Kind: CommentStoreRootKind.RepositoryRoot } repository
@@ -421,7 +425,7 @@ internal class DevToolsGetSourceCommand : DevToolsLiveCommand, IHelpExamples
                 : Path.GetDirectoryName(project) ?? project;
             var folders = new List<string> { project };
             folders.AddRange(ReactorBuildFacts.ProjectDirectories(project,
-                ReactorBuildFacts.ReadProjectReferences(Path.Combine(project, "obj", "project.assets.json"))));
+                ReactorBuildFacts.ReadProjectReferences(ProjectAssetsLocator.AssetsFileToRead(projectFile, evaluateAssetsFile))));
             candidates.AddRange(folders.Select(folder => Path.GetFullPath(Path.Combine(folder, relative)))
                 .Where(candidate => File.Exists(candidate) && (!climbs || IsUnder(bound, candidate)))
                 .Distinct(StringComparer.OrdinalIgnoreCase));
@@ -447,16 +451,16 @@ internal class DevToolsGetSourceCommand : DevToolsLiveCommand, IHelpExamples
                 path.StartsWith(Path.TrimEndingDirectorySeparator(root) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
         }
 
-        // The nearest folder at or above `start` with exactly one C# project file.
-        private static string? FindProjectFolder(string start)
+        // The C# project file in the nearest folder at or above `start` with exactly one.
+        private static string? FindProjectFile(string start)
         {
             for (var folder = new DirectoryInfo(start); folder is not null; folder = folder.Parent)
             {
                 try
                 {
-                    if (folder.Exists && folder.EnumerateFiles("*.csproj").Take(2).Count() == 1)
+                    if (folder.Exists && folder.EnumerateFiles("*.csproj").Take(2).ToList() is [var project])
                     {
-                        return folder.FullName;
+                        return project.FullName;
                     }
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

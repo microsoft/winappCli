@@ -25,8 +25,11 @@ internal sealed record PerfReactorPassSummary(int Count, double TotalMs, double?
     PerfReactorWastedWork? WastedWork = null);
 /// <summary>Requester fields are null when the Reactor version did not record them (schema revision 1).</summary>
 internal sealed record PerfReactorPass(string Id, double DurationMs, string? RequesterId, string? RequesterName, int? RequestCount);
-/// <summary>A component whose re-render request scheduled passes in the range.</summary>
-internal sealed record PerfReactorRequester(string Name, int Passes, double TotalMs);
+/// <summary>
+/// Passes a component asked for first, and the component renders inside them. <c>WastedRenders</c> is null when the
+/// Reactor version did not record what renders changed.
+/// </summary>
+internal sealed record PerfReactorRequester(string Name, int Passes, double TotalMs, int Renders, int? WastedRenders);
 /// <summary>
 /// Reactor schema revision 3 totals for the range: updates (non-mount renders) that changed no control, memo
 /// hits and misses, and state-setter calls made by renders and effects. Null for older Reactor versions.
@@ -134,6 +137,7 @@ internal sealed class PerfQueryResult
     public List<PerfParsingResource>? ParsingResources { get; init; }
     public int? ParsingResourcesTotal { get; init; }
     public int? ParsingResourcesOmitted { get; set; }
+    public PerfWindowExperience? WindowExperience { get; init; }
     public Dictionary<uint, double> LayoutBusyMsByThread { get; init; } = [];
     public string[] Limitations { get; set; } =
     [
@@ -193,6 +197,7 @@ internal static class PerfQuery
         {
             "events" => manifest.Events > 0,
             "gc" => manifest.Events > 0,
+            "summary" => calls.Count > 0 || analysis.Capture.WindowEvidence.Events.Count > 0,
             _ => calls.Count > 0,
         };
         if (!hasRequestedEvidence)
@@ -211,11 +216,12 @@ internal static class PerfQuery
         var selectedGc = options.View == "gc" && options.Id is not null
             ? gc.SingleOrDefault(g => g.Id == options.Id) ?? throw new ArgumentException("The GC interval ID was not observed in this capture.") : null;
         var from = Marker(analysis, options.FromMarker) ?? options.FromMs ?? root?.StartMs ??
-            selectedGc?.StartMs ?? Math.Min(0, manifest.FirstEventMs!.Value);
+            selectedGc?.StartMs ?? Math.Min(0, manifest.FirstEventMs ?? 0);
         var to = Marker(analysis, options.ToMarker) ?? options.ToMs ??
             root?.EndMs ?? selectedGc?.EndMs ??
             (analysis.Capture.StopQpc is { } stopped ?
-                (stopped - analysis.Capture.ReadyQpc!.Value) * 1000.0 / analysis.Capture.Frequency : manifest.LastEventMs!.Value);
+                (stopped - analysis.Capture.ReadyQpc!.Value) * 1000.0 / analysis.Capture.Frequency :
+                manifest.LastEventMs ?? from);
         if (!double.IsFinite(from) || !double.IsFinite(to) || from > to)
         {
             throw new ArgumentException("The time range must be finite and ordered.");
@@ -230,7 +236,11 @@ internal static class PerfQuery
         uint? primaryUiThread = null;
         if (options.View is "summary" or "parsing")
         {
-            primaryUiThread = SelectPrimaryUiThread(calls, range, options.Thread);
+            if (calls.Count > 0 || options.View == "parsing" || options.Thread is not null)
+            {
+                primaryUiThread = SelectPrimaryUiThread(calls, range, options.Thread,
+                    options.View == "summary" && analysis.Capture.WindowEvidence.Events.Count > 0);
+            }
             if (options.View == "parsing")
             {
                 selectedThread = primaryUiThread;
@@ -312,7 +322,9 @@ internal static class PerfQuery
             gcAvailability == "observed" && gcErrors == 0 && gcIncomplete == 0 && manifest.CaptureReasons.Count == 0,
             Clip(gcState?.Error, 256));
         var activity = options.View is "summary" or "parsing"
-            ? AnalyzeActivity(calls, parsingEvents, primaryUiThread!.Value, range)
+            ? primaryUiThread is { } activityThread
+                ? AnalyzeActivity(calls, parsingEvents, activityThread, range)
+                : new ActivityAnalysis([], [])
             : null;
         PerfReactorPassSummary? passSummary = null;
         if (options.View == "gc")
@@ -437,6 +449,10 @@ internal static class PerfQuery
             }
         }
         var reasons = manifest.CaptureReasons.ToList();
+        if (options.View == "summary" && primaryUiThread is null)
+        {
+            reasons.Add("No usable requested performance evidence was recorded in the selected range. Exercise the UI while recording and retry.");
+        }
         var recordedEnd = analysis.Capture.StopQpc is { } stop && analysis.Capture.ReadyQpc is { } ready
             ? (stop - ready) * 1000.0 / analysis.Capture.Frequency : manifest.LastEventMs;
         if (from < Math.Min(0, manifest.FirstEventMs ?? 0) || to > recordedEnd)
@@ -450,6 +466,13 @@ internal static class PerfQuery
         if (options.View == "gc" && gcIncomplete > 0)
         {
             reasons.Add("Some managed garbage-collection or runtime-pause events have missing or inconsistent start/end events in the selected time range.");
+        }
+        var windowExperience = options.View == "summary"
+            ? PerfWindowExperienceBuilder.Create(analysis.Capture, range)
+            : null;
+        if (windowExperience?.Status == "partial")
+        {
+            reasons.Add("Window responsiveness evidence is incomplete because probe errors occurred or the event limit was reached.");
         }
         var page = rows.Skip(options.Offset).Take(options.Limit).ToList();
         var gcOverlapReliable = analysis.Capture.EventsLost == 0 &&
@@ -476,6 +499,7 @@ internal static class PerfQuery
             ParsingResources = options.View == "summary" ? activity!.Resources.Take(10).ToList() : null,
             ParsingResourcesTotal = options.View == "summary" ? activity!.Resources.Count : null,
             ParsingResourcesOmitted = options.View == "summary" ? Math.Max(0, activity!.Resources.Count - 10) : null,
+            WindowExperience = windowExperience,
             LayoutBusyMsByThread = busy.ToDictionary(p => p.Key, p => PerfAnalyzer.Union(p.Value)),
             Coverage = new(reasons.Count == 0, Clip(analysis.Capture.StartupCoverage, 160)!,
                 decodeErrors, analysis.Capture.EventsLost, analysis.Capture.BuffersLost,
@@ -543,7 +567,7 @@ internal static class PerfQuery
     private static double ClipOverlap(double start, double end, PerfRange range) =>
         Math.Max(0, Math.Min(end, range.ToMs) - Math.Max(start, range.FromMs));
 
-    private static uint SelectPrimaryUiThread(List<PerfCall> calls, PerfRange range, uint? requested)
+    private static uint? SelectPrimaryUiThread(List<PerfCall> calls, PerfRange range, uint? requested, bool allowMissing = false)
     {
         var complete = calls.Where(call => call.Status == "complete" && call.StartMs is not null && call.EndMs is not null &&
             Intersects(call, range)).ToList();
@@ -586,7 +610,11 @@ internal static class PerfQuery
             .OrderByDescending(candidate => candidate.Busy)
             .ThenBy(candidate => candidate.Thread)
             .FirstOrDefault();
-        return activityThread?.Thread ??
+        if (activityThread is not null)
+        {
+            return activityThread.Thread;
+        }
+        return allowMissing ? null :
             throw new InvalidDataException("No complete WinUI activity identifies a primary UI thread in the selected range.");
     }
 
@@ -920,7 +948,7 @@ internal static class PerfQuery
         var byId = calls.ToDictionary(c => c.Id, StringComparer.Ordinal);
         var reactor = calls.Where(c => c.Family == ReactorEventDecoder.Family &&
             (options.Thread is null || c.Thread == options.Thread));
-        bool HasAncestor(PerfCall call, Func<PerfCall, bool> predicate)
+        PerfCall? FindAncestor(PerfCall call, Func<PerfCall, bool> predicate)
         {
             var seen = 0;
             for (var parent = call.ParentCallId; parent is not null && byId.TryGetValue(parent, out var ancestor);
@@ -932,11 +960,12 @@ internal static class PerfQuery
                 }
                 if (ancestor.Family == ReactorEventDecoder.Family && predicate(ancestor))
                 {
-                    return true;
+                    return ancestor;
                 }
             }
-            return false;
+            return null;
         }
+        bool HasAncestor(PerfCall call, Func<PerfCall, bool> predicate) => FindAncestor(call, predicate) is not null;
         bool Inside(PerfCall call) => call.DurationMs is not null && call.StartMs >= range.FromMs && call.EndMs <= range.ToMs;
 
         var aggregates = new Dictionary<string, ComponentAggregate>(StringComparer.Ordinal);
@@ -960,6 +989,7 @@ internal static class PerfQuery
             }
         }
         var passCalls = new List<PerfCall>();
+        var passRenders = new Dictionary<string, (int Renders, int? Wasted)>(StringComparer.Ordinal);
         var outsideCount = 0;
         var outsideMs = 0d;
         Dictionary<string, int>? edits = null;
@@ -1037,17 +1067,26 @@ internal static class PerfQuery
             // `changes` is inclusive of nested components, so a wasted render is one whose whole subtree changed
             // nothing. A parent whose own output is unchanged but whose children changed did useful work passing
             // them new props, so it is not counted. `ownStateSets` is already exclusive to this component.
+            int? wasted = null;
             if (ReactorEventDecoder.Count(call.Attributes, "changes") is { } changes)
             {
                 aggregate.Revision3 = true;
+                wasted = 0;
                 if (call.Attributes!.GetValueOrDefault("reason") != "mount")
                 {
                     aggregate.Updates++;
                     if (changes == 0)
                     {
                         aggregate.Wasted++;
+                        wasted = 1;
                     }
                 }
+            }
+            // The nearest pass, so a nested host's pass keeps its own renders.
+            if (FindAncestor(call, a => a.Name == ReactorEventDecoder.RenderPass) is { } renderPass)
+            {
+                var tally = passRenders.GetValueOrDefault(renderPass.Id);
+                passRenders[renderPass.Id] = (tally.Renders + 1, wasted is null ? tally.Wasted : (tally.Wasted ?? 0) + wasted);
             }
             aggregate.AddStateSets(ReactorEventDecoder.Count(call.Attributes, "ownStateSets"));
             if (call.BeginEvent is { } begin && renderEvents.TryGetValue(begin, out var start))
@@ -1101,7 +1140,7 @@ internal static class PerfQuery
             aggregate.Revision3 = true;
             aggregate.MemoSkips++;
         }
-        passes = PassSummary(passCalls, outsideCount, outsideMs, edits) with { WastedWork = WastedWork(aggregates.Values) };
+        passes = PassSummary(passCalls, passRenders, outsideCount, outsideMs, edits) with { WastedWork = WastedWork(aggregates.Values) };
         var rows = aggregates.Values.Select(a =>
         {
             a.Durations.Sort();
@@ -1162,8 +1201,8 @@ internal static class PerfQuery
             recorded.Sum(a => a.StateSets), insights);
     }
 
-    private static PerfReactorPassSummary PassSummary(List<PerfCall> passCalls, int outsideCount, double outsideMs,
-        Dictionary<string, int>? edits)
+    private static PerfReactorPassSummary PassSummary(List<PerfCall> passCalls,
+        Dictionary<string, (int Renders, int? Wasted)> passRenders, int outsideCount, double outsideMs, Dictionary<string, int>? edits)
     {
         var durations = passCalls.Select(p => p.DurationMs!.Value).Order().ToList();
         string? Field(PerfCall pass, string key) => pass.Attributes?.GetValueOrDefault(key);
@@ -1173,7 +1212,12 @@ internal static class PerfQuery
         var recorded = passCalls.Where(p => Field(p, "requesterId") is not null).ToList();
         var requesters = recorded.Count == 0 ? null : recorded.Where(p => Field(p, "requesterId") != "0")
             .GroupBy(p => Field(p, "requesterName") is { Length: > 0 } name ? name : "(unnamed)", StringComparer.Ordinal)
-            .Select(g => new PerfReactorRequester(g.Key, g.Count(), g.Sum(p => p.DurationMs!.Value)))
+            .Select(g =>
+            {
+                var renders = g.Select(p => passRenders.GetValueOrDefault(p.Id)).ToList();
+                return new PerfReactorRequester(g.Key, g.Count(), g.Sum(p => p.DurationMs!.Value), renders.Sum(r => r.Renders),
+                    renders.Any(r => r.Wasted is not null) ? renders.Sum(r => r.Wasted ?? 0) : null);
+            })
             .OrderByDescending(r => r.TotalMs).ThenBy(r => r.Name, StringComparer.Ordinal).Take(5).ToList();
         return new(durations.Count, durations.Sum(),
             durations.Count > 0 ? durations.Average() : null,
@@ -1279,6 +1323,11 @@ internal static class PerfQuery
             else if (result.Rows.Count == 1 && result.Rows[0].DominantOperations is { Count: > 1 } operations)
             {
                 operations.RemoveAt(operations.Count - 1);
+            }
+            else if (result.WindowExperience is { ResponseDelays.Count: > 0 } window)
+            {
+                window.ResponseDelays.RemoveAt(window.ResponseDelays.Count - 1);
+                window.ResponseDelaysOmitted++;
             }
             else if (result.ParsingResources is { Count: > 1 } resources)
             {

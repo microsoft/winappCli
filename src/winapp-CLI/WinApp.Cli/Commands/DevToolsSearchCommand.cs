@@ -112,13 +112,14 @@ internal class DevToolsSearchCommand : DevToolsLiveCommand, IHelpExamples
                         new DevToolsSelector.FindResult(listed, listed.Length, listed.Length, false), cancellationToken));
                 }
                 inside = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var roots in instances
-                    .Select(instance => target.Tap!.RequestEnumerate(instance.Handle, null, cancellationToken: cancellationToken))
-                    .Where(subtree => subtree.Ok).Select(subtree => VisualTreeNode.ParseForest(subtree.ResultJson))
-                    .OfType<IReadOnlyList<VisualTreeNode>>())
+                // One listing for every instance: each listing reads all of the app's Reactor elements again.
+                var tree = target.Tap!.RequestEnumerate(null, null, cancellationToken: cancellationToken);
+                if (!tree.Ok)
                 {
-                    Collect(roots, inside);
+                    return Task.FromResult(Fail(json, target.Pid, tree.Error!));
                 }
+                var handles = instances.Select(instance => instance.Handle).ToHashSet(StringComparer.Ordinal);
+                Collect(DevToolsPreviews.Flatten(VisualTreeNode.ParseForest(tree.ResultJson) ?? []).Where(node => handles.Contains(node.Handle)), inside);
             }
 
             if (DevToolsQueryOptions.HasReadQuery(parseResult))

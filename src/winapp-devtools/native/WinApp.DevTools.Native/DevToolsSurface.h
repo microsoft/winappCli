@@ -35,6 +35,10 @@ struct DevToolsSurface
 
 bool DevToolsSurface_Resolve(IXamlDiagnostics* diag, InstanceHandle element, DevToolsSurface* out);
 
+// Only DevToolsSurface::xamlRootKey of one element, for checks over a whole tree. False when the handle no longer
+// resolves. `uiElement` is false for an object with no XamlRoot of its own (a text run); `key` is 0 when detached.
+bool DevToolsSurface_RootKey(IXamlDiagnostics* diag, InstanceHandle element, unsigned long long* key, bool* uiElement);
+
 std::vector<DevToolsSurface> DevToolsSurface_ResolveAll(IXamlDiagnostics* diag,
                                               const std::vector<InstanceHandle>& candidates);
 

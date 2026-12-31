@@ -9,7 +9,9 @@ sign-off if you looked for the alternative and named what you searched for.
 Scope and "should this ship at all" belong to `necessity-and-simplicity`. Stay on
 *how* the work is done. But do not self-censor a genuine better-approach critique
 because it borders on scope — raise the concrete alternative and let that
-dimension own the framing.
+dimension own the framing. Judge "better" against the linked issue's
+user-visible problem, not the task wording: a smaller approach that solves the
+problem counts even when the larger one was requested.
 
 ## Things this repo already has
 

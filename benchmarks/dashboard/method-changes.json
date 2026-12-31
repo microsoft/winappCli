@@ -1,0 +1,67 @@
+[
+  {
+    "date": "2026-11-10",
+    "id": "run-3-fixes",
+    "title": "Run 3 fixes",
+    "affects": [
+      "apps",
+      "tasks"
+    ],
+    "comparable": {
+      "barebones": true,
+      "cli-only": false,
+      "cli-plus-skills": false
+    },
+    "trendExcludeChecks": [
+      "q1",
+      "l2"
+    ],
+    "detail": "Trials on a locked desktop are excluded. Builds retry with Visual Studio MSBuild. launchLevel is left empty when it was not measured. With the desktop unlocked, keyboard focus (Q1) and launch level (L2) are now measured in almost every trial; earlier runs rarely measured them, so trends leave both out of quality checks met. Prompts for setups that have winapp (cli-only and cli-plus-skills) now say winapp is installed, so cli-only agents start from winapp new and those two setups are not comparable with earlier runs; barebones is, on the checks both runs measured.",
+    "methodVersion": 2
+  },
+  {
+    "date": "2026-11-10",
+    "id": "scoring-v4",
+    "title": "Scoring version 4",
+    "affects": [
+      "apps"
+    ],
+    "scoringVersion": 4,
+    "comparable": false,
+    "detail": "The judge reports a requirement as not run when it can't verify it, instead of passing or failing it.",
+    "methodVersion": 3
+  },
+  {
+    "date": "2026-12-01",
+    "id": "method-4",
+    "methodVersion": 4,
+    "title": "Planned release runs and a judge from another model family",
+    "affects": [
+      "apps",
+      "tasks"
+    ],
+    "comparable": false,
+    "detail": "Requirements are judged by a model from another family than the agent (GPT-6.1 Sol judges Claude agents; Claude Sonnet 5.5 judges GPT agents); earlier runs used Claude Sonnet 5.5 for every agent, so requirement results are not compared across this change. Every run now starts from a written plan, retries only named harness errors (at most twice), records the versions and box of every trial (trial schema 2), and tags each check as works, user-facing, technique or outcome-when-asked. An app that crashes or never shows a usable window fails the requirements that need it running, instead of leaving them not run, and such trials are not rerun (approved Dec 1, 2026). Claude Haiku 5.5 joins the models. Three held-out apps join the app track (markdown-editor, text-editor, download-watcher; approved Dec 2, 2026, Q8). Their prompts ask for an installer, .md files that open from File Explorer, a notification for each new download, and starting at sign-in, checked by new gates G4 to G7, which are outcome-when-asked checks for those apps only. G4 and G5 install the agent's installer in a clean Windows Sandbox. A working app now also needs every required check to pass; for earlier trials this changes nothing, because a failed gate always stopped the launch. Dev runs never run CLI + skills on a held-out app (run-config.json heldOut)."
+  },
+  {
+    "date": "2026-12-15",
+    "id": "scoring-v5",
+    "title": "Scoring version 5",
+    "affects": [
+      "apps"
+    ],
+    "scoringVersion": 5,
+    "comparable": true,
+    "detail": "The apps scorecard's Score now counts a build that failed, an app that failed and a timed-out run as 0, instead of leaving them out, and shows the old average beside it as Score when it builds and runs. Harness errors and runs with a required check that couldn't be measured are left out of both. Each run's own score is unchanged, so this dashboard's pass rates and checks compare across this change."
+  },
+  {
+    "date": "2026-12-16",
+    "id": "when-asked-prompts",
+    "title": "Asked-for techniques follow the app prompts",
+    "affects": [
+      "apps"
+    ],
+    "comparable": true,
+    "detail": "A technique check counts in User-facing quality only in apps whose prompt explicitly asks for it. Packaging (P2, P3) in native-aot-photo-library is now a Modern WinUI practice, because that prompt asks only for a Native AOT executable (G3). The custom title bar (V1) and Mica or Acrylic backdrop (V2) now count in User-facing quality in photo-organizer, media-gallery, settings-dashboard and file-explorer-shell, whose prompts ask for both. The dashboard applies this to trials recorded before the change too, so runs compare across it."
+  }
+]

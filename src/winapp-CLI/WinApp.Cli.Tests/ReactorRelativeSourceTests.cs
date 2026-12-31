@@ -47,6 +47,30 @@ public class ReactorRelativeSourceTests
     }
 
     [TestMethod]
+    public void RelativeCallSites_FindAReferencedLibrary_WhenRestoreOutputIsOutsideTheProject()
+    {
+        var root = Directory.CreateTempSubdirectory("winapp-relative-");
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root.FullName, ".git"));
+            var app = Directory.CreateDirectory(Path.Combine(root.FullName, "App"));
+            var lib = Directory.CreateDirectory(Path.Combine(root.FullName, "Lib"));
+            File.WriteAllText(Path.Combine(app.FullName, "App.csproj"), "<Project />");
+            File.WriteAllText(Path.Combine(lib.FullName, "Lib.csproj"), "<Project />");
+            var assets = Path.Combine(Directory.CreateDirectory(Path.Combine(root.FullName, "artifacts")).FullName, "project.assets.json");
+            File.WriteAllText(assets, """{"libraries":{"Lib/1.0.0":{"type":"project","path":"../Lib/Lib.csproj"}}}""");
+            var footer = Path.Combine(lib.FullName, "Footer.cs");
+            File.WriteAllText(footer, "// lib");
+
+            Assert.AreEqual(footer, DevToolsGetSourceCommand.Handler.ResolveRelativeSource("Footer.cs", app.FullName, out _, _ => assets));
+        }
+        finally
+        {
+            root.Delete(recursive: true);
+        }
+    }
+
+    [TestMethod]
     public void RelativeCallSites_ResolveAgainstTheProjectThatCompiledThem()
     {
         // repo\App references repo\Lib; repo\Shared\Badge.cs is linked into App as ../Shared/Badge.cs.

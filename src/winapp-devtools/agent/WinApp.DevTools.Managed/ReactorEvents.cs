@@ -35,6 +35,7 @@ internal static class ReactorEvents
         Persistence = 0x100, State = 0x4, RenderDetail = 0x4000;
     internal const long BaseKeywords = Errors | Lifecycle | Hosting | HotReload | Theme | Intl | Persistence | State;
     internal const int RendersMask = 1;
+    internal const int RenderCountsMask = 2;
 
     private static readonly object Gate = new();
     private static readonly Queue<(long Sequence, string Json)> Recent = new();
@@ -43,6 +44,7 @@ internal static class ReactorEvents
     private static long _dropped;
     private static Listener? _listener;
     private static int _renderSubscribers;
+    private static int _countSubscribers;
 
     internal static void Start()
     {
@@ -51,6 +53,9 @@ internal static class ReactorEvents
             _listener ??= new Listener();
         }
     }
+
+    /// <summary>Stops Reactor's per-render events after another listener asked for them, unless the inspector wants them.</summary>
+    internal static void ReleaseRenderDetail() => _listener?.ReleaseRenderDetail();
 
     /// <summary>When .NET Hot Reload last applied an edit to this app, in Unix seconds; 0 when it never has.</summary>
     internal static long HotReloadedAt => Interlocked.Read(ref _hotReloadedAt);
@@ -65,7 +70,11 @@ internal static class ReactorEvents
             [("source", "metadataUpdate"), ("types", types?.Length ?? 0)]));
     }
 
-    internal static void ClearCache(Type[]? types) => DevToolsSecrets.ClearCache();
+    internal static void ClearCache(Type[]? types)
+    {
+        DevToolsSecrets.ClearCache();
+        ReactorPdb.ClearCompiledHashes();
+    }
 
     /// <summary>What DevTools reports for one Reactor event, or null for an event it does not report.</summary>
     internal static ReactorEventRecord? Translate(string name, EventLevel level, IReadOnlyList<string>? names, IReadOnlyList<object?>? payload)
@@ -210,7 +219,7 @@ internal static class ReactorEvents
     /// <summary>
     /// Serves one inspector connection (<c>EVENTS1 &lt;mask&gt;</c>): the kept log entries flagged <c>replay</c>, a
     /// <c>ready</c> marker, then every event as it happens, one <c>EVENT {json}</c> line each. The inspector changes
-    /// what it wants with <c>MASK &lt;n&gt;</c> lines (1 = component renders).
+    /// what it wants with <c>MASK &lt;n&gt;</c> lines (1 = component renders, 2 = count component renders).
     /// </summary>
     internal static async Task ServeAsync(Stream stream, int mask, Func<Stream, string?> readLine)
     {
@@ -268,22 +277,33 @@ internal static class ReactorEvents
     private static void SetMask(Sink sink, int mask)
     {
         var renders = (mask & RendersMask) != 0;
-        int count;
+        var counts = (mask & RenderCountsMask) != 0;
+        int highlighting, counting;
         lock (Gate)
         {
-            if (sink.Renders == renders)
+            if (sink.Renders == renders && sink.Counts == counts)
             {
                 return;
             }
+            if (sink.Renders != renders)
+            {
+                _renderSubscribers += renders ? 1 : -1;
+            }
+            if (sink.Counts != counts)
+            {
+                _countSubscribers += counts ? 1 : -1;
+            }
             sink.Renders = renders;
-            _renderSubscribers += renders ? 1 : -1;
-            count = _renderSubscribers;
+            sink.Counts = counts;
+            highlighting = _renderSubscribers;
+            counting = _countSubscribers;
         }
-        _listener?.Configure(count > 0);
+        ReactorRenderCounts.SetCounting(counting > 0);
+        _listener?.Configure(highlighting > 0, highlighting > 0 || counting > 0);
         // A Reactor without ComponentRendered draws its own reconcile highlights when asked.
         if (!RenderHighlights.Available)
         {
-            ReconcileHighlight.Set(count > 0);
+            ReconcileHighlight.Set(highlighting > 0);
         }
     }
 
@@ -459,6 +479,8 @@ internal static class ReactorEvents
 
         public bool Renders { get; set; }
 
+        public bool Counts { get; set; }
+
         public ChannelReader<string> Reader => channel.Reader;
 
         public void Post(string json) => channel.Writer.TryWrite(json);
@@ -470,14 +492,34 @@ internal static class ReactorEvents
     {
         private EventSource? source;
         private bool renders;
+        private volatile bool highlights;
 
-        internal void Configure(bool withRenders)
+        internal void Configure(bool withHighlights, bool withRenders)
         {
+            highlights = withHighlights;
             renders = withRenders;
             if (source is { } s)
             {
                 EnableEvents(s, EventLevel.Verbose, (EventKeywords)(BaseKeywords | (withRenders ? RenderDetail : 0)));
             }
+        }
+
+        // An EventSource keeps a keyword on after the listener that asked for it is gone, until no listener is left:
+        // turn this one off and on again. Repeats when Configure changed what the inspector wants meanwhile.
+        internal void ReleaseRenderDetail()
+        {
+            if (renders || source is not { } s)
+            {
+                return;
+            }
+            DisableEvents(s);
+            bool wanted;
+            do
+            {
+                wanted = renders;
+                EnableEvents(s, EventLevel.Verbose, (EventKeywords)(BaseKeywords | (wanted ? RenderDetail : 0)));
+            }
+            while (wanted != renders);
         }
 
         protected override void OnEventSourceCreated(EventSource eventSource)
@@ -502,8 +544,16 @@ internal static class ReactorEvents
                 }
                 if (record.Kind == "rendered")
                 {
-                    RenderHighlights.Note(record);
+                    ReactorRenderCounts.Note(record);
+                    if (highlights)
+                    {
+                        RenderHighlights.Note(record);
+                    }
                     return;
+                }
+                if (record.Kind == "unmount")
+                {
+                    ReactorRenderCounts.NoteUnmount();
                 }
                 Publish(record);
             }
@@ -529,6 +579,42 @@ internal static class ReactorEvents
 
         /// <summary>Whether the loaded Reactor reports component renders (ReactorTrace.GetComponentControl).</summary>
         internal static bool Available => Resolver() is not null;
+
+        /// <summary>Reactor's control for a rendered component id; null once it unmounted. UI thread.</summary>
+        internal static UIElement? Control(long id) => Resolver()?.Invoke(null, [id]) as UIElement;
+
+        private static MethodInfo? idOf;
+
+        /// <summary>
+        /// Reactor's lookups for render counts (ReactorTrace.GetComponentControl and TryGetComponentId); null for a
+        /// Reactor that does not report component renders.
+        /// </summary>
+        internal static ReactorRenderCounts.Lookup? Lookup()
+        {
+            if (Resolver() is not { } getControl)
+            {
+                return null;
+            }
+            idOf ??= getControl.DeclaringType?.GetMethod("TryGetComponentId", BindingFlags.Public | BindingFlags.Static,
+                [typeof(UIElement), typeof(long).MakeByRefType()]);
+            if (idOf is not { } tryGetId)
+            {
+                return null;
+            }
+            return new(
+                // Another window's UI thread owns its controls; reading their Reactor state from here throws.
+                id => getControl.Invoke(null, [id]) is UIElement control && control.DispatcherQueue?.HasThreadAccess == true ? control : null,
+                control =>
+                {
+                    object?[] args = [control, 0L];
+                    return control is UIElement && tryGetId.Invoke(null, args) is true ? (long)args[1]! : 0;
+                },
+                control => control is DependencyObject element ? Microsoft.UI.Xaml.Media.VisualTreeHelper.GetParent(element) : null,
+                // The inspector may hold a different managed wrapper for a control than Reactor does.
+                control => control is UIElement element && ReactorProvider.IdentityOf(element) is var identity and not 0 ? (object)identity : control,
+                control => control.GetType() is { Name: "ReactorHostControl" } type &&
+                    type.Namespace?.StartsWith("Microsoft.UI.Reactor", StringComparison.Ordinal) == true);
+        }
 
         internal static void Note(ReactorEventRecord record)
         {

@@ -15,7 +15,8 @@ internal partial class MsixService
     /// <c>ProjectRunService.PublishNativeMsixAsync</c>): copies it to the final destination per the same
     /// precedence as folder packaging (<c>--output</c> file/dir, else the current directory) and signs it
     /// once if requested. winapp never repackages the SDK output — the payload (including the Native AOT
-    /// native binary) is exactly what the SDK produced.
+    /// native binary) is exactly what the SDK produced. The SDK applies <paramref name="version"/> itself (see
+    /// <c>ProjectRunService.PackagingReferenceTargets</c>); delivery fails if the package doesn't carry it.
     /// </summary>
     public async Task<CreateMsixPackageResult> DeliverNativeMsixAsync(
         FileInfo producedMsix,
@@ -29,6 +30,8 @@ internal partial class MsixService
         bool installDevCert,
         string? publisher,
         string? timestampUrl,
+        IfExists certIfExists,
+        MsixVersion? version,
         CancellationToken cancellationToken)
     {
         // The produced package carries its own AppxManifest.xml; extract it for publisher resolution and
@@ -45,6 +48,7 @@ internal partial class MsixService
         try
         {
             var manifestDoc = AppxManifestDocument.Load(manifestTemp.FullName);
+            ThrowIfVersionNotApplied(manifestDoc, version, producedMsix.Name);
             var extractedPublisher = publisher ?? manifestDoc.IdentityPublisher;
 
             var finalMsixPath = ResolveNativeDeliveryPath(producedMsix, output, name);
@@ -68,11 +72,11 @@ internal partial class MsixService
                     await SignMsixPackageAsync(
                         finalMsixPath.Directory!, certPassword, generateDevCert, installDevCert,
                         Path.GetFileNameWithoutExtension(finalMsixPath.Name), extractedPublisher,
-                        stagingMsix, certPath, manifestTemp, taskContext, cancellationToken, timestampUrl);
+                        stagingMsix, certPath, manifestTemp, taskContext, cancellationToken, timestampUrl, certIfExists);
                     signed = true;
                 }
 
-                File.Move(stagingMsix.FullName, finalMsixPath.FullName, overwrite: true);
+                MoveToOutput(stagingMsix, finalMsixPath);
                 taskContext.AddDebugMessage($"{UiSymbols.Package} Delivered native package to {finalMsixPath.FullName}");
                 return new CreateMsixPackageResult(finalMsixPath, signed);
             }
@@ -107,6 +111,20 @@ internal partial class MsixService
             {
                 // Best-effort cleanup of the extracted temp manifest.
             }
+        }
+    }
+
+    /// <summary>
+    /// Fails when the Windows App SDK built a package without <c>--version</c>, for example because the project sets its own
+    /// <c>CustomAfterDirectoryBuildTargets</c>, which replaces the build targets winapp adds.
+    /// </summary>
+    internal static void ThrowIfVersionNotApplied(AppxManifestDocument manifest, MsixVersion? version, string packageName)
+    {
+        if (version is { } expected && manifest.IdentityVersion != expected.ToString())
+        {
+            throw new InvalidOperationException(
+                $"--version {expected} wasn't applied: the Windows App SDK built '{packageName}' with version {manifest.IdentityVersion ?? "(none)"}. " +
+                "This can happen when the project sets its own CustomAfterDirectoryBuildTargets. Set the version in Package.appxmanifest instead.");
         }
     }
 

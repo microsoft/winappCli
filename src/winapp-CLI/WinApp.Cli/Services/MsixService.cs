@@ -341,6 +341,8 @@ internal partial class MsixService(
         string? timestampUrl = null,
         FileInfo? appxRecipe = null,
         DirectoryInfo? windowsAppSdkPackageDirectory = null,
+        IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         // Validate input folder and manifest
@@ -432,6 +434,7 @@ internal partial class MsixService(
         }
 
         (manifestContent, var packageArch) = await UpdateAppxManifestContentAsync(manifestContent, null, null, resolvedExePath, sparse: isSparseManifest, selfContained: selfContained, dotNetPackageList, taskContext, cancellationToken, targetArch, windowsAppSdkPackageDirectory);
+        manifestContent = ApplyPackageVersion(manifestContent, version, taskContext);
 
         // Parse the manifest to extract identity, executable, and architecture info
         var manifestDoc = AppxManifestDocument.Parse(manifestContent);
@@ -634,8 +637,8 @@ internal partial class MsixService(
                 try
                 {
                     await CreateMsixPackageFromFolderAsync(stagingDir, stagingMsix, taskContext, cancellationToken);
-                    await SignMsixPackageAsync(outputFolder, certificatePassword, generateDevCert, installDevCert, finalPackageName, extractedPublisher, stagingMsix, certificatePath, resolvedManifestPath, taskContext, cancellationToken, timestampUrl);
-                    File.Move(stagingMsix.FullName, outputMsixPath.FullName, overwrite: true);
+                    await SignMsixPackageAsync(outputFolder, certificatePassword, generateDevCert, installDevCert, finalPackageName, extractedPublisher, stagingMsix, certificatePath, resolvedManifestPath, taskContext, cancellationToken, timestampUrl, certIfExists);
+                    MoveToOutput(stagingMsix, outputMsixPath);
                 }
                 catch
                 {
@@ -716,7 +719,36 @@ internal partial class MsixService(
         return new FileInfo(Path.Combine(directory, $"{stem}.winapp-{Guid.NewGuid():N}{extension}"));
     }
 
-    private async Task SignMsixPackageAsync(DirectoryInfo outputFolder, string certificatePassword, bool generateDevCert, bool installDevCert, string finalPackageName, string? extractedPublisher, FileInfo outputMsixPath, FileInfo? certPath, FileInfo resolvedManifestPath, TaskContext taskContext, CancellationToken cancellationToken, string? timestampUrl = null)
+    /// <summary>
+    /// Moves the finished package over the output path. A locked or protected output file gets a plain message
+    /// that says what to do. `package` prints the innermost exception, so it's thrown without the original as
+    /// inner exception.
+    /// </summary>
+    internal static void MoveToOutput(FileInfo stagedPackage, FileInfo outputPath)
+    {
+        try
+        {
+            File.Move(stagedPackage.FullName, outputPath.FullName, overwrite: true);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException || (ex is IOException && CliErrorText.IsFileInUse(ex)))
+        {
+            throw new InvalidOperationException($"Can't write {outputPath.Name}: the file is in use or you don't have access. Close any program using it, or pick another --output.");
+        }
+    }
+
+    private static FileInfo GetGeneratedCertPath(DirectoryInfo outputFolder, string packageName)
+        => new(Path.Join(outputFolder.FullName, $"{packageName}_cert.pfx"));
+
+    // Called before packing too, so a refused certificate never replaces an existing signed package.
+    private static void ThrowIfGeneratedCertExists(FileInfo certPath, IfExists certIfExists)
+    {
+        if (certPath.Exists && certIfExists == IfExists.Error)
+        {
+            throw new InvalidOperationException($"Certificate file already exists: {certPath.FullName}{Environment.NewLine}To continue, change --if-exists error to one of:{Environment.NewLine}  Reuse it:    --if-exists skip{Environment.NewLine}  Replace it:  --if-exists overwrite{Environment.NewLine}Or use the existing file by removing --generate-cert (and --if-exists) and adding:{Environment.NewLine}  --cert \"{certPath.FullName}\"");
+        }
+    }
+
+    private async Task SignMsixPackageAsync(DirectoryInfo outputFolder, string certificatePassword, bool generateDevCert, bool installDevCert, string finalPackageName, string? extractedPublisher, FileInfo outputMsixPath, FileInfo? certPath, FileInfo resolvedManifestPath, TaskContext taskContext,     CancellationToken cancellationToken, string? timestampUrl = null, IfExists certIfExists = IfExists.Overwrite)
     {
         if (certPath == null && generateDevCert)
         {
@@ -727,8 +759,30 @@ internal partial class MsixService(
 
             taskContext.AddDebugMessage($"{UiSymbols.Package} Generating certificate for publisher: {extractedPublisher}");
 
-            certPath = new FileInfo(Path.Combine(outputFolder.FullName, $"{finalPackageName}_cert.pfx"));
-            await certificateService.GenerateDevCertificateAsync(extractedPublisher, certPath, taskContext, certificatePassword, cancellationToken: cancellationToken);
+            certPath = GetGeneratedCertPath(outputFolder, finalPackageName);
+            ThrowIfGeneratedCertExists(certPath, certIfExists);
+
+            if (certPath.Exists && certIfExists == IfExists.Skip)
+            {
+                taskContext.AddStatusMessage($"{UiSymbols.Warning} Certificate file already exists, reusing it: {certPath.FullName}");
+            }
+            else
+            {
+                var existed = certPath.Exists;
+                if (existed)
+                {
+                    taskContext.AddStatusMessage($"{UiSymbols.Warning} Overwriting existing certificate file: {certPath.FullName}");
+                }
+
+                try
+                {
+                    await certificateService.GenerateDevCertificateAsync(extractedPublisher, certPath, taskContext, certificatePassword, cancellationToken: cancellationToken);
+                }
+                catch (InvalidOperationException ex) when (existed)
+                {
+                    throw new InvalidOperationException($"Unable to replace the existing certificate {certPath.FullName}.{Environment.NewLine}{ex.Message}{Environment.NewLine}To keep the existing certificate, use --if-exists skip, or delete the file.");
+                }
+            }
         }
 
         if (certPath == null)
@@ -1175,6 +1229,23 @@ internal partial class MsixService(
         doc.AddIgnorableNamespace("build");
         doc.SetBuildMetadata("Microsoft.WinAppCli", version);
 
+        return doc.ToXml();
+    }
+
+    /// <summary>
+    /// Sets Identity/@Version to the <c>--version</c> value. Returns the manifest unchanged when no version was given.
+    /// </summary>
+    internal static string ApplyPackageVersion(string manifestContent, MsixVersion? version, TaskContext taskContext)
+    {
+        if (version is not { } packageVersion)
+        {
+            return manifestContent;
+        }
+
+        var doc = AppxManifestDocument.Parse(manifestContent);
+        var manifestVersion = doc.IdentityVersion;
+        doc.IdentityVersion = packageVersion.ToString();
+        taskContext.AddDebugMessage($"{UiSymbols.Note} Package version {packageVersion} (manifest: {manifestVersion ?? "none"})");
         return doc.ToXml();
     }
 }

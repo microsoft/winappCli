@@ -88,6 +88,7 @@ internal partial class PackageCommand
 
             var certPath = parseResult.GetValue(CertOption);
             var generateCert = parseResult.GetValue(GenerateCertOption);
+            var certIfExists = parseResult.GetValue(IfExistsOption);
             var noSign = parseResult.GetValue(NoSignOption);
             if (noSign && (certPath != null || generateCert))
             {
@@ -102,6 +103,7 @@ internal partial class PackageCommand
             var manifestPath = parseResult.GetValue(ManifestOption);
             var selfContainedFlag = parseResult.GetValue(SelfContainedOption);
             var executable = parseResult.GetValue(ExecutableOption);
+            var version = GetPackageVersion(parseResult);
             var noBuild = parseResult.GetValue(NoBuildOption);
             var noRestore = parseResult.GetValue(NoRestoreOption);
 
@@ -215,6 +217,8 @@ internal partial class PackageCommand
                         runtimeAlreadyBundled: resolution.SelfContained,
                         appxRecipe: appxRecipe,
                         windowsAppSdkPackageDirectory: resolution.WindowsAppSdkPackageDir is { } sdkDir ? new DirectoryInfo(sdkDir) : null,
+                        certIfExists: certIfExists,
+                        version: version,
                         cancellationToken: ct);
 
                     taskContext.AddStatusMessage($"{UiSymbols.Package} Package: {result.MsixPath}");

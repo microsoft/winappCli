@@ -1065,7 +1065,7 @@ public sealed class ProjectRunServiceAotTests
         var service = NewService(dotnet);
 
         var preparation = await service.PreparePackageAsync(project, Options(), CancellationToken.None);
-        var outcome = await service.PublishNativeMsixAsync(project, preparation, packageDir, CancellationToken.None);
+        var outcome = await service.PublishNativeMsixAsync(project, preparation, packageDir, null, CancellationToken.None);
 
         Assert.AreEqual(0, outcome.ExitCode);
         Assert.AreEqual(producedMsix.FullName, outcome.PackagePath!.FullName);
@@ -1100,7 +1100,7 @@ public sealed class ProjectRunServiceAotTests
         NativeMsixPublishOutcome outcome;
         try
         {
-            outcome = await service.PublishNativeMsixAsync(project, preparation, packageDir, CancellationToken.None);
+            outcome = await service.PublishNativeMsixAsync(project, preparation, packageDir, null, CancellationToken.None);
         }
         finally
         {

@@ -46,6 +46,70 @@ public sealed class RecordOptions
     /// Ignored when <see cref="Cursor"/> is <see langword="false"/>.
     /// </summary>
     public bool ClickHighlight { get; init; } = true;
+
+    /// <summary>
+    /// Empty space around a whole-window recording, for menus and flyouts that reach past the window's edge.
+    /// <see langword="null"/> (the default) leaves room while recording and, only if a popup reached past the
+    /// window, trims the finished video to the window plus those popups. A number keeps that many pixels on
+    /// every side, clipping popups beyond it. 0 records only the window. Ignored for element and screen recordings.
+    /// </summary>
+    public int? Padding { get; init; }
+
+    /// <summary>
+    /// Color of the empty space around the window, as 0xRRGGBB. Default black. A key color such as 0x00FF00
+    /// lets a video editor remove the background.
+    /// </summary>
+    public int BackgroundColor { get; init; }
+
+    /// <summary>
+    /// Which sound to record into an AAC track alongside the video. <see cref="RecordAudioMode.None"/>
+    /// (the default) records video only.
+    /// </summary>
+    public RecordAudioMode Audio { get; init; }
+}
+
+/// <summary>Which sound a recording captures.</summary>
+public enum RecordAudioMode
+{
+    /// <summary>No audio track.</summary>
+    None = 0,
+
+    /// <summary>
+    /// Only the sound played by the recorded app's process and its child processes. Needs Windows 10
+    /// build 20348 or later.
+    /// </summary>
+    App = 1,
+
+    /// <summary>Everything the default playback device plays, including Narrator and other apps.</summary>
+    System = 2,
+}
+
+/// <summary>The audio track written into a recording.</summary>
+public sealed class RecordAudioResult
+{
+    /// <summary>"app" or "system"; see <see cref="RecordAudioMode"/>.</summary>
+    public string Mode { get; init; } = "";
+
+    /// <summary>Audio encoding, currently always "aac".</summary>
+    public string Codec { get; init; } = "aac";
+
+    /// <summary>Samples per second.</summary>
+    public int SampleRate { get; init; }
+
+    /// <summary>Number of channels.</summary>
+    public int Channels { get; init; }
+
+    /// <summary>Encoded bit rate, in bits per second.</summary>
+    public int Bitrate { get; init; }
+
+    /// <summary>Length of the audio track, in milliseconds. Matches the video length.</summary>
+    public long DurationMs { get; init; }
+
+    /// <summary>
+    /// The loudest sample on the track, from 0 (silence) to 1 (full scale). 0 means nothing audible
+    /// played while recording.
+    /// </summary>
+    public double PeakLevel { get; init; }
 }
 
 /// <summary>Result of an MP4 recording.</summary>
@@ -90,6 +154,12 @@ public sealed class RecordCaptureResult
     /// Frame image output, or <see langword="null"/> when <see cref="RecordOptions.FramesDirectory"/> was not set.
     /// </summary>
     public RecordFrameArtifactResult? FrameArtifacts { get; init; }
+
+    /// <summary>
+    /// The audio track, or <see langword="null"/> when <see cref="RecordOptions.Audio"/> was
+    /// <see cref="RecordAudioMode.None"/>.
+    /// </summary>
+    public RecordAudioResult? Audio { get; init; }
 
     /// <summary>
     /// Non-fatal problems worth surfacing, such as the capture cadence falling short of the requested rate.
@@ -141,6 +211,12 @@ internal sealed class RecordFrameSample
     public double MediaTimeMs { get; init; }
     public RecordFrameCursor? Cursor { get; init; }
     public RecordFrameClick[]? Clicks { get; init; }
+
+    /// <summary>
+    /// The pixels are the window alone, sized by <see cref="RecordFrameBundleConfiguration.WindowCrop"/>, rather
+    /// than the whole padded frame. Pointer positions are still in padded-frame pixels.
+    /// </summary>
+    public bool WindowOnly { get; init; }
 }
 
 /// <summary>Where the mouse pointer was when a frame was sampled, in that frame's pixel coordinates.</summary>

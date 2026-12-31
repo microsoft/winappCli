@@ -48,11 +48,16 @@ public class PriServiceTests
 
     private const string BasePriConfig = @"<?xml version=""1.0"" encoding=""UTF-8"" standalone=""yes""?>
 <resources targetOsVersion=""10.0.0"" majorVersion=""1"">
+  <packaging>
+    <autoResourcePackage qualifier=""Language"" />
+    <autoResourcePackage qualifier=""Scale"" />
+  </packaging>
   <index root=""\"" startIndexAt=""\"">
     <default>
       <qualifier name=""Language"" value=""en-US"" />
     </default>
     <indexer-config type=""folder"" qualifierDelimiter=""."" />
+    <indexer-config type=""resw"" convertDotsToSlashes=""true"" initialPath="""" />
     <indexer-config type=""PRI"" />
   </index>
 </resources>";
@@ -85,6 +90,99 @@ public class PriServiceTests
         Assert.Contains("Assets\\Icon.ico", resfiles);
         Assert.IsFalse(resfiles.Contains("readme.txt", StringComparison.Ordinal));
         Assert.IsFalse(resfiles.Contains("app.dll", StringComparison.Ordinal));
+    }
+
+    [TestMethod]
+    public async Task CreatePriConfigAsync_DiscoversLocalizedStringsWithoutManifestFileReferences()
+    {
+        _buildTools.Handler = (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(_packageDir.FullName, "priconfig.xml"), BasePriConfig);
+            return ("", "");
+        };
+        var english = _packageDir.CreateSubdirectory("Strings\\en-US");
+        var french = _packageDir.CreateSubdirectory("Strings\\fr-FR");
+        File.WriteAllText(Path.Combine(english.FullName, "Resources.resw"), "<root />");
+        File.WriteAllText(Path.Combine(french.FullName, "Resources.RESW"), "<root />");
+        File.WriteAllText(Path.Combine(french.FullName, "readme.txt"), "not a resource");
+
+        using var task = new GroupableTask("test", null);
+        var taskContext = new TaskContext(task, null, new TestConsole(), NullLogger<PriServiceTests>.Instance, new Lock());
+        await _service.CreatePriConfigAsync(_packageDir, taskContext, ["Assets\\Logo.png"]);
+
+        var resfiles = await File.ReadAllLinesAsync(Path.Combine(_packageDir.FullName, "pri.resfiles"));
+        Assert.AreSequenceEqual(
+        [
+            "Assets\\Logo.png",
+            "Strings\\en-US\\Resources.resw",
+            "Strings\\fr-FR\\Resources.RESW",
+        ], resfiles);
+        Assert.IsEmpty(task.SubTasks.OfType<StatusMessageTask>().ToList(),
+            "No warning should be emitted when all .resw files are under Strings\\.");
+    }
+
+    [TestMethod]
+    public async Task CreatePriConfigAsync_IgnoresReswFilesOutsideRootStringsDirectory_AndWarnsInNormalOutput()
+    {
+        _buildTools.Handler = (_, _) =>
+        {
+            File.WriteAllText(Path.Combine(_packageDir.FullName, "priconfig.xml"), BasePriConfig);
+            return ("", "");
+        };
+        var rootStrings = _packageDir.CreateSubdirectory("Strings\\en-US");
+        var nestedStrings = _packageDir.CreateSubdirectory("sub\\Strings\\en-US");
+        var nodeModules = _packageDir.CreateSubdirectory("node_modules\\somepkg");
+        File.WriteAllText(Path.Combine(rootStrings.FullName, "Resources.resw"), "<root />");
+        File.WriteAllText(Path.Combine(nestedStrings.FullName, "Resources.resw"), "<root />");
+        File.WriteAllText(Path.Combine(nodeModules.FullName, "broken.resw"), "<root><data name='x'>not valid");
+        File.WriteAllText(Path.Combine(_packageDir.FullName, "stray.resw"), "<root />");
+
+        using var task = new GroupableTask("test", null);
+        var taskContext = new TaskContext(task, null, new TestConsole(), NullLogger<PriServiceTests>.Instance, new Lock());
+        await _service.CreatePriConfigAsync(_packageDir, taskContext, ["Assets\\Logo.png"]);
+
+        var resfiles = await File.ReadAllLinesAsync(Path.Combine(_packageDir.FullName, "pri.resfiles"));
+        Assert.AreSequenceEqual(
+        [
+            "Assets\\Logo.png",
+            "Strings\\en-US\\Resources.resw",
+        ], resfiles);
+
+        var warnings = task.SubTasks.OfType<StatusMessageTask>()
+            .Select(t => t.CompletedMessage ?? string.Empty)
+            .ToList();
+        Assert.HasCount(1, warnings, "Expected a normal-output warning for skipped .resw files.");
+        Assert.Contains(
+            "Skipped 3 .resw files outside Strings\\ (node_modules\\somepkg\\broken.resw, stray.resw, sub\\Strings\\en-US\\Resources.resw).",
+            warnings[0]);
+        Assert.Contains("If these are your app's strings, move them under Strings\\<lang>\\.", warnings[0]);
+    }
+
+    [TestMethod]
+    public async Task CreatePriConfigAsync_TruncatesSkippedReswWarningAfterThreeFiles()
+    {
+        _buildTools.Handler = (_, _) =>
+        {
+            File.WriteAllText(Path.Join(_packageDir.FullName, "priconfig.xml"), BasePriConfig);
+            return ("", "");
+        };
+        foreach (var name in new[] { "e.resw", "b.resw", "a.resw", "d.resw", "c.resw" })
+        {
+            File.WriteAllText(Path.Join(_packageDir.FullName, name), "<root />");
+        }
+
+        using var task = new GroupableTask("test", null);
+        var taskContext = new TaskContext(task, null, new TestConsole(), NullLogger<PriServiceTests>.Instance, new Lock());
+        await _service.CreatePriConfigAsync(_packageDir, taskContext, ["Assets\\Logo.png"]);
+
+        var warnings = task.SubTasks.OfType<StatusMessageTask>()
+            .Select(t => t.CompletedMessage ?? string.Empty)
+            .ToList();
+        Assert.HasCount(1, warnings);
+        Assert.Contains(
+            "Skipped 5 .resw files outside Strings\\ (a.resw, b.resw, c.resw, and 2 more).",
+            warnings[0]);
+        Assert.Contains("If these are your app's strings, move them under Strings\\<lang>\\.", warnings[0]);
     }
 
     [TestMethod]

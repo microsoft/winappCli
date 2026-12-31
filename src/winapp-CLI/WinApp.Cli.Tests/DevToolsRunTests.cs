@@ -456,6 +456,15 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
     }
 
     [TestMethod]
+    public async Task ExitWhilePreparingHeadless_IsNotReportedAsAttached()
+    {
+        var app = Prepare("folder", true);
+        _attach.OnPrepareHeadless = () => _process.HasExited = true;
+        Assert.AreEqual(1, await Run(app.Input, "--devtools", "headless", "--detach", "--json"), TestAnsiConsole.Output);
+        Assert.Contains("exited before inspection completed", TestAnsiConsole.Output);
+    }
+
+    [TestMethod]
     public async Task Rerun_WhileTheAppIsRunning_NamesItsPidBeforeRegistering()
     {
         var app = Prepare("folder", true);
@@ -1016,7 +1025,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
 
         Assert.AreEqual(0, exit, TestAnsiConsole.Output);
         var launch = _launcher.LaunchExecutableCalls.Single();
-        Assert.AreEqual("dotnet", launch.ExePath);
+        Assert.AreEqual(WinApp.Cli.Helpers.DotNetHost.GetPath(), launch.ExePath);
         Assert.StartsWith("watch --project ", launch.Arguments!);
         Assert.Contains("--non-interactive", launch.Arguments!);
         Assert.Contains("--no-launch-profile", launch.Arguments!);
@@ -1042,7 +1051,7 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
 
         Assert.AreEqual(0, exit, TestAnsiConsole.Output + ConsoleStdErr);
         var launch = _launcher.LaunchExecutableCalls.Single();
-        Assert.AreEqual("dotnet", launch.ExePath);
+        Assert.AreEqual(WinApp.Cli.Helpers.DotNetHost.GetPath(), launch.ExePath);
         Assert.StartsWith("watch --project ", launch.Arguments!);
         Assert.Contains("--non-interactive", launch.Arguments!);
         Assert.Contains(@"--property:WinAppDevToolsWatchRunCommand=C:\tools\win%3Bapp%2Cx\winapp.exe", launch.Arguments!);
@@ -1384,6 +1393,9 @@ public sealed class DevToolsRunTests() : BaseCommandTests(logLevel: Microsoft.Ex
         public List<(uint Pid, bool Overlay, DevToolsAccess Access)> Calls { get; } = [];
         public DevToolsConnection Result { get; set; } = DevToolsConnection.Ok(3, true);
         public Action? OnConnect { get; set; }
+        public Action? OnPrepareHeadless { get; set; }
+
+        public void PrepareHeadless(uint targetPid, CancellationToken cancellationToken) => OnPrepareHeadless?.Invoke();
 
         public Task<DevToolsConnection> ConnectAsync(uint targetPid, bool showOverlay, DevToolsAccess requestedAccess, CancellationToken cancellationToken)
         {

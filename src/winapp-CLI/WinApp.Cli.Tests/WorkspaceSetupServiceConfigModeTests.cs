@@ -207,6 +207,61 @@ public class WorkspaceSetupServiceConfigModeTests : BaseCommandTests
     }
 
     /// <summary>
+    /// A malformed winapp.yaml yields no packages. Restore must fail and name the file instead of
+    /// restoring the default package set, which would silently replace the versions the user meant to pin.
+    /// </summary>
+    [TestMethod]
+    public async Task Restore_UnreadableYaml_FailsWithoutRestoringDefaults()
+    {
+        var yamlPath = Path.Join(_tempDirectory.FullName, "winapp.yaml");
+        await File.WriteAllTextAsync(yamlPath, "packages: {{{ this is not: [valid yaml\n\t- nope\n", TestContext.CancellationToken);
+
+        var options = new WorkspaceSetupOptions
+        {
+            BaseDirectory = _tempDirectory,
+            ConfigDir = _tempDirectory,
+            RequireExistingConfig = true,
+            NoGitignore = true
+        };
+
+        var service = GetRequiredService<IWorkspaceSetupService>();
+        var result = await service.SetupWorkspaceAsync(options, TestContext.CancellationToken);
+
+        Assert.AreNotEqual(0, result);
+        Assert.IsEmpty(_nuget.QueriedPackages, "No package versions may be looked up.");
+        Assert.IsEmpty(_nuget.InstalledPackages, "Nothing may be restored.");
+        Assert.Contains($"Can't read {yamlPath}, line 1:", ConsoleStdErr.ToString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A valid winapp.yaml with an empty package list has nothing to restore: succeed without restoring the
+    /// default packages.
+    /// </summary>
+    [TestMethod]
+    [DataRow("packages:\n")]
+    [DataRow("packages: []\n")]
+    [DataRow("# no pins yet\n")]
+    public async Task Restore_EmptyPackageList_SucceedsWithoutRestoringDefaults(string yaml)
+    {
+        await File.WriteAllTextAsync(Path.Join(_tempDirectory.FullName, "winapp.yaml"), yaml, TestContext.CancellationToken);
+
+        var options = new WorkspaceSetupOptions
+        {
+            BaseDirectory = _tempDirectory,
+            ConfigDir = _tempDirectory,
+            RequireExistingConfig = true,
+            NoGitignore = true
+        };
+
+        var service = GetRequiredService<IWorkspaceSetupService>();
+        var result = await service.SetupWorkspaceAsync(options, TestContext.CancellationToken);
+
+        Assert.AreEqual(0, result);
+        Assert.IsEmpty(_nuget.QueriedPackages, "No package versions may be looked up.");
+        Assert.IsEmpty(_nuget.InstalledPackages, "Nothing may be restored.");
+    }
+
+    /// <summary>
     /// A failing `dotnet restore` must surface as a non-zero exit rather than being reported as a success.
     /// </summary>
     [TestMethod]

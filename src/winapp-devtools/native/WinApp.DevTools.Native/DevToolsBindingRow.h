@@ -4,6 +4,7 @@
 #pragma once
 
 #include <string>
+#include <functional>
 
 struct DevToolsBindingRowView {
     bool show = false;
@@ -44,9 +45,35 @@ DevToolsBindingSummary DevToolsBindingRow_Summary(const std::wstring& json);
 void DevToolsBindingRow_NoteLiveWrite(unsigned long long wire, const std::wstring& prop);
 void DevToolsBindingRow_ForgetLiveWrite(unsigned long long wire, const std::wstring& prop);
 bool DevToolsBindingRow_WasWrittenLive(unsigned long long wire, const std::wstring& prop);
+// A live edit that assigned {ThemeResource key} (theme) or {StaticResource key}. The runtime keeps only the resolved
+// value, so this is the only record of which key DevTools assigned.
+void DevToolsBindingRow_NoteLiveResourceWrite(unsigned long long wire, const std::wstring& prop, bool theme,
+                                              const std::wstring& key);
+// The kind ("themeResource"/"staticResource") and key of a live resource edit that is still remembered.
+bool DevToolsBindingRow_LiveResource(unsigned long long wire, const std::wstring& prop, std::wstring* kind,
+                                     std::wstring* key);
 // Whether the live edit still owns the value. The first read after an edit records the value it observes; a later
-// read that observes anything else means the app wrote its own value, so the edit is forgotten for good.
-bool DevToolsBindingRow_LiveWriteHolds(unsigned long long wire, const std::wstring& prop, const std::wstring& observed);
+// read that observes anything else means the app wrote its own value, so the edit is forgotten for good. A
+// {ThemeResource} edit survives a theme change only when the caller confirms the current resource value.
+bool DevToolsBindingRow_LiveWriteHolds(unsigned long long wire, const std::wstring& prop, const std::wstring& observed,
+                                       int elementTheme = -1, const std::function<bool()>& confirmThemeValue = {});
+
+// Bindings installed by DevTools (Binding.install or the DevTools window), keyed by the runtime binding expression
+// handle. Tracked separately from local/resource live writes so binding diagnosis does not mistake a live binding
+// for a local override. UI thread only.
+void DevToolsBindingRow_NoteLiveBinding(unsigned long long wire, const std::wstring& prop,
+                                        const std::wstring& bindingId);
+void DevToolsBindingRow_ForgetLiveBinding(unsigned long long wire, const std::wstring& prop);
+bool DevToolsBindingRow_HasLiveBinding(unsigned long long wire, const std::wstring& prop);
+bool DevToolsBindingRow_LiveBindingHolds(unsigned long long wire, const std::wstring& prop,
+                                         const std::wstring& observedBindingId);
+void DevToolsBindingRow_NoteCapturedLiveBinding(unsigned long long wire, const std::wstring& prop, bool live);
+bool DevToolsBindingRow_CapturedWasLiveBinding(unsigned long long wire, const std::wstring& prop);
+void DevToolsBindingRow_NoteHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop, bool live,
+                                                    bool keepExisting = false);
+void DevToolsBindingRow_ForgetHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop);
+bool DevToolsBindingRow_TakeHeldOriginalLiveBinding(unsigned long long wire, const std::wstring& prop,
+                                                    bool* hadHeldOriginal);
 
 // Turns a working summary into "Overridden by a live edit" when a live edit put a different value on screen than
 // the binding resolves to. Returns whether it did.

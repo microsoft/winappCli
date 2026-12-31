@@ -2,6 +2,7 @@
 // Licensed under the MIT License.
 
 using WinApp.Cli.ConsoleTasks;
+using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 
 namespace WinApp.Cli.Services;
@@ -32,12 +33,14 @@ internal interface IMsixService
         string? timestampUrl = null,
         FileInfo? appxRecipe = null,
         DirectoryInfo? windowsAppSdkPackageDirectory = null,
+        IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
     /// Delivers an SDK-produced MSIX (from <c>PublishNativeMsixAsync</c>): copies it to the final
-    /// destination per folder-mode <c>--output</c> precedence and signs it once if requested, without
-    /// repackaging the SDK output.
+    /// destination per folder-mode <c>--output</c> precedence and signs it once if requested. It never
+    /// repackages the SDK output, and fails when it doesn't carry <paramref name="version"/>.
     /// </summary>
     public Task<CreateMsixPackageResult> DeliverNativeMsixAsync(
         FileInfo producedMsix,
@@ -51,6 +54,8 @@ internal interface IMsixService
         bool installDevCert = false,
         string? publisher = null,
         string? timestampUrl = null,
+        IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -70,6 +75,8 @@ internal interface IMsixService
         bool installDevCert = false,
         string? publisher = null,
         string? timestampUrl = null,
+        IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default);
 
     public Task<CreateMsixBundleResult> CreateMsixBundleAsync(
@@ -87,6 +94,8 @@ internal interface IMsixService
         FileInfo? manifestPath = null,
         bool selfContained = false,
         string? executable = null,
+        IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default);
 
     public Task<MsixIdentityResult> AddSparseIdentityAsync(
@@ -113,6 +122,8 @@ internal interface IMsixService
         bool generateDevCert = false,
         bool installDevCert = false,
         string? publisher = null,
+        IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>

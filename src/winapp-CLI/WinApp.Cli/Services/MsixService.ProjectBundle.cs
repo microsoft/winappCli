@@ -29,6 +29,8 @@ internal partial class MsixService
         bool installDevCert,
         string? publisher,
         string? timestampUrl,
+        IfExists certIfExists,
+        MsixVersion? version,
         CancellationToken cancellationToken)
     {
         if (sliceMsixFiles.Count < 2)
@@ -55,6 +57,7 @@ internal partial class MsixService
                     entry.ExtractToFile(manifestTemp.FullName, overwrite: true);
                 }
                 var doc = AppxManifestDocument.Load(manifestTemp.FullName);
+                ThrowIfVersionNotApplied(doc, version, msix.Name);
                 var arch = doc.IdentityProcessorArchitecture
                     ?? throw new InvalidOperationException($"Bundle slice '{msix.Name}' has no Identity/@ProcessorArchitecture.");
                 slices.Add((msix, doc, arch));
@@ -117,11 +120,11 @@ internal partial class MsixService
                     await SignMsixPackageAsync(
                         finalBundlePath.Directory!, certPassword, generateDevCert, installDevCert,
                         finalPackageName, publisher ?? reference.IdentityPublisher,
-                        stagingBundle, certPath, extractedManifests[0], taskContext, cancellationToken, timestampUrl);
+                        stagingBundle, certPath, extractedManifests[0], taskContext, cancellationToken, timestampUrl, certIfExists);
                     signed = true;
                 }
 
-                File.Move(stagingBundle.FullName, finalBundlePath.FullName, overwrite: true);
+                MoveToOutput(stagingBundle, finalBundlePath);
                 var sliceResults = slices
                     .Select(s => new BundleSliceInfo(s.Msix.Directory!, s.Arch, s.Msix))
                     .ToList();

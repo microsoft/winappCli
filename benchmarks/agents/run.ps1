@@ -34,6 +34,10 @@ param(
     [string]$WinAppPlugin,
     [string]$WinUIPlugin,
     [string]$CopilotVersion,
+    # A pinned copilot.exe to run instead of the 'copilot' on PATH (benchmarks\run.ps1 passes the apps harness's).
+    [string]$CopilotExe,
+    # Resolve and version-check Copilot CLI with the other arguments, then stop before any agent session (no credits).
+    [switch]$CheckCopilot,
     [string]$Agent,
     [ValidateRange(0.01, 1000000)]
     [double]$MaxCredits,
@@ -251,7 +255,7 @@ foreach ($s in $scenarios) {
 }
 
 # --- Resolve one Copilot CLI build and pin it for every invocation -----------------------
-$copilotExe = (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+$copilotPath = if ($CopilotExe) { (Resolve-Path -LiteralPath $CopilotExe -ErrorAction Stop).Path } else { (Get-Command copilot -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source }
 $tempRoot = Join-Path ([System.IO.Path]::GetTempPath()) "winapp-agent-bench\$(Get-Date -Format 'yyyyMMdd-HHmmss')-$PID"
 New-Item -ItemType Directory -Force -Path $tempRoot | Out-Null
 
@@ -266,7 +270,7 @@ function Get-CopilotVersion {
         # config file above still prevents it from downloading anything.
         if ($AllowAutoUpdate) { $envMap.Remove('COPILOT_AUTO_UPDATE') }
         $outFile = Join-Path $probeHome 'version.out'
-        $r = Invoke-LoggedProcess -FilePath $copilotExe -Arguments (@($ExtraArgs) + '--version') -WorkingDirectory $probeHome `
+        $r = Invoke-LoggedProcess -FilePath $copilotPath -Arguments (@($ExtraArgs) + '--version') -WorkingDirectory $probeHome `
             -Environment $envMap -StdoutPath $outFile -StderrPath (Join-Path $probeHome 'version.err') -TimeoutSeconds 60
         $text = Get-Content -Raw $outFile
         if ($r.ExitCode -ne 0 -or $text -notmatch '(\d+\.\d+\.\d+(?:-[0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*)?)') {
@@ -278,9 +282,11 @@ function Get-CopilotVersion {
 }
 
 $pinnedVersion = if ($CopilotVersion) { $CopilotVersion } elseif ($config.copilotVersion) { $config.copilotVersion } else { Get-CopilotVersion -AllowAutoUpdate }
-$verified = Get-CopilotVersion -ExtraArgs @('--prefer-version', $pinnedVersion)
+# --prefer-version is the npm launcher's; a pinned copilot.exe is already one version and is checked as it is.
+$copilotPrefix = $CopilotExe ? @() : @('--prefer-version', $pinnedVersion)
+$verified = Get-CopilotVersion -ExtraArgs $copilotPrefix
 if ($verified -ne $pinnedVersion) { throw "Copilot CLI ran version $verified instead of the pinned $pinnedVersion." }
-$copilotPrefix = @('--prefer-version', $pinnedVersion)
+if ($CheckCopilot) { Write-Host "Copilot CLI $verified ($copilotPath) is ready for $($runList.Count) agent session(s)."; Remove-Item -Recurse -Force -LiteralPath $tempRoot -ErrorAction SilentlyContinue; return }
 
 # --- Output ------------------------------------------------------------------------------
 if (-not $OutDir) { $OutDir = Join-Path $PSScriptRoot "results\$(Get-Date -Format 'yyyyMMdd-HHmmss')" }
@@ -294,7 +300,7 @@ $pluginText = ($plugins.Values | Sort-Object Name | ForEach-Object {
     }) -join '; '
 $header = [ordered]@{
     'Started'        = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss zzz')
-    'Copilot CLI'    = "$pinnedVersion ($copilotExe)"
+    'Copilot CLI'    = "$pinnedVersion ($copilotPath)"
     'Models'         = $models -join ', '
     'Iterations'     = $iterationCount
     'Scenarios'      = "$($scenarios.Count) ($($runList.Count) agent sessions)"
@@ -304,7 +310,7 @@ $header = [ordered]@{
 if ($Agent) { $header['Agent'] = $Agent }
 [ordered]@{
     copilotVersion = $pinnedVersion
-    copilotPath    = $copilotExe
+    copilotPath    = $copilotPath
     models         = $models
     iterations     = $iterationCount
     agent          = $Agent ? $Agent : $null
@@ -382,7 +388,7 @@ function Invoke-BenchmarkRun {
 
     $invoke = {
         param([string]$Name, [string[]]$CopilotArgs, [int]$TimeoutSeconds = 120)
-        Invoke-LoggedProcess -FilePath $copilotExe -Arguments (@($copilotPrefix) + $CopilotArgs) -WorkingDirectory $ws `
+        Invoke-LoggedProcess -FilePath $copilotPath -Arguments (@($copilotPrefix) + $CopilotArgs) -WorkingDirectory $ws `
             -Environment $envMap -StdoutPath (Join-Path $logs "$Name.out") -StderrPath (Join-Path $logs "$Name.err") -TimeoutSeconds $TimeoutSeconds
     }
 
@@ -551,7 +557,7 @@ foreach ($run in $runList) {
     $tok = if ($rec.tokens) { "in $($rec.tokens.input) / out $($rec.tokens.output)" } else { 'tokens n/a' }
     if ($null -ne $rec.skillContextTokensApprox) { $tok += " / skill ctx ~$($rec.skillContextTokensApprox)" }
     $dur = if ($null -ne $rec.durationMs) { '{0:N0}s' -f ($rec.durationMs / 1000) } else { '' }
-    Write-Host " $($rec.status) | answer: $(if ($rec.answer) { $rec.answer } else { '-' }) | skills: $skills | $tok | $dur"
+    Write-Host " routing: $($rec.status) | answer: $(if ($rec.answer) { $rec.answer } else { '-' }) | skills: $skills | $tok | $dur"
     if ($rec.status -notin 'pass', 'fail', 'partial' -and $rec.reason) { Write-Host "    $($rec.reason)" }
 }
 

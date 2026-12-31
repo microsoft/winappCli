@@ -151,9 +151,10 @@ public class CompactCommandHelpTests : BaseCommandTests
     }
 
     [TestMethod]
-    [DataRow("cert generate", "--if-exists <Error|Overwrite|Skip>")]
+    [DataRow("cert generate", "--if-exists <error|overwrite|skip>")]
     [DataRow("cert generate", "[default: 365]")]
-    [DataRow("manifest generate", "--template <Packaged|Sparse>")]
+    [DataRow("manifest generate", "--template <packaged|sparse>")]
+    [DataRow("create-external-catalog", "[default: error]")]
     [DataRow("perf mark", "(REQUIRED)")]
     [DataRow("find-ui", "Usage: winapp find-ui [<query>] [options]")]
     [DataRow("target exec", "<command>...")]

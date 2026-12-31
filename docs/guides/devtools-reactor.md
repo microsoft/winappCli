@@ -147,6 +147,8 @@ key filled in, and a property the C# sets shows its C# value under **DERIVED FRO
     OnClick → lambda in Counter.Render App.cs:76
 ```
 
+After you edit a file, its handlers show the file name without a line until you rebuild.
+
 ## Read and change component state
 
 ```powershell
@@ -170,12 +172,13 @@ contexts it reads. When Reactor recorded no hook names (for example after
 `winapp devtools attach`), DevTools reads them from the render method's C#, as long as
 its hook calls run in a fixed order: not in a branch, a loop, a lambda or a custom
 hook. Those names are marked as read from the file (`"nameSource": "csharp-source-text"`
-with `--json`) and can be out of date if you edited it after the build. When the file
-changed since the build, `set-state` refuses such a name and asks for the hook's index.
+with `--json`). When the output says lines may have moved, `set-state` refuses such a name
+and asks for the hook's index.
 Otherwise hooks show their index only. Pass a component
 (`"<Counter>"`) or any element inside it. `defined` is where the component's render
-method is, read from the app's PDB; when that file changed after the build, the
-output says lines may have moved. Passwords show as `<redacted>` and cannot be set;
+method is, and follows edits that Hot Reload applies. When Hot Reload hasn't applied an
+edit to that file, or DevTools can't tell where the edit moved the method, the output says
+lines may have moved. Passwords show as `<redacted>` and cannot be set;
 see [DevTools](devtools.md#find-and-inspect-an-element). When a component has a
 password hook but DevTools can't tell which hook it is (for example after a hook such as
 `UseIsDarkTheme()`), every text hook of that component shows as `<redacted>`.
@@ -208,6 +211,26 @@ it reads or writes. If the app does not answer in time, the command fails with
 `indeterminate`: the change may or may not have happened, so read it back with
 `get-state` before retrying.
 
+Each command also lists the components that rendered, so you can check that a click
+re-rendered only what it should:
+
+```text
+✅ <Counter> hook [0] count (state int): 3 -> 42
+   Re-rendered: <Counter> state, <Badge> props ×2
+```
+
+Reactor 0.1.0-preview.18 and earlier render every parent of a changed component too, so
+there the list also has entries such as `<App> state`.
+
+The word after a component is Reactor's reason for the render: for example, `state` when
+its own state changed, `props` when it got new props, or `parent` when it rendered only
+because its parent did. `×2` counts renders, so two badges that rendered once each show
+as one entry. With `--json`, read `renders` (`component`, `reason` and `count`);
+`"rendersIncomplete": true` means some renders may be missing. The list covers what
+rendered on the app's UI thread until Reactor finished, so it can include a component that
+updates by itself, such as a clock, and leaves out renders that come later, such as after
+an `await`.
+
 Virtualized lists (`VirtualList`, `LazyVStack`) reuse their rows as you scroll, so a
 handle you copied for a row can go stale. When the list has parked the row off screen
 for reuse, `get-state` says it is not on screen, and `set-state` and `rerender` report
@@ -219,6 +242,24 @@ In the app, select a Reactor element with **Select element**: the inspector's
 details have a **Reactor component** section with the same props, hooks and handlers.
 Type a new value into a state hook and press Enter, or select **Run** next to a
 handler.
+
+The section also shows how often the component rendered while the inspector was open,
+and why:
+
+```text
+Renders
+  4 renders since the inspector opened · last: props 420 µs
+  Before: state 1.3 ms · parent 380 µs · mount 2.1 ms
+```
+
+The reason says what made Reactor render the component: `mount`, `state`, `props`,
+`context`, `parent`, `escalated`, `hot reload` or `forced`. `escalated` means Reactor
+rendered it to reach a change below it, such as content in a flyout, not for its own
+state; its props or context may also have changed. The second line lists up to seven
+earlier renders, newest first. The count updates every second and starts over each
+time you open the inspector; nothing is counted while it is closed. To rank every
+component by render time over a recording, use
+[`winapp perf`](winui-performance.md#find-expensive-reactor-components).
 
 ## Why does this element show this value?
 
@@ -258,6 +299,9 @@ winapp ui invoke "<Counter>/Button" -a TaskBoard
 winapp ui get-value key=t2 -a TaskBoard
 winapp ui invoke button-baacfbdb21 -a TaskBoard
 ```
+
+When several elements share a C# name and no text matches it, `wait-for --gone` without
+`--root` fails and lists those elements, because they are still on screen.
 
 DevTools finds the element, and `winapp ui` acts on the same element in the UI
 Automation tree: the one with its AutomationId, or the one at the same place on screen,
@@ -405,10 +449,11 @@ project.
 Reactor's component preview is an app argument, so pass it after `--`:
 
 ```powershell
-winapp run . -- --preview Counter
+winapp run . -- --devtools run Counter
 ```
 
-The app receives `--preview Counter` and DevTools attaches as usual. Which component
+Everything after `--` goes to the app, so `--devtools run Counter` is Reactor's own flag, not
+winapp's `--devtools` option. The app receives it and DevTools attaches as usual. Which component
 the app mounts is up to Reactor's preview host. If the app exits right away with
 *built without Reactor.DevtoolsSupport*, add the `Microsoft.UI.Reactor.Devtools`
 package: Reactor 0.1.0-preview.17 still needs it for previews. To capture a preview, use
@@ -438,10 +483,10 @@ MCP server.
 | `click`, `type`, `focus`, `invoke`, `scroll`, `wait` | `winapp ui click`, `set-value`, `focus`, `invoke`, `scroll`, `wait-for` |
 | `toggle`, `select`, `expand`, `collapse` | `winapp ui invoke <selector> --action toggle` (or `select`, `expand`, `collapse`) |
 | `screenshot`, `windows` | `winapp ui screenshot`, `winapp ui list-windows` |
-| `--component <Name>` | `winapp run . -- --preview <Name>` (see [Preview one component](#preview-one-component)) |
+| `--component <Name>` | `winapp run . -- --devtools run <Name>` (see [Preview one component](#preview-one-component)) |
 | references overlay | `winapp devtools get-property <selector>` (References) or the inspector |
 
 `winapp ui` commands accept Reactor selectors such as `"<Counter>/Button"` while
 DevTools is attached. `switch`, `windows.open` and `windows.close` change what the app
 shows, so drive the app's own UI with `winapp ui` or relaunch with another
-`--preview`.
+`--devtools run <Name>`.

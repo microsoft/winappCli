@@ -49,6 +49,21 @@ public class PathSafetyTests
     }
 
     [TestMethod]
+    public void IsNetworkDriveRoot_ExtendedDrivePath_QueriesOrdinaryDriveRoot()
+    {
+        string? queriedRoot = null;
+
+        bool isNetwork = PathSafety.IsNetworkDriveRoot(@"\\?\Z:\packages", root =>
+        {
+            queriedRoot = root;
+            return DriveType.Network;
+        });
+
+        Assert.IsTrue(isNetwork);
+        Assert.AreEqual(@"Z:\", queriedRoot);
+    }
+
+    [TestMethod]
     [DataRow(@"GLOBALROOT\Device\Mup\host\share\dev.pfx")]
     [DataRow(@"\GLOBALROOT\Device\Mup\host\share")]
     [DataRow(@"Device\Mup\host\share\dev.pfx")]
@@ -660,6 +675,40 @@ public class PathSafetyTests
 
             Assert.IsTrue(refused);
             Assert.AreEqual(1, resolutions);
+        }
+        finally
+        {
+            Directory.Delete(link);
+        }
+    }
+
+    [TestMethod]
+    public void RedirectsToNetwork_RejectsMappedDriveTargetBeforeProbingIt()
+    {
+        string target = Path.Combine(_tempDir.FullName, "Cache");
+        string link = Path.Combine(_tempDir.FullName, "LinkedCache");
+        Directory.CreateDirectory(target);
+        if (!TryCreateJunction(link, target))
+        {
+            Assert.Inconclusive("Could not create a junction on this machine.");
+        }
+
+        var queriedRoots = new List<string>();
+        try
+        {
+            bool refused = PathSafety.RedirectsToNetwork(
+                Path.Combine(link, "Api.winmd"),
+                _ => @"Z:\packages",
+                root =>
+                {
+                    queriedRoots.Add(root);
+                    return string.Equals(root, @"Z:\", StringComparison.OrdinalIgnoreCase)
+                        ? DriveType.Network
+                        : DriveType.Fixed;
+                });
+
+            Assert.IsTrue(refused);
+            Assert.AreSequenceEqual([@"Z:\"], queriedRoots);
         }
         finally
         {

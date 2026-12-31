@@ -136,14 +136,19 @@ struct ReactorAnnotation
 static SRWLOCK g_reactorAuthoredLock = SRWLOCK_INIT;
 static std::map<InstanceHandle, ReactorAnnotation> g_reactorAnnotations;
 static std::map<unsigned long long, InstanceHandle> g_reactorByWire;
-// Bumped whenever the set changes, so the inspector reclassifies only when there is something new.
+// Bumped whenever the set, or what the inspector shows for one of them, changes, so the inspector relabels its rows only
+// when there is something new.
 static std::atomic<unsigned long long> g_reactorAuthoredVersion{0};
+// The version the inspector's rows were last labeled from.
+static std::atomic<unsigned long long> g_reactorShownVersion{0};
 // Bumped on every description stored, so per-element answers derived from the cache (marker anchors) are recomputed.
 static std::atomic<unsigned long long> g_reactorAnnotationGen{0};
 // The census epoch (bumped on every tree mutation) the cache was last described at, and whether that description
 // covered every window. A request at the same epoch reuses the cache instead of asking the agent again.
 static unsigned long long g_reactorCacheEpoch = ~0ull;
 static bool g_reactorCacheWhole = false;
+// The census epoch the last description of every window started at, complete or not.
+static std::atomic<unsigned long long> g_reactorDescribedEpoch{0};
 
 // The inspector window's "Just my code" question for one row.
 static bool TapReactorAuthoredWire(InstanceHandle wire)
@@ -273,6 +278,13 @@ static std::wstring TapReactorSurfaceJson(const ReactorAnnotation& host)
     return out + L"}";
 }
 
+// Whether two descriptions of one control read the same in the inspector.
+static bool TapReactorShowsSame(const ReactorAnnotation& a, const ReactorAnnotation& b)
+{
+    return TapReactorLabel(a) == TapReactorLabel(b) && a.parent == b.parent && a.key == b.key && a.name == b.name &&
+           a.owner == b.owner && a.file == b.file && a.line == b.line;
+}
+
 // A copy of the cache keyed by wire, for one request that looks up many elements.
 static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire();
 
@@ -280,12 +292,19 @@ static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire(
 // differs from its WinUI type reads the kind, and each carries its call site.
 static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
 {
-    const auto reactor = TapReactorSnapshotByWire();
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    g_reactorShownVersion.store(g_reactorAuthoredVersion.load(std::memory_order_acquire), std::memory_order_release);
+    const auto reactor = g_reactorAnnotations;
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
     if (reactor.empty()) return;
+    std::map<unsigned long long, InstanceHandle> byWire;
+    for (const auto& [ih, a] : reactor) byWire[a.wire] = ih;
+    std::map<InstanceHandle, std::wstring> ids;
+    std::map<InstanceHandle, unsigned int> places; // siblings seen so far, by parent
     for (auto& node : nodes) {
-        const auto annotation = reactor.find((unsigned long long)node.handle);
-        if (annotation == reactor.end()) continue;
-        const ReactorAnnotation& a = annotation->second;
+        const auto known = byWire.find((unsigned long long)node.handle);
+        if (known == byWire.end()) continue;
+        const ReactorAnnotation& a = reactor.at(known->second);
         const std::wstring label = TapReactorLabel(a);
         const size_t dot = node.type.find_last_of(L'.');
         const std::wstring shortType = dot == std::wstring::npos ? node.type : node.type.substr(dot + 1);
@@ -294,6 +313,13 @@ static void TapReactorLabelNodes(std::vector<DevToolsWindowNode>& nodes)
         if (!a.key.empty()) node.reactorSource = L"key=" + a.key + (node.reactorSource.empty() ? L"" : L"  " + node.reactorSource);
         // The C# variable reads like an x:Name in the row, its filter (`#name`) and the breadcrumb.
         if (node.name.empty() && !a.name.empty()) node.name = a.name;
+        // The element's identity: a path of keys, C# names and components from its root (nodes are in document order, so a
+        // parent's is known). The call site is not part of it: an edit above a call moves its line, and a sibling can end
+        // up on the old one.
+        const auto parent = ids.find(a.parent);
+        const std::wstring name = !a.key.empty() ? L"key=" + a.key : !a.name.empty() ? L"#" + a.name : std::wstring();
+        node.reactorId = ids[known->second] = (parent != ids.end() ? parent->second : std::to_wstring(known->second)) +
+            DevToolsTreeLayout::IdentityStep(label, name, !a.component.empty(), a.parent ? places[a.parent]++ : 0);
     }
 }
 
@@ -304,6 +330,21 @@ static std::map<unsigned long long, ReactorAnnotation> TapReactorSnapshotByWire(
     for (const auto& entry : g_reactorAnnotations) out.emplace(entry.second.wire, entry.second);
     ReleaseSRWLockShared(&g_reactorAuthoredLock);
     return out;
+}
+
+// Indexes the annotations just stored by wire, and bumps the version when the inspector would show something new:
+// `before` is the cache as it was. A reorder that reuses its controls changes only what each control shows. Caller holds
+// the annotation lock exclusively.
+static void TapReactorIndexAnnotations_locked(const std::map<unsigned long long, ReactorAnnotation>& before)
+{
+    g_reactorByWire.clear();
+    for (const auto& entry : g_reactorAnnotations) g_reactorByWire[entry.second.wire] = entry.first;
+    bool changed = g_reactorByWire.size() != before.size();
+    for (auto a = g_reactorByWire.begin(); !changed && a != g_reactorByWire.end(); ++a) {
+        const auto was = before.find(a->first);
+        changed = was == before.end() || !TapReactorShowsSame(was->second, g_reactorAnnotations[a->second]);
+    }
+    if (changed) g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
 }
 
 // What a search matches a Reactor element on: `<Counter>`, the element kind, `#name`, `key=<k>` and `App.cs:35`.
@@ -683,7 +724,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         }
         return S_OK;
     });
-    if (FAILED(hr)) { status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+    if (FAILED(hr)) { status.unconfirmed = true; status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
     if (subtree && roots->empty()) { status.agent = L"unavailable"; status.reason = L"the element is not in the current scope"; return false; }
 
     std::vector<DevToolsJson> answers;
@@ -698,7 +739,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             *answer = TapReactorPublishedAnswer_ui(subtree ? scope.get() : nullptr);
             return S_OK;
         });
-        if (FAILED(hr)) { status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+        if (FAILED(hr)) { status.unconfirmed = true; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
         DevToolsJson parsed;
         if (!DevToolsJsonParse(*answer, parsed) || !parsed.IsObject() || parsed.GetString(L"state") != L"ok") {
             if (parsed.IsObject()) status.reason = parsed.GetString(L"reason");
@@ -743,8 +784,11 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
                     if (!nodes->second.arr.empty()) answers.push_back(std::move(extra));
                 }
             }
+        } else {
+            status.unconfirmed = true;
         }
     }
+    status.missedRoot = failedRoots > 0;
     if (answers.empty() && (absent || !failure.empty())) {
         if (absent) { status.present = false; status.agent = L"ok"; status.reason.clear(); }
         else { status.agent = L"unavailable"; status.reason = failure; }
@@ -813,7 +857,7 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             }
             return S_OK;
         });
-        if (FAILED(hr)) { status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
+        if (FAILED(hr)) { status.unconfirmed = true; status.agent = L"unavailable"; status.reason = L"the app's UI thread did not answer (" + HrStr(hr) + L")"; return false; }
     }
 
     std::map<std::wstring, size_t> fileIndex;
@@ -857,6 +901,8 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         }
     }
     std::map<std::wstring, std::pair<bool, std::wstring>> mappedFiles;
+    // One call site can create thousands of elements (a list's rows), and each lookup asks the disk if the file changed.
+    std::map<std::tuple<std::wstring, unsigned int, unsigned int, std::wstring>, std::wstring> sourceNames;
     auto nameFromSource = [&](uintptr_t id, const ReactorAnnotation& a) -> std::wstring {
         if (a.file.empty() || !a.line) return {};
         if (!a.column) {
@@ -864,13 +910,16 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
             const auto above = parent == parentOf.end() ? sites.end() : sites.find(parent->second);
             if (above != sites.end() && std::get<0>(above->second) == a.file && std::get<1>(above->second) == a.line) return {};
         }
+        const auto known = sourceNames.try_emplace({ a.file, a.line, a.column, a.element });
+        if (!known.second) return known.first->second;
         auto path = mappedFiles.find(a.file);
         if (path == mappedFiles.end()) {
             std::wstring onDisk;
             const bool found = TapReactorMapFile(a.file, &onDisk);
             path = mappedFiles.emplace(a.file, std::make_pair(found, onDisk)).first;
         }
-        return path->second.first ? DevToolsAuthored_CSharpName(path->second.second, a.line, a.column, a.element) : std::wstring();
+        if (path->second.first) known.first->second = DevToolsAuthored_CSharpName(path->second.second, a.line, a.column, a.element);
+        return known.first->second;
     };
     for (const auto& answer : answers) {
         if (answer.GetBool(L"truncated", false)) truncated = true;
@@ -983,7 +1032,15 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         out += L",\"incompleteReason\":\"" + DevToolsJsonEscape(why) + L"\"";
     }
 
+    const auto before = TapReactorSnapshotByWire();
     AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+    if (failedRoots) {
+        CensusSharedLock lock;
+        for (const auto& [ih, known] : g_reactorAnnotations) {
+            const bool inScope = whole || (subtree ? scope->count(ih) : g_windowScope->members.count(ih)) != 0;
+            if (inScope && !annotations.count(ih) && PackWire_nolock(ih) == known.wire) { status.unconfirmed = true; break; }
+        }
+    }
     if (whole && *complete) {
         g_reactorAnnotations.swap(annotations);
     } else if (whole) {
@@ -995,7 +1052,8 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         std::map<InstanceHandle, InstanceHandle> outerParents;
         for (auto it = g_reactorAnnotations.begin(); it != g_reactorAnnotations.end();) {
             const bool inScope = subtree ? scope->count(it->first) != 0 : g_windowScope->members.count(it->first) != 0;
-            if (inScope) {
+            // A root that did not answer keeps its names, so the next request knows they are still unconfirmed.
+            if (inScope && !(failedRoots && !annotations.count(it->first))) {
                 if (it->second.parent) outerParents[it->first] = it->second.parent;
                 it = g_reactorAnnotations.erase(it);
             }
@@ -1032,14 +1090,10 @@ static bool TapReactorDescribeOnce(TapReactorStatus& status, std::wstring* membe
         if (annotation.owner.empty() && annotation.host) annotation.owner = annotation.rootName;
         if (!annotation.declaredOwner.empty()) annotation.owner = annotation.declaredOwner;
     }
-    std::map<unsigned long long, InstanceHandle> wires;
-    for (const auto& entry : g_reactorAnnotations) wires[entry.second.wire] = entry.first;
-    bool changed = wires.size() != g_reactorByWire.size();
-    for (auto a = wires.begin(), b = g_reactorByWire.begin(); !changed && a != wires.end(); ++a, ++b) changed = a->first != b->first;
-    g_reactorByWire.swap(wires);
+    TapReactorIndexAnnotations_locked(before);
+    if (whole) g_reactorDescribedEpoch.store(epoch, std::memory_order_release);
     if (whole && *complete) { g_reactorCacheEpoch = epoch; g_reactorCacheWhole = true; }
     else if (g_reactorCacheEpoch != epoch || !*complete) g_reactorCacheWhole = false;
-    if (changed) g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
     g_reactorAnnotationGen.fetch_add(1, std::memory_order_acq_rel);
     ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
 
@@ -1061,6 +1115,9 @@ static std::mutex g_reactorDescribeLock;
 static bool (*g_testReactorDescribeOnce)(InstanceHandle subtree, bool* complete) = nullptr;
 static bool TapReactorDescribe(TapReactorStatus& status, std::wstring* members, InstanceHandle subtree, int attempts)
 {
+    // --root: start at that element. The app's top elements are outside its scope, so starting there finds nothing and
+    // then forgets the Reactor elements under the root.
+    if (!subtree && g_windowScope) subtree = g_windowScope->root;
     std::lock_guard<std::mutex> lock(g_reactorDescribeLock);
     for (int attempt = 1;; ++attempt) {
         bool complete = true;
@@ -1080,6 +1137,20 @@ static bool TapReactorCacheCurrent()
     return current;
 }
 
+// Whether the inspector's rows show the names of the current tree: a command can refresh the cache before the rows.
+static bool TapReactorRowsCurrent()
+{
+    return TapReactorCacheCurrent() && g_reactorShownVersion.load(std::memory_order_acquire) ==
+        g_reactorAuthoredVersion.load(std::memory_order_acquire);
+}
+
+// A check for later: whether every window has been described since now. A description under way started from an older tree.
+static std::function<bool()> TapReactorDescribedSinceNow()
+{
+    const auto epoch = g_treeEpoch.load(std::memory_order_acquire);
+    return [epoch]() { return g_reactorDescribedEpoch.load(std::memory_order_acquire) >= epoch; };
+}
+
 // Refresh the annotation cache before a read that needs it, so "just my code", sources and searches include Reactor
 // elements. Apps without Reactor pay only the cached probe, and a tree that has not changed since the last whole
 // description is not described again.
@@ -1088,6 +1159,31 @@ static void TapReactorRefreshAuthored()
     TapReactorStatus status = TapReactorStatusNow();
     if (!TapReactorCanDescribe(status)) return;
     if (!TapReactorCacheCurrent()) TapReactorDescribe(status, nullptr, 0, 1);
+}
+
+// Read the Reactor elements again before a request finds an element by its C# name, key or call site. Reactor can keep
+// a Button and give it another C# element without a tree change, so a remembered name could press the wrong button.
+// False when the app did not answer, so a name may be old or missing. `missedRoot` is set when a window or popup did
+// not answer but no name of its elements is known: a window too large to describe never answers, so its other matches
+// still count, but a search that finds nothing does not prove the element is gone.
+static bool TapReactorRefreshNames(bool* missedRoot)
+{
+    TapReactorStatus status = TapReactorStatusNow();
+    if (TapReactorCanDescribe(status)) {
+        const bool described = TapReactorDescribe(status, nullptr, 0, 1);
+        if (missedRoot) *missedRoot = status.missedRoot;
+        if (status.unconfirmed) return false;
+        if (described) return true;
+    }
+    AcquireSRWLockShared(&g_reactorAuthoredLock);
+    bool remembered = false;
+    {
+        CensusSharedLock lock;
+        for (const auto& [ih, annotation] : g_reactorAnnotations)
+            if (PackWire_nolock(ih) == annotation.wire) { remembered = true; break; }
+    }
+    ReleaseSRWLockShared(&g_reactorAuthoredLock);
+    return !remembered;
 }
 
 // Refresh what a command about ONE element needs: that element's annotation and the Reactor elements above it. An
@@ -1139,12 +1235,17 @@ static void TapReactorRefreshInspectorAsync()
             }
             if (wait) Sleep(static_cast<DWORD>(wait));
             const ULONGLONG started = GetTickCount64();
-            const auto before = g_reactorAuthoredVersion.load(std::memory_order_acquire);
+            const auto described = g_reactorAnnotationGen.load(std::memory_order_acquire);
             TapReactorRefreshAuthored();
             // A Reactor app streams its trace events for the overlay's error badge and highlight updates.
             TapReactorPumpEnsure(nullptr);
-            if (g_reactorAuthoredVersion.load(std::memory_order_acquire) != before)
+            // A command can have described the change first, so compare with what the window was last told.
+            static unsigned long long told = 0; // this worker only: one runs at a time
+            const auto version = g_reactorAuthoredVersion.load(std::memory_order_acquire);
+            if (version != std::exchange(told, version))
                 RunOnUiThread([]() { DevToolsWindow_Reclassify(); return S_OK; });
+            else if (g_reactorAnnotationGen.load(std::memory_order_acquire) != described || TapReactorCacheCurrent())
+                RunOnUiThread([]() { DevToolsWindow_NamesCurrent(); return S_OK; });
             const ULONGLONG ended = GetTickCount64();
             std::lock_guard<std::mutex> lock(g_reactorRefreshLock);
             g_reactorRefreshNextAt = ended + (std::max)(kReactorRefreshGapMs, 2 * (ended - started));
@@ -1536,6 +1637,14 @@ static InstanceHandle TapReactorResolveAnchor(const std::wstring& anchor)
     return resolved;
 }
 
+// Whether the file at `path` differs from the checksum the PDB recorded for `at` (1 or 0); -1 when either is unknown.
+static int TapReactorChangedSinceBuild(const DevToolsJson& at, const std::wstring& path)
+{
+    const std::wstring expected = at.GetString(L"checksum");
+    const std::wstring actual = expected.empty() ? expected : DevToolsAuthored_FileHash(path, at.GetString(L"checksumAlgorithm"));
+    return actual.empty() ? -1 : _wcsicmp(actual.c_str(), expected.c_str()) != 0;
+}
+
 // Adds where `member.file` is on this machine (`fileOnDisk`) and, when the PDB recorded the file's checksum, whether
 // the file on disk is still the one the app was built from (`stale`).
 static void TapReactorLocateMember(DevToolsJson& owner, const wchar_t* member)
@@ -1548,13 +1657,19 @@ static void TapReactorLocateMember(DevToolsJson& owner, const wchar_t* member)
     if (file.empty() || !TapReactorMapFile(file, &path)) return;
     DevToolsJson text; text.type = DevToolsJsonType::String; text.str = path;
     if (path != file) at.obj[L"fileOnDisk"] = text;
-    const std::wstring algorithm = at.GetString(L"checksumAlgorithm");
-    const std::wstring expected = at.GetString(L"checksum");
-    if (algorithm.empty() || expected.empty()) return;
-    const std::wstring actual = DevToolsAuthored_FileHash(path, algorithm);
-    if (actual.empty()) return;
-    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = _wcsicmp(actual.c_str(), expected.c_str()) != 0;
+    const int changed = TapReactorChangedSinceBuild(at, path);
+    if (changed < 0) return;
+    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = changed > 0;
     at.obj[L"stale"] = stale;
+}
+
+// Sets the line of a hook's Use* call, or leaves it out when it isn't known (0). DevToolsJsonSerialize writes a
+// number's text, so both fields are set.
+static void TapReactorSetHookLine(DevToolsJson& hook, unsigned int line)
+{
+    if (!line) return;
+    DevToolsJson number; number.type = DevToolsJsonType::Number; number.num = line; number.str = std::to_wstring(line);
+    hook.obj[L"line"] = number;
 }
 
 // Gives a hook of a Reactor.component answer its C# name. A hook named as a secret, by the rule XAML properties follow
@@ -1572,10 +1687,7 @@ static void TapReactorApplyHookName(DevToolsJson& hook, const std::wstring& name
         hook.obj[L"redacted"] = yes;
         if (hook.Find(L"editable")) { DevToolsJson no; no.type = DevToolsJsonType::Bool; no.b = false; hook.obj[L"editable"] = no; }
     }
-    if (line) {
-        DevToolsJson number; number.type = DevToolsJsonType::Number; number.num = line;
-        hook.obj[L"line"] = number;
-    }
+    TapReactorSetHookLine(hook, line);
 }
 
 // When DevTools cannot tell which hook holds a password, hides every hook holding text (or a value of unknown type),
@@ -1646,6 +1758,45 @@ static bool TapReactorDefinitionSource(const DevToolsJson& answer, std::wstring*
     *line = static_cast<unsigned int>(definition->GetInt(L"line", 0));
     *column = static_cast<unsigned int>(definition->GetInt(L"column", 0));
     return true;
+}
+
+// The build's PDB keeps where a definition was, and its file's checksum, after .NET Hot Reload applies an edit. The
+// agent's `compiled` hashes say what the component's assembly runs now, so they decide `stale`: when the edited file is
+// that source, says where the render body is now. An edit that wasn't applied (undoing an applied one included), or a
+// body the source doesn't place for certain, is stale: its line may have moved.
+static void TapReactorFollowHotReload(DevToolsJson& answer)
+{
+    const auto entry = answer.obj.find(L"definition");
+    if (entry == answer.obj.end()) return;
+    std::vector<std::wstring> compiled;
+    if (const DevToolsJson* hashes = entry->second.Find(L"compiled"))
+        for (const auto& hash : hashes->arr) compiled.push_back(hash.str);
+    entry->second.obj.erase(L"compiled");   // between the agent and here only
+    std::wstring path;
+    std::vector<std::wstring> lines;
+    unsigned int line = 0, column = 0, callLine = 0, callColumn = 0;
+    if (!TapReactorDefinitionSource(answer, &path, &line, &column)) return;
+    DevToolsJson& definition = entry->second;
+    const int runs = DevToolsAuthored_RunsSource(path, compiled, &lines);
+    DevToolsJson stale; stale.type = DevToolsJsonType::Bool; stale.b = true;
+    if (runs == 0) definition.obj[L"stale"] = stale;
+    if (runs != 1 || !definition.GetBool(L"stale", false)) return;
+    std::wstring type;
+    if (const DevToolsJson* component = answer.Find(L"component"); component && component->GetString(L"kind") == L"class") {
+        const std::wstring method = definition.GetString(L"method");   // Counter.Render
+        type = method.substr(0, method.find(L'.'));
+        if (type.empty()) return;
+    } else if (const DevToolsJson* declared = answer.Find(L"declared"); declared && declared->IsObject()) {
+        // Unlike the PDB, the call site Reactor recorded follows Hot Reload.
+        if (_wcsicmp(declared->GetString(L"fileOnDisk", declared->GetString(L"file")).c_str(), path.c_str()) != 0) return;
+        callLine = static_cast<unsigned int>(declared->GetInt(L"line", 0));
+        callColumn = static_cast<unsigned int>(declared->GetInt(L"column", 0));
+    }
+    if (!DevToolsCSharpSource::RenderBody(lines, type, callLine, callColumn, &line, &column)) return;
+    DevToolsJson number; number.type = DevToolsJsonType::Number;
+    number.num = line; number.str = std::to_wstring(line); definition.obj[L"line"] = number;
+    number.num = column; number.str = std::to_wstring(column); definition.obj[L"column"] = number;
+    definition.obj[L"stale"].b = false;
 }
 
 // The variables the component's render body passes where a password goes (DevToolsCSharpSource::PasswordVariables).
@@ -1826,7 +1977,7 @@ static bool TapReactorNameHooks(unsigned long long wire, DevToolsJson& answer)
         DevToolsJson entry; entry.type = DevToolsJsonType::Object;
         DevToolsJson text; text.type = DevToolsJsonType::String; text.str = hook.name;
         entry.obj[L"name"] = text;
-        if (hook.line) { DevToolsJson number; number.type = DevToolsJsonType::Number; number.num = hook.line; entry.obj[L"line"] = number; }
+        TapReactorSetHookLine(entry, hook.line);
         unindexed.arr.push_back(std::move(entry));
     }
     if (!unindexed.arr.empty()) answer.obj[L"unindexedHooks"] = std::move(unindexed);
@@ -1858,6 +2009,7 @@ static std::wstring CmdReactorComponent(unsigned long long wire)
         return json;
     TapReactorLocateMember(parsed, L"declared");
     TapReactorLocateMember(parsed, L"definition");
+    TapReactorFollowHotReload(parsed);
     const bool exact = parsed.GetBool(L"exact", false);
     if (!TapReactorNameHooks(wire, parsed) && !(described && exact) && !TapReactorCacheCurrent()) {
         // A component that mounted since the last description: describe it (its own subtree when the element is its
@@ -1902,7 +2054,7 @@ static bool TapReactorAskWire(unsigned long long wire, const std::wstring& opera
     if (operation == L"reactorcomponent") *out = CmdReactorComponent(wire);
     else if (operation == L"reactorelement") *out = CmdReactorElement(wire);
     else if (operation == L"reactorsetstate") *out = CmdReactorSetState(wire, arg, value);
-    else if (operation == L"reactorinvoke") *out = CmdReactorAgent(wire, op, arg, value);
+    else if (operation == L"reactorinvoke" || operation == L"reactorrenders") *out = CmdReactorAgent(wire, op, arg, value);
     else { *out = DevToolsBindingRelay_UnavailableJson(L"unsupported Reactor operation"); return false; }
     if (out->rfind(L"ERR ", 0) == 0) {
         *out = DevToolsBindingRelay_UnavailableJson(L"this element is no longer in the visual tree");
@@ -1940,6 +2092,18 @@ static std::wstring CmdReactorElement(unsigned long long wire)
     DevToolsJson parsed;
     if (json.rfind(L"ERR ", 0) == 0 || !DevToolsJsonParse(json, parsed) || !parsed.IsObject() || parsed.GetString(L"state") != L"ok")
         return json;
+
+    // Handler lines come from the build's PDB, and nothing says where a handler is after an edit moved it.
+    if (auto handlers = parsed.obj.find(L"handlers"); handlers != parsed.obj.end()) {
+        for (auto& handler : handlers->second.arr) {
+            std::wstring path;
+            if (TapReactorMapFile(handler.GetString(L"file"), &path) && TapReactorChangedSinceBuild(handler, path) > 0)
+                handler.obj.erase(L"line");
+            handler.obj.erase(L"checksumAlgorithm");   // between the agent and here only
+            handler.obj.erase(L"checksum");
+        }
+        json = DevToolsJsonSerialize(parsed);
+    }
 
     // The agent's answer is complete; append what only the cache knows: the rendering component and where the file
     // is on this machine.
@@ -2020,6 +2184,7 @@ static unsigned int g_reactorWarnings = 0;   // keyed-list bailouts, counted onc
 static int g_reactorPumpMaskSent = 0;
 static std::set<uint64_t> g_reactorRenderConns;       // protocol connections that asked for renders
 static std::atomic<bool> g_reactorHighlight{false};   // the overlay's "Highlight updates" toggle
+static std::atomic<bool> g_reactorInspectorShown{false}; // the inspector window is on screen: count component renders
 static std::atomic<bool> g_reactorRereadPosted{false};
 static const size_t kReactorLogCapacity = 500;
 
@@ -2028,15 +2193,15 @@ static int ReactorSeverity(const std::wstring& level)
     return level == L"error" ? 3 : level == L"warning" ? 2 : level == L"info" ? 1 : 0;
 }
 
-// Component renders are asked for only while someone shows or receives them: they are the one costly event.
-// Caller holds g_reactorPumpLock.
+// Component renders are asked for only while someone shows or receives them (mask 1), and counted only while the
+// inspector window is on screen (mask 2): they are the one costly event. Caller holds g_reactorPumpLock.
 static int TapReactorWantedMask_locked()
 {
     for (auto it = g_reactorRenderConns.begin(); it != g_reactorRenderConns.end();) {
         if (DevToolsEvents_IsOwnerLive(*it)) ++it;
         else it = g_reactorRenderConns.erase(it);
     }
-    return (g_reactorHighlight.load() || !g_reactorRenderConns.empty()) ? 1 : 0;
+    return ((g_reactorHighlight.load() || !g_reactorRenderConns.empty()) ? 1 : 0) | (g_reactorInspectorShown.load() ? 2 : 0);
 }
 
 static void TapReactorPumpSyncMask()
@@ -2134,10 +2299,10 @@ static void TapReactorPumpLine(const std::string& raw)
     if (replay) return;
     if (kind == L"hotReload") {
         // An edit can move call sites without changing the tree: describe again, so sources, markers and the
-        // inspector follow the new code.
-        AcquireSRWLockExclusive(&g_reactorAuthoredLock);
-        g_reactorCacheWhole = false;
-        ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+        // inspector follow the new code. A new epoch also outdates a description already under way.
+        g_treeEpoch.fetch_add(1, std::memory_order_acq_rel);
+        // Rows also show values (a button's caption), so they are read again even when every element reads the same.
+        g_reactorAuthoredVersion.fetch_add(1, std::memory_order_acq_rel);
         TapReactorRefreshInspectorAsync();
         TapReactorPostReread();
     } else if (kind == L"state") {
@@ -2226,6 +2391,17 @@ static void OverlayHighlightUpdatesBridge(bool on)
     try { std::thread([]() { if (TapReactorPumpEnsure(nullptr)) TapReactorPumpSyncMask(); }).detach(); } catch (...) {}
     // Renders are flashed on the elements a description maps; tree changes keep it current while this is on.
     if (on) TapReactorRefreshInspectorAsync();
+}
+
+// The inspector window was shown or hidden (UI thread): its Reactor component section counts renders while it is shown.
+static void TapReactorInspectorShown(bool shown)
+{
+    if (g_reactorInspectorShown.exchange(shown) == shown || (shown && !TapReactorMaybePresent())) return;
+    try {
+        std::thread([shown]() {
+            if (!shown || TapReactorPumpEnsure(nullptr)) TapReactorPumpSyncMask();
+        }).detach();
+    } catch (...) {}
 }
 
 // Reactor.enable / Reactor.disable: delivery opt-in plus, with `renders`, component render events.

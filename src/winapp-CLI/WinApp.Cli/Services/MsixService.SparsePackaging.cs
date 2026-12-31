@@ -218,6 +218,8 @@ internal partial class MsixService
         bool generateDevCert = false,
         bool installDevCert = false,
         string? publisher = null,
+        IfExists certIfExists = IfExists.Overwrite,
+        MsixVersion? version = null,
         CancellationToken cancellationToken = default)
     {
         if (!manifestPath.Exists)
@@ -267,6 +269,7 @@ internal partial class MsixService
             // an older template or a hand-edit cannot ship with an incorrect RuntimeBehavior,
             // a missing ProcessorArchitecture, or a MinVersion below 10.0.19041.0.
             var normalizedManifest = NormalizeSparseIdentityManifest(manifestContent, out var corrections);
+            normalizedManifest = ApplyPackageVersion(normalizedManifest, version, taskContext);
             await File.WriteAllTextAsync(stagedManifest, normalizedManifest, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false), cancellationToken);
 
             foreach (var correction in corrections)
@@ -276,11 +279,16 @@ internal partial class MsixService
 
             taskContext.AddDebugMessage($"{UiSymbols.Package} Packaging sparse identity manifest (external content): {manifestPath.Name}");
 
+            if (autoSign && generateDevCert && certificatePath == null)
+            {
+                ThrowIfGeneratedCertExists(GetGeneratedCertPath(outputFolder, packageName), certIfExists);
+            }
+
             await CreateMsixPackageFromFolderAsync(stagingDir, outputMsixPath, taskContext, cancellationToken);
 
             if (autoSign)
             {
-                await SignMsixPackageAsync(outputFolder, certificatePassword, generateDevCert, installDevCert, packageName, extractedPublisher, outputMsixPath, certificatePath, manifestPath, taskContext, cancellationToken);
+                await SignMsixPackageAsync(outputFolder, certificatePassword, generateDevCert, installDevCert, packageName, extractedPublisher, outputMsixPath, certificatePath, manifestPath, taskContext, cancellationToken, certIfExists: certIfExists);
             }
         }
         finally

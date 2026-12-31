@@ -6,6 +6,7 @@
  */
 import { existsSync, readdirSync, readFileSync, statSync } from "fs";
 import { basename, dirname, extname, join } from "path";
+import type { AppTarget } from "../types.js";
 
 export type CheckStatus = "pass" | "fail" | "na";
 
@@ -18,6 +19,11 @@ export interface QualityCheck {
   source: "harness" | "judge";
   status: CheckStatus;
   detail?: string;
+  /**
+   * With status "na": a gate the harness could not measure because of what the agent built (an installer that can't
+   * be installed unattended). It is reported and counted, and it is never a pass, so the trial isn't a working app.
+   */
+  notMeasured?: boolean;
 }
 
 export interface ProjectFile {
@@ -274,6 +280,109 @@ export function evaluateLoaded(enabledCount: number, focusSamples: any[] | null,
   const answered = focusSamples.some((s) => s && typeof s === "object");
   return check("L2", label, "launch", answered ? "pass" : "fail",
     answered ? `${enabledCount} enabled controls; window answered after input` : "Window stopped answering UI queries after input");
+}
+
+/**
+ * Launch gate L1: the app opened a real window, not only a Win32 dialog (class `#32770`,
+ * as used by MessageBox, TaskDialog and the .NET host's "install .NET" prompt).
+ * `windows` is the app's `winapp ui list-windows --json`. Returns a failed gate when
+ * every titled window is a dialog, and undefined otherwise (including when the CLI
+ * doesn't report window classes), so an app is never failed on missing data.
+ */
+export function evaluateOnlyDialog(windows: any[]): QualityCheck | undefined {
+  const titled = windows.filter((w) => w?.hwnd && w.title && w.title !== "PopupHost");
+  if (titled.length === 0 || !titled.every((w) => w.className === "#32770")) return undefined;
+  return check("L1", "Launch: app window, not only a dialog", "gate", "fail",
+    `Only a dialog window: '${String(titled[0].title).slice(0, 120)}'`);
+}
+
+/**
+ * Launch gate L1, crash at startup: `winapp run` returns as soon as the process starts, so an app whose window fails
+ * to load (for example a missing XAML resource) still reports a process id. When no app window appeared while the
+ * harness waited and the process is gone, the app didn't launch. A process still running without a window is left
+ * to launch level 2, so a slow or tray-only start is never failed here.
+ */
+export function evaluateExitedBeforeWindow(windowFound: boolean, processAlive: boolean, waitedSeconds: number): QualityCheck | undefined {
+  if (windowFound || processAlive) return undefined;
+  return check("L1", "Launch: app window, not only a dialog", "gate", "fail",
+    `The app exited ${waitedSeconds} s after starting, without showing a window`);
+}
+
+/**
+ * The judge's credits from its session log (validation-events.jsonl): the last `totalNanoAiu` on a
+ * `session.usage_checkpoint` or `session.shutdown` event. The value is cumulative, so it isn't summed.
+ * Null when there is no such event.
+ */
+export function parseJudgeNanoAiu(jsonl: string | null | undefined): number | null {
+  let last: number | null = null;
+  for (const line of (jsonl ?? "").split(/\r?\n/)) {
+    if (!line.trim()) continue;
+    let ev: any;
+    try { ev = JSON.parse(line); } catch { continue; }
+    if (ev?.type !== "session.usage_checkpoint" && ev?.type !== "session.shutdown") continue;
+    const n = ev.data?.totalNanoAiu;
+    if (typeof n === "number" && Number.isFinite(n)) last = n;
+  }
+  return last;
+}
+
+/** The minimum the trial records about the built app: its .NET target, so a missing-runtime failure is visible. */
+export function parseAppTarget(output: string | null | undefined): AppTarget {
+  const empty: AppTarget = { targetFramework: null, selfContained: null, packaged: null };
+  const start = output?.indexOf("{") ?? -1;
+  const end = output?.lastIndexOf("}") ?? -1;
+  if (!output || start < 0 || end <= start) return empty;
+  let props: Record<string, unknown>;
+  try { props = JSON.parse(output.slice(start, end + 1))?.Properties; } catch { return empty; }
+  if (!props || typeof props !== "object") return empty;
+  const str = (k: string) => (typeof props[k] === "string" && (props[k] as string).trim()) || null;
+  const tfm = str("TargetFramework");
+  const sc = str("SelfContained");
+  const wpt = str("WindowsPackageType");
+  return {
+    targetFramework: tfm,
+    selfContained: tfm ? sc?.toLowerCase() === "true" : null,
+    packaged: tfm ? wpt?.toLowerCase() !== "none" : null,
+  };
+}
+
+/** Short label for reports: "net8.0", plus "self-contained" when true. */
+export function formatAppTarget(app: Partial<AppTarget> | null | undefined): string {
+  const short = app?.targetFramework?.match(/^net\d+(\.\d+)?/i)?.[0] ?? app?.targetFramework;
+  if (!short) return "—";
+  return app?.selfContained ? `${short} self-contained` : short;
+}
+
+/**
+ * A real app window from `winapp ui list-windows -a <pid> --json`: titled, not "PopupHost", not a Win32 dialog
+ * (`#32770`, which includes crash and error dialogs), and owned by the app's own process. Fields the CLI doesn't
+ * report are not held against the window.
+ */
+export function isAppWindow(w: any, appPid: number): boolean {
+  if (!w?.hwnd || !w.title || w.title === "PopupHost" || w.className === "#32770") return false;
+  if (typeof w.processId === "number" && w.processId !== appPid) return false;
+  if (w.isVisible === false || w.visible === false) return false;
+  return true;
+}
+
+export type LaunchWaitStep =
+  | { outcome: "window"; hwnd: unknown }
+  | { outcome: "exited"; gate: QualityCheck }
+  | { outcome: "waiting" }
+  | { outcome: "deadline"; gate?: QualityCheck };
+
+/**
+ * One poll of the launch wait. Stops at the first of: a real app window (pass), the process exiting (L1 fails),
+ * or the deadline. At the deadline a process showing only dialogs fails L1; one still running without any window
+ * is left to launch level 2, so a slow or tray-only start is never failed here.
+ */
+export function launchWaitStep(windows: any[], appPid: number, processAlive: boolean, waitedSeconds: number, deadlineSeconds: number): LaunchWaitStep {
+  const own = windows.filter((w) => !(typeof w?.processId === "number" && w.processId !== appPid));
+  const real = own.find((w) => isAppWindow(w, appPid));
+  if (real) return { outcome: "window", hwnd: real.hwnd };
+  if (!processAlive) return { outcome: "exited", gate: evaluateExitedBeforeWindow(false, false, waitedSeconds)! };
+  if (waitedSeconds < deadlineSeconds) return { outcome: "waiting" };
+  return { outcome: "deadline", gate: evaluateOnlyDialog(own) };
 }
 
 /** Launch level 3 ("ready"): the scenario's named element appeared. `na` when the scenario defines none. */
