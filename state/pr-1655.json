@@ -3,9 +3,9 @@
   "title": "DevTools: stop showing a Reactor hook under another hook's name",
   "author": "azchohfi",
   "url": "https://github.com/microsoft/winappCli/pull/1655",
-  "headSha": "4ca9f67719ec8f5632a4684b9539575d506acde2",
+  "headSha": "712f2e176f2411a10f9686bf960a7be302d2ecd6",
   "ciMode": "full",
-  "ciReason": "run 52848132212 completed/success - CI green",
+  "ciReason": "run 52887346889 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -68,8 +68,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve",
+  "statusShown": "⏳ **New push `712f2e1`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "tested": [
       {
