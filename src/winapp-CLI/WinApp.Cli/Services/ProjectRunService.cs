@@ -845,14 +845,12 @@ internal sealed partial class ProjectRunService(
             return DotNetHost.TryGetPath();
         }
 
-        var pathExt = Environment.GetEnvironmentVariable("PATHEXT") ?? ".COM;.EXE;.BAT;.CMD";
-        var extensions = pathExt.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        string[] names = Path.HasExtension(runCommand)
-            ? [runCommand, .. extensions.Select(ext => runCommand + ext)]
-            : [.. extensions.Select(ext => runCommand + ext)];
+        // Same names CreateProcess tries for a direct launch: the exact name if it has an extension,
+        // otherwise only "<name>.exe". A .cmd or .bat can't start without a shell, so it never matches.
+        var name = Path.HasExtension(runCommand) ? runCommand : runCommand + ".exe";
 
         return DotNetHost.SearchDirectories(Environment.GetEnvironmentVariable("PATH"), Environment.CurrentDirectory)
-            .SelectMany(dir => names.Select(name => Path.Join(dir, name)))
+            .Select(dir => Path.Join(dir, name))
             .FirstOrDefault(File.Exists);
     }
 

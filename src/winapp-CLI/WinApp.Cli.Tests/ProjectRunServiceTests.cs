@@ -418,6 +418,32 @@ public class ProjectRunServiceTests
     }
 
     [TestMethod]
+    [DoNotParallelize] // Changes the process-wide PATH.
+    public void ResolveRunCommand_BareName_FindsOnlyTheExeLikeCreateProcess()
+    {
+        // tool.cmd in an earlier PATH folder must not win over tool.exe in a later one: a direct launch
+        // appends only ".exe", and a .cmd can't start without a shell.
+        var first = Directory.CreateDirectory(Path.Join(_tempDir.FullName, "first"));
+        var second = Directory.CreateDirectory(Path.Join(_tempDir.FullName, "second"));
+        File.WriteAllBytes(Path.Join(first.FullName, "winapp-probe-tool.cmd"), []);
+        var exe = Path.Join(second.FullName, "winapp-probe-tool.exe");
+        File.WriteAllBytes(exe, []);
+        var originalPath = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            Environment.SetEnvironmentVariable("PATH", $"{first.FullName};{second.FullName}");
+
+            Assert.AreEqual(exe, ProjectRunService.ResolveRunCommand("winapp-probe-tool"));
+            Assert.AreEqual(
+                Path.Join(first.FullName, "winapp-probe-tool.cmd"),
+                ProjectRunService.ResolveRunCommand("winapp-probe-tool.cmd"));
+            Assert.IsNull(ProjectRunService.ResolveRunCommand("winapp-probe-tool.bat"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", originalPath);
+        }
+    }
     public void BuildEvaluateArguments_WithCsWinRTMetadataFolder_InjectsProperty()
     {
         // The evaluate pass must be fed the same inputs as the build pass, so the shim folder flows here too.
