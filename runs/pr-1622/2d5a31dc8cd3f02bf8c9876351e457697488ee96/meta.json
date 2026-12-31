@@ -1,0 +1,76 @@
+{
+  "kind": "delta",
+  "previous_sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871",
+  "head_sha": "2d5a31dc8cd3f02bf8c9876351e457697488ee96",
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "previous_findings_status": [],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "the new commits only change how a bare non-dotnet RunCommand is found; what users see with dotnet is unchanged"
+    },
+    "code": {
+      "action": "carry",
+      "why": "same components and flow; only the PATH lookup for a bare RunCommand now matches <name>.exe only"
+    },
+    "videos": {
+      "action": "carry",
+      "why": "the recorded steps (stand-in dotnet.exe in the current folder) don't reach the changed code"
+    },
+    "tested": {
+      "action": "carry",
+      "why": "no earlier check exercises the changed branch, so they still hold"
+    }
+  },
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round": "not run (no findings, families agreed)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family, correctness-and-tests on the delta"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family pass on the delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family pass on the delta"
+    }
+  ],
+  "surfaces": "skipped (delta touches only ProjectRunService.ResolveRunCommand and its test: no docs, CLI options, output, packaging or new launch/download surface)",
+  "live_test": "skipped",
+  "reason": "The new commits change only the bare non-dotnet RunCommand branch of ResolveRunCommand. No previous finding exists, and no previous tested.json check reaches that branch (app-host RunCommand is a full path; 'dotnet' takes the unchanged branch). main is unchanged and packaging is not touched.",
+  "video_recorded": false,
+  "msix_tested": false,
+  "videos": [],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [],
+  "minutes_by_phase": {
+    "review": 4,
+    "live test": 0,
+    "writing": 3
+  },
+  "problems_hit": [],
+  "assumptions": [
+    "Minor nits raised by one family (dotted bare names like 'my.app' no longer find 'my.app.exe'; the code comment says a .cmd 'never matches' though an explicit tool.cmd resolves) were dropped per the delta rule to report only blocking problems.",
+    "tested.json not rewritten: no live test ran in this re-check; the previous table is carried."
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

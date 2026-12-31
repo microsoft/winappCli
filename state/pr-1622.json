@@ -29,30 +29,50 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52829284358",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-52874296337",
+      "sha": "2d5a31dc8cd3f02bf8c9876351e457697488ee96",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T00:54:43.3498272Z",
+      "finishedAt": "2026-12-31T01:00:47.9290723Z",
+      "runDir": null,
+      "prevSha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8240007641",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52874296337",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8234114271",
+    "8240007641"
+  ],
+  "hidden": [
     "8234114271"
   ],
-  "hidden": [],
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `2d5a31d`** (changes since `5a96d2b`), started 00:54 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "videos": [
-      {
-        "kind": "full",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp new --list in cloned-repo (holds a stand-in dotnet.exe): main prints 'The .NET SDK is required to create a WinUI app'](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: same command in the same kind of folder: PR lists the WinUI templates from the installed SDK](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: same steps through the main MSIX winapp alias: 'The .NET SDK is required'](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: same steps through the PR MSIX winapp alias: WinUI template list](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
-        "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
-      }
-    ],
     "user": [
       {
         "kind": "full",
         "md": "#### What changed, for the user\n![Running winapp new --list in a folder that holds another dotnet.exe: main runs that file and says the SDK is missing, this PR runs the installed SDK and lists the templates](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: \"The .NET SDK is required to create a WinUI app\"](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: the WinUI template list](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-term.png?raw=true)\n</details>",
+        "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
+      }
+    ],
+    "tested": [
+      {
+        "kind": "full",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp new --list` from a folder holding a stand-in `dotnet.exe` runs the installed SDK and lists templates (`main`: \"The .NET SDK is required\") | ✅ | ✅ |\n| `winapp new --list -v` logs `dotnet --version (exit 0)`, `11.0.101` (`main`: exit 1) | ✅ | – |\n| `winapp run .\\winui-app` (unpackaged) from that folder builds and connects DevTools (`main`: \"Could not determine the .NET SDK version\") | ✅ | – |\n| MSIX alias runs the expected build | – | ✅ |",
         "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
       }
     ],
@@ -63,10 +83,10 @@
         "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
       }
     ],
-    "tested": [
+    "videos": [
       {
         "kind": "full",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp new --list` from a folder holding a stand-in `dotnet.exe` runs the installed SDK and lists templates (`main`: \"The .NET SDK is required\") | ✅ | ✅ |\n| `winapp new --list -v` logs `dotnet --version (exit 0)`, `11.0.101` (`main`: exit 1) | ✅ | – |\n| `winapp run .\\winui-app` (unpackaged) from that folder builds and connects DevTools (`main`: \"Could not determine the .NET SDK version\") | ✅ | – |\n| MSIX alias runs the expected build | – | ✅ |",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: winapp new --list in cloned-repo (holds a stand-in dotnet.exe): main prints 'The .NET SDK is required to create a WinUI app'](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: same command in the same kind of folder: PR lists the WinUI templates from the installed SDK](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 25 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: same steps through the main MSIX winapp alias: 'The .NET SDK is required'](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: same steps through the PR MSIX winapp alias: WinUI template list](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 22 s)](https://github.com/microsoft/winappCli/blob/2754c98c6f0eb86390c69fb04260bef69e95ea25/pr-1622/5a96d2b-52829284358/r2-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "sha": "5a96d2b41bd9af56b0fc3bfbdef5d3a5c0a4f871"
       }
     ]
