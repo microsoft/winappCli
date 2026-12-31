@@ -3,9 +3,9 @@
   "title": "Run the build in the folder you pass to winapp run, not a newer one",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1650",
-  "headSha": "fd5a5eba3dd3ca7d2b35efa4af51a0ae6cedc6da",
+  "headSha": "0eca8dcdfb2be364c780d8dee431814e568b320e",
   "ciMode": "full",
-  "ciReason": "run 52841532094 completed/success - CI green",
+  "ciReason": "run 53046975170 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -54,8 +54,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve",
+  "statusShown": "⏳ **New push `0eca8dc`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "videos": [
       {
