@@ -900,6 +900,32 @@ public class PackageRegistrationServiceTests
     }
 
     [TestMethod]
+    public async Task UnregisterByFullNameAsync_EmptyErrorTextWithNonZeroHResult_TriggersFallbackOrLogsHexHResult()
+    {
+        var (svc, logger) = NewService();
+        var fallbackCalled = false;
+
+        svc.RemovePackageImpl = (_, _, _) => Task.FromResult(
+            new PackageRegistrationService.RemovalOutcome(null, ERROR_DEPLOYMENT_BLOCKED_BY_USER_LOG_OFF));
+        svc.RunAddAppxPackageFallbackImpl = (_, _) =>
+        {
+            fallbackCalled = true;
+            return Task.FromResult(new PackageRegistrationService.PowerShellFallbackOutcome(true, null));
+        };
+
+        var removedOnFallback = await svc.UnregisterByFullNameAsync("Contoso.App_1.0.0.0_x64__abc");
+        Assert.IsTrue(removedOnFallback);
+        Assert.IsTrue(fallbackCalled);
+
+        svc.RemovePackageImpl = (_, _, _) => Task.FromResult(
+            new PackageRegistrationService.RemovalOutcome(string.Empty, unchecked((int)0x80004005)));
+
+        var removedOnOtherError = await svc.UnregisterByFullNameAsync("Contoso.App_1.0.0.0_x64__abc");
+        Assert.IsFalse(removedOnOtherError);
+        Assert.IsTrue(logger.Has(LogLevel.Warning, "0x80004005"));
+    }
+
+    [TestMethod]
     public async Task UnregisterAsync_UserLoggedOff_FallsBackToRemoveAppxPackage()
     {
         var (svc, _) = NewService();

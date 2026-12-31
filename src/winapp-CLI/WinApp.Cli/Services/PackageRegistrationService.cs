@@ -1,6 +1,7 @@
 // Copyright (c) Microsoft Corporation and Contributors. All rights reserved.
 // Licensed under the MIT License.
 
+using System.ComponentModel;
 using System.Diagnostics;
 using Microsoft.Extensions.Logging;
 using WinApp.Cli.Helpers;
@@ -940,24 +941,34 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
             }
         }
 
-        using var process = Process.Start(psi);
+        Process? process;
+        try
+        {
+            process = Process.Start(psi);
+        }
+        catch (Win32Exception ex)
+        {
+            return new PowerShellFallbackOutcome(false, $"Failed to start Windows PowerShell: {ex.Message}");
+        }
+
         if (process is null)
         {
             return new PowerShellFallbackOutcome(false, "Failed to start Windows PowerShell.");
         }
 
-        var stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        var stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        using var startedProcess = process;
+        var stdoutTask = startedProcess.StandardOutput.ReadToEndAsync(cancellationToken);
+        var stderrTask = startedProcess.StandardError.ReadToEndAsync(cancellationToken);
 
         try
         {
-            await process.WaitForExitAsync(cancellationToken);
+            await startedProcess.WaitForExitAsync(cancellationToken);
         }
         catch (OperationCanceledException)
         {
             try
             {
-                process.Kill(entireProcessTree: true);
+                startedProcess.Kill(entireProcessTree: true);
             }
             catch
             {
@@ -970,7 +981,7 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
         var stdout = (await stdoutTask).Trim();
         var stderr = (await stderrTask).Trim();
 
-        if (process.ExitCode == 0)
+        if (startedProcess.ExitCode == 0)
         {
             return new PowerShellFallbackOutcome(true, null);
         }
@@ -979,7 +990,7 @@ internal sealed class PackageRegistrationService(ILogger<PackageRegistrationServ
             ? stderr
             : !string.IsNullOrEmpty(stdout)
                 ? stdout
-                : $"powershell.exe exited with code {process.ExitCode}";
+                : $"powershell.exe exited with code {startedProcess.ExitCode}";
         return new PowerShellFallbackOutcome(false, errorText);
     }
 
