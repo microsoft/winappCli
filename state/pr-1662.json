@@ -3,9 +3,9 @@
   "title": "Say when a failed winapp run removed the installed app",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1662",
-  "headSha": "17750ef2e874a701f5f654ae83492582980c9be6",
+  "headSha": "cec9f1b88d4b99835d9e0fc392803a546d59c7d1",
   "ciMode": "full",
-  "ciReason": "run 52868162126 completed/success - CI green",
+  "ciReason": "run 52876492926 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -54,8 +54,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "changes",
+  "statusShown": "⏳ **New push `cec9f1b`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "code": [
       {
