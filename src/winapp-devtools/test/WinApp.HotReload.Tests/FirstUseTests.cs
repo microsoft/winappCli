@@ -119,6 +119,7 @@ public sealed class FirstUseTests
             {
                 public int MaxPoints { get; set; } = 60;
                 private string? _name = "pulse";
+                public string Path { get; set; } = string.Empty;
                 public int Count() => MaxPoints;
                 public string? Name() => _name;
                 public void Rename(string? name) => _name = name;
@@ -129,6 +130,8 @@ public sealed class FirstUseTests
         Assert.AreEqual(60, Call(existing, type, "Count"), "not 0");
         type.GetProperty("MaxPoints")!.SetValue(existing, 5);
         Assert.AreEqual(5, Call(existing, type, "Count"), "a write wins over the initializer");
+        (existing, _) = Make(type, "Path");
+        Assert.AreEqual("", type.GetProperty("Path")!.GetValue(existing), "string.Empty, not null");
 
         (existing, _) = Make(type, "_name");
         Assert.AreEqual("pulse", Call(existing, type, "Name"));

@@ -198,7 +198,8 @@ internal sealed class FirstUse
     /// <summary>Whether the initializer only makes a .NET value from constants: nothing of the app runs, on any thread.</summary>
     private static bool Safe(ExpressionSyntax value, SemanticModel model, CancellationToken cancellationToken)
     {
-        bool Constant(ExpressionSyntax e) => model.GetConstantValue(e, cancellationToken).HasValue;
+        bool Constant(ExpressionSyntax e) => model.GetConstantValue(e, cancellationToken).HasValue ||
+            model.GetSymbolInfo(e, cancellationToken).Symbol?.ToDisplayString() == "string.Empty";
         return Constant(value) || value switch
         {
             BaseObjectCreationExpressionSyntax creation => FromDotNet(model.GetTypeInfo(creation, cancellationToken).Type) &&
