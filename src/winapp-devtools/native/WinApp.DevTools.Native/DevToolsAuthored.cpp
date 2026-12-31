@@ -11,11 +11,13 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "DevToolsAuthored.h"
@@ -33,9 +35,28 @@ std::atomic<unsigned long long> g_hotReloadedUnix{0};
 std::wstring g_coordinateError;
 std::map<std::wstring, std::wstring> g_coordinateExclusions;
 std::set<std::wstring> g_excludedSourcePaths;
+// A file's text without whitespace, and the part of it that was edited.
+struct EditedText
+{
+    std::wstring text;
+    size_t from = 0, to = 0;
+};
+// How a source file on disk differs from the one the app was built from: the lines it still starts and ends with.
+struct SourceEdit
+{
+    bool same = false;
+    size_t before = 0, after = 0;       // unchanged lines at the start and at the end
+    bool afterReadsTheSame = false;     // the edit does not put the unchanged end inside a comment or CDATA, or take it out
+    size_t lineCount = 0;               // lines in the file on disk
+    EditedText builtText, text;         // the file as built, and on disk
+    std::set<std::wstring> rebound;     // namespace prefixes that can mean more than one namespace; "" is the default one
+};
+struct SourceStamp { unsigned long long write = 0, size = 0; std::shared_ptr<const SourceEdit> edit; };
 struct CoordinateFile
 {
     std::wstring source, sourceHash;
+    std::vector<std::wstring> builtLines;   // the source as built; empty when it had already changed at attach
+    mutable SourceStamp stamp;              // guarded by g_stampLock
     std::vector<DevToolsJson> elements;
     bool payloadVerified = false;
     bool advisory = false;
@@ -224,12 +245,163 @@ bool ReadLines(const std::wstring& path, std::vector<std::wstring>* out, std::ws
     if (contentHash) *contentHash = DevToolsContentHash(text);
     out->clear();
     std::wstring cur;
-    for (wchar_t c : text) {
-        if (c == L'\n') { out->push_back(cur); cur.clear(); }
-        else if (c != L'\r') cur.push_back(c);
+    for (size_t i = 0; i < text.size(); ++i) {
+        // A carriage return on its own ends a line too, as it does for the XAML compiler.
+        if (text[i] == L'\r' && i + 1 < text.size() && text[i + 1] == L'\n') continue;
+        if (text[i] == L'\n' || text[i] == L'\r') { out->push_back(cur); cur.clear(); }
+        else cur.push_back(text[i]);
     }
     out->push_back(cur);
     return true;
+}
+
+// The first `count` lines without their comments, CDATA text and processing instructions. `until` receives what ends the
+// one they stop inside, or nothing.
+std::wstring MarkupOnly(const std::vector<std::wstring>& lines, size_t count, std::wstring* until)
+{
+    std::wstring markup;
+    until->clear();
+    for (size_t i = 0; i < count; ++i) {
+        const std::wstring& l = lines[i];
+        for (size_t at = 0; at < l.size(); ) {
+            if (!until->empty()) {
+                const size_t end = l.find(*until, at);
+                if (end == std::wstring::npos) break;
+                at = end + until->size();
+                until->clear();
+            }
+            else if (l.compare(at, 4, L"<!--") == 0) { *until = L"-->"; at += 4; }
+            else if (l.compare(at, 9, L"<![CDATA[") == 0) { *until = L"]]>"; at += 9; }
+            else if (l.compare(at, 2, L"<?") == 0) { *until = L"?>"; at += 2; }
+            else markup += l[at++];
+        }
+        markup += L'\n';
+    }
+    return markup;
+}
+
+// Adds every namespace that `markup` gives each prefix.
+void CollectNamespaces(const std::wstring& markup, std::map<std::wstring, std::set<std::wstring>>* namespaces)
+{
+    for (size_t at = 0; (at = markup.find(L"xmlns", at)) != std::wstring::npos; ) {
+        at += 5;
+        const size_t nameEnd = markup.find_first_of(L"= \t\n", at);
+        const size_t open = markup.find_first_not_of(L"= \t\n", nameEnd);
+        if (open == std::wstring::npos) return;
+        if (markup[open] != L'"' && markup[open] != L'\'') continue;
+        const size_t close = markup.find(markup[open], open + 1);
+        if (close == std::wstring::npos) return;
+        const size_t name = markup[at] == L':' ? at + 1 : at;
+        (*namespaces)[markup.substr(name, nameEnd - name)].insert(markup.substr(open + 1, close - open - 1));
+        at = close;
+    }
+}
+
+void AppendWithoutSpace(const std::wstring& line, std::wstring* text)
+{
+    std::copy_if(line.begin(), line.end(), std::back_inserter(*text), [](wchar_t c) { return !iswspace(c); });
+}
+
+EditedText WithoutSpace(const std::vector<std::wstring>& lines, size_t from, size_t to)
+{
+    EditedText result;
+    for (size_t i = 0; i <= lines.size(); ++i) {
+        if (i == from) result.from = result.text.size();
+        if (i == to) result.to = result.text.size();
+        if (i < lines.size()) AppendWithoutSpace(lines[i], &result.text);
+    }
+    return result;
+}
+
+SourceEdit CompareWithBuild(const CoordinateFile& file, const std::vector<std::wstring>& lines, const std::wstring& hash)
+{
+    SourceEdit edit;
+    const auto& built = file.builtLines;
+    edit.same = hash == file.sourceHash || lines == built;
+    if (edit.same || built.empty()) return edit;
+    const size_t shorter = (std::min)(built.size(), lines.size());
+    while (edit.before < shorter && built[edit.before] == lines[edit.before]) ++edit.before;
+    while (edit.after < shorter && built[built.size() - 1 - edit.after] == lines[lines.size() - 1 - edit.after]) ++edit.after;
+    // Adding or removing a copy of a neighboring line lets both ends claim it. Neither can say which copy is which.
+    if (edit.before + edit.after > shorter) {
+        const size_t shared = edit.before + edit.after - shorter;
+        edit.before -= shared;
+        edit.after -= shared;
+    }
+    std::wstring builtUntil, until;
+    MarkupOnly(built, built.size() - edit.after, &builtUntil);
+    MarkupOnly(lines, lines.size() - edit.after, &until);
+    edit.afterReadsTheSame = builtUntil == until;
+    std::map<std::wstring, std::set<std::wstring>> namespaces;
+    CollectNamespaces(MarkupOnly(built, built.size(), &until), &namespaces);
+    CollectNamespaces(MarkupOnly(lines, lines.size(), &until), &namespaces);
+    for (const auto& prefix : namespaces)
+        if (prefix.second.size() > 1) edit.rebound.insert(prefix.first);
+    edit.lineCount = lines.size();
+    edit.builtText = WithoutSpace(built, edit.before, built.size() - edit.after);
+    edit.text = WithoutSpace(lines, edit.before, lines.size() - edit.after);
+    return edit;
+}
+
+bool OpensElementTag(const std::wstring& l, size_t c)
+{
+    if (c + 1 >= l.size()) return false;
+    const wchar_t n = l[c + 1];
+    return iswalpha(n) != 0 || n == L'_';
+}
+
+// The opening tags that start on lines `line` to `endLine`, without whitespace.
+std::vector<std::wstring> OpeningTags(const std::vector<std::wstring>& lines, size_t line, size_t endLine)
+{
+    std::vector<std::wstring> tags;
+    for (size_t i = line - 1; i < endLine; ++i) {
+        for (size_t c = 0; c < lines[i].size(); ++c) {
+            if (lines[i][c] != L'<' || !OpensElementTag(lines[i], c)) continue;
+            std::wstring tag;
+            wchar_t quote = 0;
+            bool closed = false;
+            for (size_t j = i; j < lines.size() && !closed; ++j) {
+                for (size_t at = j == i ? c : 0; at < lines[j].size() && !closed; ++at) {
+                    const wchar_t ch = lines[j][at];
+                    if (!iswspace(ch)) tag += ch;
+                    if (quote != 0) { if (ch == quote) quote = 0; }
+                    else if (ch == L'"' || ch == L'\'') quote = ch;
+                    else closed = ch == L'>';
+                }
+            }
+            tags.push_back(std::move(tag));
+        }
+    }
+    return tags;
+}
+
+// Whether a copy of `tag` is at least partly in the edited part.
+bool HasCopyTouching(const EditedText& edited, const std::wstring& tag)
+{
+    const size_t start = edited.from >= tag.size() ? edited.from - tag.size() + 1 : 0;
+    const size_t found = std::wstring_view(edited.text).substr(0, edited.to + tag.size() - 1).find(tag, start);
+    return found != std::wstring_view::npos && found < edited.to;
+}
+// Where the built lines `line` to `endLine` are on disk now, or 0 when that is not certain.
+unsigned int CurrentLine(const CoordinateFile& file, const SourceEdit& edit, unsigned int line, unsigned int endLine)
+{
+    if (edit.same) return line;
+    const auto& built = file.builtLines;
+    if (line == 0 || endLine < line || endLine > built.size()) return 0;
+    const size_t afterStart = built.size() - edit.after, shownAfterStart = edit.lineCount - edit.after;
+    const bool isBefore = endLine <= edit.before;
+    if (!isBefore && (line <= afterStart || !edit.afterReadsTheSame)) return 0;
+    // With a copy among the edited lines, the one that is left could be the other one.
+    const auto tags = OpeningTags(built, line, endLine);
+    if (tags.empty()) return 0;
+    for (const auto& tag : tags)
+        if (HasCopyTouching(edit.builtText, tag) || HasCopyTouching(edit.text, tag)) return 0;
+    if (isBefore) return line;
+    // The same tag names another type once its prefix means another namespace. Only what is above it can change that.
+    for (const auto& prefix : edit.rebound)
+        for (const auto& tag : tags)
+            if (prefix.empty() || tag.find(prefix + L":") != std::wstring::npos) return 0;
+    return static_cast<unsigned int>(line - afterStart + shownAfterStart);
 }
 
 const CachedFile& GetFile(const std::wstring& path)
@@ -268,13 +440,6 @@ std::wstring XmlUnescape(const std::wstring& s)
         out += s[i++];
     }
     return out;
-}
-
-bool OpensElementTag(const std::wstring& l, size_t c)
-{
-    if (c + 1 >= l.size()) return false;
-    const wchar_t n = l[c + 1];
-    return iswalpha(n) != 0 || n == L'_';
 }
 
 // Join the element's OPENING TAG, starting from the '<' that opens it and ending at its unquoted '>'.
@@ -751,6 +916,8 @@ void DevToolsAuthored_InitCoordinates(const std::wstring& inventoryPath, const s
                 element.GetInt(L"endLine", 0) < element.GetInt(L"line", 0)) return;
         }
         file.elements = elements->arr;
+        std::wstring currentHash;
+        if (!ReadLines(sourcePath, &file.builtLines, &currentHash) || currentHash != file.sourceHash) file.builtLines.clear();
         if (file.likely) {
             if (file.evidence.empty()) return;
             if (!admitted.emplace(resource, std::move(file)).second) return;
@@ -822,8 +989,11 @@ DevToolsAuthoredState DevToolsAuthored_ReadElement(const std::wstring& fileUri, 
     if (coordinates) current.ok = ReadLines(path, &current.lines, &current.hash);
     const CachedFile& f = coordinates ? current : GetFile(path);
     if (!f.ok) return DevToolsAuthoredState::NoFile;
-    if (coordinates ? f.hash != coordinates->sourceHash : f.stale) return DevToolsAuthoredState::Stale;
+    if (!coordinates && f.stale) return DevToolsAuthoredState::Stale;
+    unsigned int shownLine = line;
     if (coordinates) {
+        const SourceEdit edit = CompareWithBuild(*coordinates, f.lines, f.hash);
+        if (!edit.same && coordinates->builtLines.empty()) return DevToolsAuthoredState::Stale;
         if (!column) return DevToolsAuthoredState::Unavailable;
         const DevToolsJson* selected = nullptr;
         for (const auto& element : coordinates->elements) {
@@ -844,16 +1014,23 @@ DevToolsAuthoredState DevToolsAuthored_ReadElement(const std::wstring& fileUri, 
             return DevToolsAuthoredState::Unavailable;
         line = static_cast<unsigned int>(selected->GetInt(L"line", 0));
         column = static_cast<unsigned int>(selected->GetInt(L"column", 0));
-        if (authoredLocation) authoredLocation->endLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+        const auto endLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+        const auto parentLine = static_cast<unsigned int>(selected->GetInt(L"parentLine", 0));
+        shownLine = CurrentLine(*coordinates, edit, line, endLine);
+        const unsigned int shownParentLine = CurrentLine(*coordinates, edit, parentLine, parentLine);
+        if (!shownLine || (coordinates->likely && parentLine && !shownParentLine)) return DevToolsAuthoredState::Stale;
+        if (authoredLocation) authoredLocation->endLine = shownLine + (endLine - line);
         if (authoredLocation && coordinates->likely) {
-            authoredLocation->parentLine = static_cast<unsigned int>(selected->GetInt(L"parentLine", 0));
+            authoredLocation->parentLine = shownParentLine;
             authoredLocation->parentType = selected->GetString(L"parentType");
             authoredLocation->parentName = selected->GetString(L"parentName");
             authoredLocation->evidence = coordinates->evidence;
         }
     }
     size_t spanEndLine = 0, spanEndCol = 0;
-    std::wstring span = ElementSpan(f.lines, line, column, &spanEndLine, &spanEndCol);
+    // The text the app was built from, which is what it runs, whatever the file says now.
+    const auto& lines = coordinates && !coordinates->builtLines.empty() ? coordinates->builtLines : f.lines;
+    std::wstring span = ElementSpan(lines, line, column, &spanEndLine, &spanEndCol);
     if (span.empty()) return DevToolsAuthoredState::Unavailable;
     if (!type.empty()) {
         const size_t end = span.find_first_of(L" \t\r\n/>", 1);
@@ -870,11 +1047,11 @@ DevToolsAuthoredState DevToolsAuthored_ReadElement(const std::wstring& fileUri, 
     const bool selfClosing = span.size() >= 2 && span.compare(span.size() - 2, 2, L"/>") == 0;
     if (out) *out = std::move(span);
     if (authoredLocation) {
-        authoredLocation->line = line; authoredLocation->column = column;
+        authoredLocation->line = shownLine; authoredLocation->column = column;
         authoredLocation->mapped = coordinates != nullptr;
         authoredLocation->sourceFile = coordinates ? coordinates->source : L"";
         authoredLocation->bodyRead = selfClosing ||
-            ScanElementBody(f.lines, spanEndLine, spanEndCol, &authoredLocation->bodyProperties,
+            ScanElementBody(lines, spanEndLine, spanEndCol, &authoredLocation->bodyProperties,
                             &authoredLocation->bodyContent);
     }
     return coordinates && coordinates->likely ? DevToolsAuthoredState::Likely : DevToolsAuthoredState::Available;
@@ -891,34 +1068,29 @@ bool DevToolsAuthored_FindAttribute(const std::wstring& element, const std::wstr
 }
 
 namespace {
-// A source file's hash, recomputed only when its size or write time changes: a tree of thousands of elements asks
-// about the same few files.
-struct SourceStamp { unsigned long long write = 0, size = 0; std::wstring hash; };
-std::map<std::wstring, SourceStamp> g_sourceStamps;
 SRWLOCK g_stampLock = SRWLOCK_INIT;
 
-std::wstring CurrentSourceHash(const std::wstring& path)
+// How a source file differs from the build, compared again only when its size or write time changes: a tree of
+// thousands of elements asks about the same few files. Null when the file can't be read.
+std::shared_ptr<const SourceEdit> CurrentEdit(const CoordinateFile& file, const std::wstring& path)
 {
     WIN32_FILE_ATTRIBUTE_DATA data{};
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return L"";
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &data)) return nullptr;
     const unsigned long long write = (static_cast<unsigned long long>(data.ftLastWriteTime.dwHighDateTime) << 32) |
         data.ftLastWriteTime.dwLowDateTime;
     const unsigned long long size = (static_cast<unsigned long long>(data.nFileSizeHigh) << 32) | data.nFileSizeLow;
     AcquireSRWLockShared(&g_stampLock);
-    const auto known = g_sourceStamps.find(path);
-    if (known != g_sourceStamps.end() && known->second.write == write && known->second.size == size) {
-        std::wstring hash = known->second.hash;
-        ReleaseSRWLockShared(&g_stampLock);
-        return hash;
-    }
+    const SourceStamp known = file.stamp;
     ReleaseSRWLockShared(&g_stampLock);
-    std::vector<char> bytes;
-    if (!ReadBytes(path, 4 << 20, &bytes)) return L"";
-    SourceStamp stamp{ write, size, HashBytes(bytes) };
+    if (known.edit && known.write == write && known.size == size) return known.edit;
+    std::vector<std::wstring> lines;
+    std::wstring hash;
+    if (!ReadLines(path, &lines, &hash)) return nullptr;
+    const auto edit = std::make_shared<const SourceEdit>(CompareWithBuild(file, lines, hash));
     AcquireSRWLockExclusive(&g_stampLock);
-    g_sourceStamps[path] = stamp;
+    file.stamp = { write, size, edit };
     ReleaseSRWLockExclusive(&g_stampLock);
-    return stamp.hash;
+    return edit;
 }
 }
 
@@ -934,8 +1106,7 @@ bool DevToolsAuthored_Locate(const std::wstring& fileUri, unsigned int line, uns
     const CoordinateFile& coordinates = mapping->second;
     if (!coordinates.payloadVerified || coordinates.likely || coordinates.advisory) return false;
     const std::wstring path = UriToDiskPath(L"ms-appx:///" + coordinates.source);
-    if (path.empty() || g_excludedSourcePaths.count(ResourceKey(path)) ||
-        CurrentSourceHash(path) != coordinates.sourceHash) return false;
+    if (path.empty() || g_excludedSourcePaths.count(ResourceKey(path))) return false;
     const DevToolsJson* selected = nullptr;
     for (const auto& element : coordinates.elements) {
         if (line < static_cast<unsigned int>(element.GetInt(L"line", 0)) ||
@@ -949,8 +1120,14 @@ bool DevToolsAuthored_Locate(const std::wstring& fileUri, unsigned int line, uns
             selected->GetString(L"runtimeClass") != type) ||
         (declaredName != name && !(declaredName.empty() && SelfNamedType(type, name))))
         return false;
-    location->line = static_cast<unsigned int>(selected->GetInt(L"line", 0));
-    location->endLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+    const auto edit = CurrentEdit(coordinates, path);
+    if (!edit) return false;
+    const auto builtLine = static_cast<unsigned int>(selected->GetInt(L"line", 0));
+    const auto builtEndLine = static_cast<unsigned int>(selected->GetInt(L"endLine", 0));
+    const unsigned int shownLine = CurrentLine(coordinates, *edit, builtLine, builtEndLine);
+    if (!shownLine) return false;
+    location->line = shownLine;
+    location->endLine = shownLine + (builtEndLine - builtLine);
     location->column = static_cast<unsigned int>(selected->GetInt(L"column", 0));
     location->mapped = true;
     location->sourceFile = coordinates.source;

@@ -135,9 +135,10 @@ indeterminate: read the property to check, and don't retry automatically.
 ## Source locations
 
 `get-source` prints the element's declaration, such as `FocusPanel.xaml:24-26`, then the
-tag. If the file changed since the build, or the declaration can't be confirmed, it
-says so instead. When compiler output is missing, DevTools may show a **likely source**.
-A comment on it is saved only after you confirm it:
+tag. The line is where it is in the file now. If the declaration itself changed since the
+build, or can't be confirmed, it says so instead, and a rebuild brings it back. When
+compiler output is missing, DevTools may show a **likely source**. A comment on it is
+saved only after you confirm it:
 
 ```powershell
 winapp devtools comments add <element> --app 12345 --text "Review this" --confirm-likely-source

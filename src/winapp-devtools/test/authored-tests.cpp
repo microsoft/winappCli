@@ -196,6 +196,7 @@ static void Test_HashCoveredCoordinates()
     const std::string heading = std::string(24, ' ') +
         "<TextBlock Text=\"{x:Bind ViewModel.ListHeading, Mode=OneWay}\" FontFamily=\"Georgia\" FontSize=\"24\" />";
     const std::string original = std::string(245, '\n') + heading + "\n";
+    const std::string edited = std::string(245, '\n') + heading + " \n";
     const std::string xbf = "controlled-payload-hash-contract-not-executable-XBF";
     const auto sourcePath = root + L"\\MainPage.xaml", xbfPath = root + L"\\MainPage.xbf", inventoryPath = root + L"\\inventory.json";
     auto write = [](const std::wstring& path, const std::string& bytes) {
@@ -226,9 +227,9 @@ static void Test_HashCoveredCoordinates()
             "a confirmed declaration is located without reading its text");
         Check(!DevToolsAuthored_Locate(L"ms-appx:///MainPage.xaml", 246, 128, L"Button", L"", &located),
             "a different element type is not located");
-        write(sourcePath, original + " ");
+        write(sourcePath, edited);
         Check(!DevToolsAuthored_Locate(L"ms-appx:///MainPage.xaml", 246, 128, L"TextBlock", L"", &located),
-            "a source file changed since the build is not located");
+            "a declaration whose line changed since the build is not located");
         write(sourcePath, original);
         Check(DevToolsAuthored_Locate(L"ms-appx:///MainPage.xaml", 246, 128, L"TextBlock", L"", &located),
             "restoring the built source locates it again");
@@ -294,7 +295,7 @@ static void Test_HashCoveredCoordinates()
         "mapping never guesses a missing column");
     Check(DevToolsAuthored_ReadElement(L"MainPage.xaml", 246, &span, 144, L"TextBlock") == DevToolsAuthoredState::Available,
         "unique declaration survives uncertain generated ConnectionId width without claiming loaded bytes");
-    write(sourcePath, original + " ");
+    write(sourcePath, edited);
     Check(DevToolsAuthored_ReadElement(L"MainPage.xaml", 246, &span, 128, L"TextBlock") == DevToolsAuthoredState::Stale,
         "source edited after a successful read is rehashed rather than served from the old cache");
     write(sourcePath, original);
@@ -310,7 +311,7 @@ static void Test_HashCoveredCoordinates()
     Check(DevToolsAuthored_ReadElement(L"MainPage.xaml", 246, &span, 128, L"TextBlock") == DevToolsAuthoredState::UnverifiedBuild,
         "different deployed XBF rejects the selected compiler table");
     write(xbfPath, xbf);
-    write(sourcePath, original + " ");
+    write(sourcePath, edited);
     initialize(root, std::wstring(hash.begin(), hash.end()));
     Check(DevToolsAuthored_ReadElement(L"MainPage.xaml", 246, &span, 128, L"TextBlock") == DevToolsAuthoredState::Stale,
         "changed source bytes fail even when line and column remain plausible");
@@ -379,7 +380,7 @@ static void Test_HashCoveredCoordinates()
         "likely attribution still rejects runtime type mismatch");
     Check(DevToolsAuthored_ReadElement(L"MainPage.xaml", 246, &span, 128, L"TextBlock", L"Other") == DevToolsAuthoredState::Unavailable,
         "likely attribution still rejects runtime name mismatch");
-    write(sourcePath, original + " ");
+    write(sourcePath, edited);
     Check(DevToolsAuthored_ReadElement(L"MainPage.xaml", 246, &span, 128, L"TextBlock") == DevToolsAuthoredState::Stale,
         "likely attribution rehashes current source after disk edits or hot reload");
     DevToolsAuthored_Init(root, 0);
@@ -837,6 +838,143 @@ static void Test_CSharpCallSiteIsRedacted()
     RemoveDirectoryW(root.c_str());
 }
 
+// Saving a XAML file without rebuilding must not hide the elements the edit left alone, and must never report a line
+// that could belong to a different element.
+static void Test_EditedSourceKeepsUntouchedDeclarations()
+{
+    const auto root = MakeFixture();
+    const auto sourcePath = root + L"\\MainPage.xaml", inventoryPath = root + L"\\inventory.json";
+    auto write = [](const std::wstring& path, const std::string& bytes) {
+        std::ofstream file(path, std::ios::binary | std::ios::trunc); file << bytes;
+    };
+    const std::string xbf = "disk-identity-contract-not-loaded-XBF";
+    write(root + L"\\MainPage.xbf", xbf);
+    using Lines = std::vector<std::string>;
+    auto join = [](const Lines& lines) {
+        std::string text;
+        for (const auto& line : lines) text += line + "\n";
+        return text;
+    };
+    // Builds `source`, with a one-line TextBlock at each of `declared`, then attaches to it.
+    auto build = [&](const Lines& source, const std::vector<int>& declared, const std::string& extra = "", const std::string& parent = "") {
+        DevToolsAuthored_Init(root, 0);
+        write(sourcePath, join(source));
+        std::string elements;
+        for (int line : declared) {
+            elements += (elements.empty() ? "" : ",") + ("{\"line\":" + std::to_string(line)) + ",\"endLine\":" + std::to_string(line) +
+                ",\"column\":1,\"type\":\"TextBlock\"" + parent + "}";
+        }
+        const std::string inventory = "{\"coordinates\":[{\"source\":\"MainPage.xaml\",\"resource\":\"MainPage.xaml\","
+            "\"sourceHash\":\"" + FixtureHash(join(source)) + "\",\"xbfHash\":\"" + FixtureHash(xbf) + "\"," + extra +
+            "\"elements\":[" + elements + "]}]}";
+        write(inventoryPath, inventory);
+        const auto hash = FixtureHash(inventory);
+        DevToolsAuthored_InitCoordinates(inventoryPath, std::wstring(hash.begin(), hash.end()), root);
+    };
+    // The line shown for the declaration built at `line`: 0 when its source is reported as changed, -1 for anything else.
+    auto shown = [&](unsigned int line, std::wstring* text = nullptr, DevToolsAuthoredLocation* location = nullptr) {
+        std::wstring xaml;
+        DevToolsAuthoredLocation read, located;
+        const auto state = DevToolsAuthored_ReadElement(L"MainPage.xaml", line, &xaml, 1, L"TextBlock", L"", &read);
+        const bool found = DevToolsAuthored_Locate(L"MainPage.xaml", line, 1, L"TextBlock", L"", &located);
+        if (text) DevToolsAuthored_FindAttribute(xaml, L"Text", text);
+        if (location) *location = read;
+        if (state == DevToolsAuthoredState::Stale) return found ? -1 : 0;
+        if (state != DevToolsAuthoredState::Available || !found || read.line != located.line || read.endLine != located.endLine ||
+            read.endLine != read.line) return -1;
+        return static_cast<int>(read.line);
+    };
+    const std::string a = "<TextBlock Text='A'/>", b = "<TextBlock Text='B'/>", c = "<TextBlock Text='C'/>";
+    std::wstring text;
+
+    build({ "<Grid>", a, b, c, "</Grid>" }, { 2, 3, 4 });
+    write(sourcePath, join({ "<Grid>", a, b, c, "</Grid>", "<!-- note -->" }));
+    Check(shown(2, &text) == 2 && text == L"A" && shown(4, &text) == 4 && text == L"C",
+        "a comment added at the end of the file hides nothing");
+    write(sourcePath, join({ "<Grid>", "<!-- note -->", "", a, b, c, "</Grid>" }));
+    Check(shown(2, &text) == 4 && text == L"A" && shown(4, &text) == 6 && text == L"C",
+        "lines added above move the declaration's line and keep its text");
+    write(sourcePath, join({ "<Grid>", a, "<TextBlock Text='Changed'/>", "<Border/>", c, "</Grid>" }));
+    Check(shown(2) == 2 && shown(3) == 0 && shown(4) == 5, "only the edited declaration is hidden");
+    write(sourcePath, join({ "<Grid>", a, c, "</Grid>" }));
+    Check(shown(2) == 2 && shown(3) == 0 && shown(4) == 3, "a deleted declaration is hidden and the next one moves up");
+    write(sourcePath, join({ "<Grid>", a, "<!--", b, c, "</Grid>", "-->" }));
+    Check(shown(2) == 2 && shown(3) == 0 && shown(4) == 0, "declarations that are now commented out are hidden");
+    write(sourcePath, join({ "<Grid>", a, b, c, "</Grid>" }));
+    Check(shown(3) == 3, "undoing the edit shows everything again");
+
+    build({ "<Grid>", a, "<!-- one -->", b, "</Grid>" }, { 2, 4 });
+    write(sourcePath, join({ "<Grid>", a, "<!-- one", b, "</Grid>", "-->" }));
+    Check(shown(2) == 2 && shown(4) == 0, "a comment whose end moved down hides what it now covers");
+    build({ "<Grid>", "<Border/>", b, "<!-- end -->", c, "</Grid>" }, { 3, 5 });
+    write(sourcePath, join({ "<Grid>", "<!--", b, "<!-- end -->", c, "</Grid>" }));
+    Check(shown(3) == 0, "an opened comment that pairs with a later end hides what it covers");
+    build({ "<Grid>", a, "<![CDATA[]]>", b, "</Grid>" }, { 2, 4 });
+    write(sourcePath, join({ "<Grid><![CDATA[", a, "<![CDATA[]]>", b, "</Grid>" }));
+    Check(shown(2) == 0, "a declaration that is now CDATA text is hidden");
+    write(sourcePath, join({ "<Grid><![CDATA[ <!-- ]]>", a, "<![CDATA[]]>", b, "</Grid>" }));
+    Check(shown(2) == 2, "a comment mark inside CDATA text opens nothing");
+
+    build({ "<Grid>", a, "</Grid>" }, { 2 });
+    write(sourcePath, "<Grid>\n\r" + a + "\n</Grid>\n");
+    Check(shown(2) == 3, "a carriage return on its own counts as a line");
+    write(sourcePath, "<Grid>\r\n" + a + "\r\n</Grid>\r\n");
+    Check(shown(2) == 2, "changing the line endings hides nothing");
+
+    // The same tag is another type once its prefix means another namespace.
+    const std::string local = "<local:TextBlock Text='L'/>";
+    build({ "<Grid xmlns:local='using:Old'>", local, a, "</Grid>" }, { 2, 3 });
+    write(sourcePath, join({ "<Grid xmlns:local='using:New'>", local, a, "</Grid>" }));
+    Check(shown(2) == 0 && shown(3) == 3, "changing a prefix's namespace hides only the declarations that use it");
+    write(sourcePath, join({ "<Grid xmlns:local='using:Old' xmlns:more='using:More'>", local, a, "</Grid>" }));
+    Check(shown(2) == 2 && shown(3) == 3, "adding a prefix hides nothing below it");
+
+    // Identical lines: the file alone can't tell which copy the running element came from.
+    build({ "<Grid>", a, a, c, "</Grid>" }, { 2, 3, 4 });
+    write(sourcePath, join({ "<Grid>", a, a, a, c, "</Grid>" }));
+    Check(shown(2) == 0 && shown(3) == 0 && shown(4) == 5, "adding a copy of a line hides every copy");
+    write(sourcePath, join({ "<Grid>", a, c, "</Grid>" }));
+    Check(shown(2) == 0 && shown(3) == 0 && shown(4) == 3, "removing one of two copies hides both");
+    build({ "<Grid>", b, c, b, "</Grid>" }, { 2, 3, 4 });
+    write(sourcePath, join({ "<Grid>", a, b, "</Grid>" }));
+    Check(shown(2) == 0 && shown(4) == 0, "the copy left after two edits is not assumed to be the last one");
+    write(sourcePath, join({ "<Grid>", b, a, "</Grid>" }));
+    Check(shown(2) == 0 && shown(4) == 0, "nor the first one");
+    build({ "<Grid>", a, a, a, c, "</Grid>" }, { 2, 3, 4, 5 });
+    write(sourcePath, join({ "<Grid>", a, a, c, "<Border/>", "</Grid>" }));
+    Check(shown(2) == 0 && shown(3) == 0 && shown(4) == 0, "a deleted copy is not shown at the line of the next one");
+    build({ "<Grid>", a, b, "  " + a, "</Grid>" }, { 2, 3 });
+    write(sourcePath, join({ "<Grid>", a, "</Grid>" }));
+    Check(shown(2) == 0, "a copy that differs only in indentation counts as a copy");
+
+    const std::string open = "<TextBlock>", close = "</TextBlock>";
+    build({ "<Grid>", open, "First", close + open, "Second", close, "</Grid>" }, { 2 });
+    write(sourcePath, join({ "<Grid>", open, "Second", close, "</Grid>" }));
+    Check(shown(2) == 0, "a copy that shares its line with another tag counts as a copy");
+    build({ "<Grid>", open, "First", close, "<TextBlock>Second</TextBlock>", "</Grid>" }, { 2 });
+    write(sourcePath, join({ "<Grid>", open, "Second", close, "</Grid>" }));
+    Check(shown(2) == 0, "a copy that was spread over more lines counts as a copy");
+
+    const std::string card = "<Card xmlns='using:App'>";
+    build({ "<Grid xmlns='using:Xaml'>", a, card, "</Card>", b, "</Grid>" }, { 2, 5 });
+    write(sourcePath, join({ "<Grid xmlns='using:Xaml'>", a, card, b, "</Card>", "</Grid>" }));
+    Check(shown(2) == 2 && shown(5) == 0, "an element moved into another default namespace is hidden, and one above the edit is not");
+
+    // Likely source also reports its parent's line, which the caller compares with the parent's own.
+    const std::string likely = "\"attribution\":\"likely\",\"evidence\":\"Compiler artifacts are missing.\",";
+    DevToolsAuthoredLocation location;
+    build({ "<Grid>", "<Border>", a, "</Border>", "</Grid>" }, { 3 }, likely, ",\"parentLine\":2,\"parentType\":\"Border\"");
+    write(sourcePath, join({ "<Grid>", "", "<Border>", a, "</Border>", "</Grid>" }));
+    shown(3, nullptr, &location);
+    Check(location.line == 4 && location.parentLine == 3, "likely source moves the parent's line too");
+    write(sourcePath, join({ "<Grid>", "<Border Padding='4'>", a, "</Border>", "</Grid>" }));
+    Check(shown(3) == 0, "likely source is hidden when its parent's line changed");
+
+    DevToolsAuthored_Init(root, 0);
+    DeleteFileW(sourcePath.c_str()); DeleteFileW((root + L"\\MainPage.xbf").c_str()); DeleteFileW(inventoryPath.c_str());
+    DeleteFileW((root + L"\\MainWindow.xaml").c_str()); RemoveDirectoryW(root.c_str());
+}
+
 int RunAuthoredTests()
 {
     std::printf("DevToolsAuthored tests -- one source read serves property values and full XAML\n");
@@ -844,6 +982,7 @@ int RunAuthoredTests()
     Test_RecordedCoordinatesOutsideCurrentDeclaration();
     Test_HashCoveredCoordinates();
     Test_UniqueAuthoredLineCountsEveryOpeningSpan();
+    Test_EditedSourceKeepsUntouchedDeclarations();
     Test_ClassDeclarationIdentity();
     Test_CanonicalContainmentAndSpellings();
     Test_SourceQualifiedAnchors();
