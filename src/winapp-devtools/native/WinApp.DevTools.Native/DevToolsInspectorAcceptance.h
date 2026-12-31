@@ -32,16 +32,31 @@ namespace DevToolsInspector
         return !typingInEditor && !pendingEdit;
     }
 
+    inline bool ParseNumber(const std::wstring& value, double* number)
+    {
+        wchar_t* end = nullptr;
+        *number = std::wcstod(value.c_str(), &end);
+        if (end == value.c_str()) return false;
+        while (*end && std::iswspace(*end)) ++end;
+        return !*end;
+    }
+
     inline bool NegativeDimension(const std::wstring& property, const std::wstring& value)
     {
         if (property != L"Width" && property != L"Height" &&
             property != L"MinWidth" && property != L"MinHeight" &&
             property != L"MaxWidth" && property != L"MaxHeight") return false;
-        wchar_t* end = nullptr;
-        const double number = std::wcstod(value.c_str(), &end);
-        if (end == value.c_str()) return false;
-        while (*end && std::iswspace(*end)) ++end;
-        return !*end && number < 0.0;
+        double number = 0.0;
+        return ParseNumber(value, &number) && number < 0.0;
+    }
+
+    // Infinity in these sizes crashes the app. WinUI refuses it or handles it everywhere else, and MaxWidth/MaxHeight need it.
+    inline bool CrashingInfinity(const std::wstring& property, const std::wstring& value)
+    {
+        if (property != L"MinWidth" && property != L"MinHeight" &&
+            property != L"ItemWidth" && property != L"ItemHeight" && property != L"OpenPaneLength") return false;
+        double number = 0.0;
+        return ParseNumber(value, &number) && std::isinf(number);
     }
 
     inline std::wstring InvalidValueMessage(const std::wstring& property, const std::wstring& type,
@@ -63,9 +78,12 @@ namespace DevToolsInspector
                 InvalidValueMessage(property, type, value, std::wstring(reason) + L" (" + hex + L")");
             return hr;
         };
-        const bool doubleType = type == L"Double" || type == L"System.Double" || type == L"Windows.Foundation.Double";
-        if (doubleType && NegativeDimension(property, value))
+        const bool numberType = type == L"Double" || type == L"System.Double" || type == L"Windows.Foundation.Double" ||
+            type == L"Single" || type == L"Windows.Foundation.Single";
+        if (numberType && NegativeDimension(property, value))
             return fail(E_INVALIDARG, L"out of range; dimensions must be nonnegative (Width/Height also accept Auto)", true);
+        if (numberType && CrashingInfinity(property, value))
+            return fail(E_INVALIDARG, L"must be a finite number of 0 or more", true);
         const HRESULT converted = convert();
         if (FAILED(converted))
             return fail(converted, L"conversion to the requested XAML type failed", converted != E_OUTOFMEMORY);

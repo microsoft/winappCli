@@ -62,6 +62,24 @@ static int RunInspectorAcceptanceSuite(bool legacyOracle)
         check(SUCCEEDED(WriteLiteral(L"Width", L"String", L"-1", [] { return S_OK; },
             [] { return S_OK; }, &error)), "M9 dimension validation does not reject unrelated string properties");
     }
+    const struct { const wchar_t* property; const wchar_t* type; const wchar_t* value; bool accepted; } infinities[] = {
+        {L"MinWidth", L"Double", L"Infinity", false}, {L"MinHeight", L"Double", L"Infinity", false},
+        {L"ItemWidth", L"Double", L"Infinity", false}, {L"ItemHeight", L"Double", L"Infinity", false},
+        {L"OpenPaneLength", L"Double", L"Infinity", false}, {L"MinWidth", L"Double", L"1e999", false},
+        {L"MinWidth", L"Single", L"Infinity", false}, {L"MinWidth", L"Double", L"1e9", true},
+        {L"ItemWidth", L"Double", L"NaN", true}, {L"MaxWidth", L"Double", L"Infinity", true},
+        {L"MaxHeight", L"Double", L"Infinity", true},
+    };
+    for (const auto& c : infinities) {
+        int mutations = 0;
+        std::wstring error;
+        const auto hr = WriteLiteral(c.property, c.type, c.value, [] { return S_OK; },
+            [&] { ++mutations; return S_OK; }, &error);
+        check(SUCCEEDED(hr) == c.accepted && mutations == (c.accepted ? 1 : 0),
+              "M9 only an infinity that crashes the app is refused before the setter");
+        check(c.accepted || error.find(L"must be a finite number of 0 or more") != std::wstring::npos,
+              "M9 refused infinity says what is allowed");
+    }
     for (const auto& value : {L"banana", L"-1", L"NotAVisibility", L"quote\" | line\n\u6771\u4eac"}) {
         const auto message = InvalidValueMessage(L"Width", L"Double", value, L"conversion failed");
         check(message.find(value) != std::wstring::npos &&
