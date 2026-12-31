@@ -117,7 +117,7 @@ internal static class RuntimeRequirementDiscovery
             requirementArchitecture,
             ReadPackageDependencies(manifest, requirementArchitecture),
             ReadSharedFrameworks(sourceRoot, requirementArchitecture),
-            ReadWindowsAppRuntimeVersion(sourceRoot) ?? windowsAppRuntimeVersion);
+            ReadPackageVersion(sourceRoot, BuildToolsService.WINAPP_SDK_RUNTIME_PACKAGE) ?? windowsAppRuntimeVersion);
 
         if (architecture is null && !requirements.IsEmpty)
         {
@@ -321,16 +321,17 @@ internal static class RuntimeRequirementDiscovery
     }
 
     /// <summary>
-    /// Reads the Windows App SDK Runtime package version restored into an unpackaged build.
+    /// Reads the version of <paramref name="packageId"/> recorded in a build output's <c>.deps.json</c>.
     /// </summary>
     /// <remarks>
     /// An unpackaged app has no PackageDependency manifest entry, but its <c>.deps.json</c> records
     /// the exact <c>Microsoft.WindowsAppSDK.Runtime</c> package. That is
     /// the authoritative key for selecting the matching Framework/DDLM/Main/Singleton inventory.
     /// </remarks>
-    private static string? ReadWindowsAppRuntimeVersion(DirectoryInfo sourceRoot)
+    internal static string? ReadPackageVersion(DirectoryInfo sourceRoot, string packageId)
     {
         string? highest = null;
+        var prefix = packageId + "/";
 
         foreach (var file in EnumerateFiles(sourceRoot, "*.deps.json"))
         {
@@ -338,7 +339,8 @@ internal static class RuntimeRequirementDiscovery
             {
                 using var stream = File.OpenRead(file);
                 using var document = JsonDocument.Parse(stream);
-                if (!document.RootElement.TryGetProperty("libraries", out var libraries) ||
+                if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                    !document.RootElement.TryGetProperty("libraries", out var libraries) ||
                     libraries.ValueKind != JsonValueKind.Object)
                 {
                     continue;
@@ -346,15 +348,15 @@ internal static class RuntimeRequirementDiscovery
 
                 foreach (var library in libraries.EnumerateObject())
                 {
-                    const string Prefix = "Microsoft.WindowsAppSDK.Runtime/";
-                    if (!library.Name.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase))
+                    if (!library.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
                     {
                         continue;
                     }
 
-                    var version = library.Name[Prefix.Length..];
-                    if (highest is null ||
-                        NuGetVersionHelper.Compare(version, highest) is > 0)
+                    // The version becomes part of a NuGet cache path, so ignore anything that isn't one.
+                    var version = library.Name[prefix.Length..];
+                    if (NuGetVersionHelper.IsPlausibleVersion(version) &&
+                        (highest is null || NuGetVersionHelper.Compare(version, highest) is > 0))
                     {
                         highest = version;
                     }

@@ -7,6 +7,7 @@ using System.Text.RegularExpressions;
 using System.Xml;
 using System.Xml.Linq;
 using WinApp.Cli.ConsoleTasks;
+using WinApp.Cli.ExecutionTargets.Orchestration;
 using WinApp.Cli.Helpers;
 using WinApp.Cli.Models;
 using WinApp.Cli.Tools;
@@ -642,6 +643,138 @@ internal partial class MsixService
     }
 
     /// <summary>
+    /// Resolves the package list for app folders packaged without a project. The Windows App SDK version
+    /// comes from the app's own <c>.deps.json</c>; everything else, and the version when the app doesn't
+    /// record one, comes from the project next to the manifest or else the one in the current directory.
+    /// A bundle passes all its folders so every slice gets the same dependency.
+    /// </summary>
+    private async Task<DotNetPackageListJson?> ResolveFolderPackageListAsync(DirectoryInfo[] appFolders, FileInfo? manifestPath, CancellationToken cancellationToken)
+    {
+        // A self-contained app doesn't need the runtime, so don't go looking for a version to add.
+        if (appFolders.Any(IsWindowsAppSdkSelfContained))
+        {
+            return await FetchDotNetPackageListAsync(cancellationToken);
+        }
+
+        // A project that arrived inside the folder being packaged may not be the user's own, so don't use it.
+        var manifestProject = manifestPath?.Directory is { } manifestDirectory
+            && !appFolders.Any(folder => PathSafety.IsUnder(manifestPath.FullName, folder.FullName))
+            && dotNetService.FindCsproj(manifestDirectory) is [var project, ..]
+            ? project
+            : null;
+        var isCurrentProject = string.Equals(
+            manifestProject?.DirectoryName,
+            Path.TrimEndingDirectorySeparator(currentDirectoryProvider.GetCurrentDirectory()),
+            StringComparison.OrdinalIgnoreCase);
+
+        // dotnet runs build steps from the project it lists, so for a project the user isn't in, only read
+        // the package list its last restore wrote.
+        var packageList = manifestProject is null || isCurrentProject
+            ? await FetchDotNetPackageListAsync(cancellationToken)
+            : ProjectAssetsFileReader.TryRead(new FileInfo(Path.Join(manifestProject.DirectoryName, "obj", "project.assets.json")));
+
+        // The app can sit in a subfolder of the package, so look below the top folder too, nearest first.
+        var foldersWithDeps = appFolders.SelectMany(folder => folder
+            .EnumerateFiles("*.deps.json", SearchOption.AllDirectories)
+            .Select(file => file.Directory!)
+            .DistinctBy(directory => directory.FullName)
+            .OrderBy(directory => directory.FullName.Length));
+        foreach (var folder in foldersWithDeps)
+        {
+            var sdkVersion = RuntimeRequirementDiscovery.ReadPackageVersion(folder, BuildToolsService.WINAPP_SDK_PACKAGE);
+            var runtimeVersion = RuntimeRequirementDiscovery.ReadPackageVersion(folder, BuildToolsService.WINAPP_SDK_RUNTIME_PACKAGE);
+            if (sdkVersion is not null || runtimeVersion is not null)
+            {
+                if (packageList is null && configService.Exists())
+                {
+                    // Without a project, winapp.yaml still lists the app's other packages.
+                    packageList = new DotNetPackageListJson([new DotNetProject([new DotNetFramework(string.Empty,
+                        [.. configService.Load().Packages.Select(p => new DotNetPackage(p.Name, p.Version, p.Version))], [])])]);
+                }
+
+                return UseWindowsAppSdkVersion(packageList, sdkVersion, runtimeVersion);
+            }
+        }
+
+        return packageList;
+    }
+
+    private static DotNetPackageListJson UseWindowsAppSdkVersion(DotNetPackageListJson? packageList, string? sdkVersion, string? runtimeVersion)
+    {
+        var projects = packageList?.Projects ?? [];
+        var listedVersion = projects
+            .SelectMany(p => p.Frameworks ?? [])
+            .SelectMany(f => (f.TopLevelPackages ?? []).Concat(f.TransitivePackages ?? []))
+            .Where(p => string.Equals(p.Id, BuildToolsService.WINAPP_SDK_PACKAGE, StringComparison.OrdinalIgnoreCase))
+            .Select(p => p.ResolvedVersion)
+            .FirstOrDefault();
+        if (packageList is not null && sdkVersion is not null && string.Equals(listedVersion, sdkVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            // Keep the project's list: it also names the runtime package, which saves a NuGet lookup.
+            return packageList with { RequireExactRuntime = true };
+        }
+
+        static List<DotNetPackage> WithoutWindowsAppSdk(List<DotNetPackage>? packages) =>
+            [.. (packages ?? []).Where(p => p.Id?.StartsWith(BuildToolsService.WINAPP_SDK_PACKAGE, StringComparison.OrdinalIgnoreCase) != true)];
+
+        List<DotNetPackage> fromApp = [];
+        if (sdkVersion is not null)
+        {
+            fromApp.Add(new DotNetPackage(BuildToolsService.WINAPP_SDK_PACKAGE, sdkVersion, sdkVersion));
+        }
+        if (runtimeVersion is not null)
+        {
+            fromApp.Add(new DotNetPackage(BuildToolsService.WINAPP_SDK_RUNTIME_PACKAGE, runtimeVersion, runtimeVersion));
+        }
+
+        var otherPackages = projects.Select(p => new DotNetProject([.. (p.Frameworks ?? []).Select(f => f with
+        {
+            TopLevelPackages = WithoutWindowsAppSdk(f.TopLevelPackages),
+            TransitivePackages = WithoutWindowsAppSdk(f.TransitivePackages),
+        })]));
+        return new DotNetPackageListJson([new DotNetProject([new DotNetFramework(string.Empty, fromApp, [])]), .. otherPackages])
+        {
+            RequireExactRuntime = true,
+        };
+    }
+
+    private static bool IsWindowsAppSdkSelfContained(DirectoryInfo appFolder) =>
+        appFolder.EnumerateFiles("Microsoft.WindowsAppRuntime.dll", SearchOption.AllDirectories).Any();
+
+    /// <summary>
+    /// Warns when an app that uses the Windows App SDK is about to be packaged without the runtime
+    /// dependency it needs, because Windows then doesn't load the runtime for it, even on PCs that have it.
+    /// </summary>
+    private async Task WarnIfRuntimeDependencyMissingAsync(DirectoryInfo[] appFolders, string manifestContent, DotNetPackageListJson? dotNetPackageList, TaskContext taskContext, CancellationToken cancellationToken)
+    {
+        var listsRuntime = AppxManifestDocument.Parse(manifestContent).GetDependenciesElement()?
+            .Elements(AppxManifestDocument.DefaultNs + "PackageDependency")
+            .Any(e => e.Attribute("Name")?.Value.StartsWith("Microsoft.WindowsAppRuntime.", StringComparison.OrdinalIgnoreCase) == true) == true;
+        if (listsRuntime || appFolders.Any(IsWindowsAppSdkSelfContained))
+        {
+            return;
+        }
+
+        const string consequence = "The app may not start.";
+        const string addItYourself = "or add the runtime as a PackageDependency in Package.appxmanifest.";
+        var packages = await GetAllUserPackagesAsync(dotNetPackageList, taskContext, cancellationToken);
+        if (packages.TryGetValue(BuildToolsService.WINAPP_SDK_PACKAGE, out var version))
+        {
+            taskContext.AddStatusMessage(
+                $"{UiSymbols.Warning} This app uses Windows App SDK {version}, but winapp couldn't look up its Windows App Runtime, " +
+                $"so the package doesn't list the runtime it needs. {consequence} " +
+                $"Connect to the internet and restore the project, {addItYourself}");
+        }
+        else if (appFolders.Any(folder => folder.EnumerateFiles("Microsoft.WindowsAppRuntime.Bootstrap.dll", SearchOption.AllDirectories).Any()))
+        {
+            taskContext.AddStatusMessage(
+                $"{UiSymbols.Warning} This app uses the Windows App SDK, but winapp couldn't tell which version, " +
+                $"so the package doesn't list the Windows App Runtime it needs. {consequence} " +
+                $"Run this from the project folder, {addItYourself}");
+        }
+    }
+
+    /// <summary>
     /// Gets the Windows App SDK dependency information from the locked winapp.yaml config and package source
     /// </summary>
     /// <returns>The dependency information, or null if not found</returns>
@@ -713,7 +846,7 @@ internal partial class MsixService
         }
 
         // Find the MSIX directory with the runtime package
-        var msixDir = windowsAppRuntimeService.FindWindowsAppSdkMsixDirectory(usedVersions, requireExactVersion);
+        var msixDir = windowsAppRuntimeService.FindWindowsAppSdkMsixDirectory(usedVersions, requireExactVersion || dotNetPackageList?.RequireExactRuntime == true);
         if (msixDir == null)
         {
             taskContext.AddDebugMessage($"{UiSymbols.Warning} Windows App SDK MSIX directory not found for dependent runtime package");

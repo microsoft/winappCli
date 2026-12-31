@@ -3,6 +3,7 @@
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NuGet.Packaging;
 using WinApp.Cli.Models;
 
 namespace WinApp.Cli.Helpers;
@@ -81,9 +82,16 @@ internal static class ProjectAssetsFileReader
                     }
 
                     var separator = libraryKey.LastIndexOf('/');
-                    if (separator > 0)
+                    if (separator <= 0)
                     {
-                        resolved[libraryKey[..separator]] = libraryKey[(separator + 1)..];
+                        continue;
+                    }
+
+                    // Both become part of a NuGet cache path, so ignore anything that isn't an id and a version.
+                    var (id, version) = (libraryKey[..separator], libraryKey[(separator + 1)..]);
+                    if (PackageIdValidator.IsValidPackageId(id) && NuGetVersionHelper.IsPlausibleVersion(version))
+                    {
+                        resolved[id] = version;
                     }
                 }
             }

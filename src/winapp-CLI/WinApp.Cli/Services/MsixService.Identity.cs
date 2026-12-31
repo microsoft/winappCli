@@ -284,7 +284,7 @@ internal partial class MsixService
             // A self-contained app carries its own Windows App SDK, so both steps are skipped.
             if (!selfContained)
             {
-                var msbuildPackageList = await ResolveDotNetPackageListAsync(projectFile, framework, noRestore, packageGraph, cancellationToken);
+                var msbuildPackageList = await ResolveDotNetPackageListAsync(projectFile, framework, noRestore, packageGraph, cancellationToken, inputDirectory, appxManifestPath);
                 await EnsureWindowsAppRuntimeInstalledAsync(msbuildPackageList, runtimeArch, taskContext, cancellationToken);
             }
 
@@ -377,7 +377,7 @@ internal partial class MsixService
         // A self-contained app carries its own Windows App SDK, so skip discovery entirely.
         var dotNetPackageList = selfContained
             ? null
-            : await ResolveDotNetPackageListAsync(projectFile, framework, noRestore, packageGraph, cancellationToken);
+            : await ResolveDotNetPackageListAsync(projectFile, framework, noRestore, packageGraph, cancellationToken, inputDirectory, appxManifestPath);
 
         // If there is a pri file named after the executable, rename it to resources.pri
         var priFilePath = Path.Combine(outputAppXDirectory.FullName, Path.GetFileNameWithoutExtension(executableMatch.Name) + ".pri");
@@ -427,6 +427,10 @@ internal partial class MsixService
             manifestContent, null, null, executableMatch.FullName,
             sparse: false, selfContained,
             dotNetPackageList, taskContext, cancellationToken);
+        if (projectFile is null && !selfContained)
+        {
+            await WarnIfRuntimeDependencyMissingAsync([inputDirectory], manifestContent, dotNetPackageList, taskContext, cancellationToken);
+        }
 
         if (uniqueIdentity is not null)
         {
@@ -1862,18 +1866,21 @@ internal partial class MsixService
 
     /// <summary>
     /// Resolves the .NET package list from an explicit project file when available (project mode),
-    /// otherwise falls back to the current-directory glob used by folder mode. When an effective
+    /// otherwise from the app folder and manifest folder mode was given, or else the project in the
+    /// current directory. When an effective
     /// <paramref name="framework"/> is supplied, the list is narrowed to that TFM so a multi-targeted
     /// project's other frameworks (which may reference a different Windows App SDK version) don't drive
     /// the runtime version resolution for the framework we actually built. <paramref name="noRestore"/>
     /// forwards <c>--no-restore</c> to <c>dotnet list package</c> so a no-restore run can't trigger an
     /// implicit restore during runtime discovery.
     /// </summary>
-    private async Task<DotNetPackageListJson?> ResolveDotNetPackageListAsync(FileInfo? projectFile, string? framework, bool noRestore, PackageGraphSource? packageGraph, CancellationToken cancellationToken)
+    private async Task<DotNetPackageListJson?> ResolveDotNetPackageListAsync(FileInfo? projectFile, string? framework, bool noRestore, PackageGraphSource? packageGraph, CancellationToken cancellationToken, DirectoryInfo? appFolder = null, FileInfo? manifestPath = null)
     {
         var packageList = projectFile is not null
             ? await dotNetService.GetPackageListAsync(projectFile, noRestore: noRestore, packageGraph: packageGraph, cancellationToken: cancellationToken)
-            : await FetchDotNetPackageListAsync(cancellationToken);
+            : appFolder is not null
+                ? await ResolveFolderPackageListAsync([appFolder], manifestPath, cancellationToken)
+                : await FetchDotNetPackageListAsync(cancellationToken);
 
         // A named project that yields no graph is worth saying out loud: the framework dependency written
         // into the manifest, and the runtime provisioned for it, are then decided without the app's real
