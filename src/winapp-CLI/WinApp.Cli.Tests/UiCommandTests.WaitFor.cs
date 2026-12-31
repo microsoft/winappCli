@@ -62,21 +62,6 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
-    public async Task WaitFor_Gone_StaleDevToolsSlug_DoesNotReportDisappearance()
-    {
-        var stale = new InvalidOperationException("The Reactor element moved; its generated slug is stale.");
-        stale.Data[Services.DevTools.DevToolsSelectorUiAutomation.DevToolsKey] = true;
-        _fakeUia.FindSingleThrow = stale;
-
-        var command = GetRequiredService<UiWaitForCommand>();
-        var exitCode = await ParseAndInvokeWithCaptureAsync(command,
-            ["border-3fad591266", "-a", "TestApp", "--gone", "--json", "--timeout", "1000"]);
-
-        Assert.AreEqual(1, exitCode);
-        Assert.IsFalse(TestAnsiConsole.Output.Contains("\"found\": false", StringComparison.Ordinal), TestAnsiConsole.Output);
-    }
-
-    [TestMethod]
     public async Task WaitFor_Gone_IncompleteDevToolsSearch_KeepsLookingUntilTheTimeout()
     {
         var incomplete = new InvalidOperationException("Not every window answered.");
@@ -103,6 +88,28 @@ public partial class UiCommandTests
             : agent.Answer("VisualTree.find", search);
         return nodes is null ? agent : agent.Answer("Reactor.describe",
             $$"""{"state":"ok","nodes":[{"handle":"42","element":"Button","name":"{{nodes}}"}],"files":[],{{flags}}}""");
+    }
+
+    /// <summary>
+    /// A keyed row that moved has a new slug, so its old slug proves nothing while a similar row is there. When nothing
+    /// of its type and name is left, the element is gone.
+    /// </summary>
+    [TestMethod]
+    [DataRow(true, 1, DisplayName = "a similar row is there")]
+    [DataRow(false, 0, DisplayName = "nothing similar is there")]
+    public async Task WaitFor_Gone_DevToolsSlug_IsGoneOnlyWhenNothingSimilarIsLeft(bool similar, int expected)
+    {
+        _fakeTargetResolver.TargetResult = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var row = similar ? """{"handle":"77","name":"","type":"Microsoft.UI.Xaml.Controls.Border","id":"5d10e2c4a7","depth":7}""" : "";
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", $$"""{"matches":[{{row}}],"truncated":false}""")
+            .Answer("VisualTree.enumerate", "[]")
+            .Answer("Reactor.describe", """{"state":"ok","nodes":[],"files":[],"truncated":false}""");
+        var command = GetRequiredService<UiWaitForCommand>();
+
+        Assert.AreEqual(expected, await ParseAndInvokeWithCaptureAsync(command,
+            ["border-3fad591266", "-a", "TestApp", "--gone", "--json", "--timeout", "1000"]));
+        Assert.AreEqual(expected == 0, TestAnsiConsole.Output.Contains("\"found\": false", StringComparison.Ordinal), TestAnsiConsole.Output);
     }
 
     [TestMethod]

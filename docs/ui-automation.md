@@ -1074,10 +1074,19 @@ winapp ui wait-for btn-submit-a1b2 --gone -a myapp --timeout 2000      # wait fo
 winapp ui wait-for lbl-status -a myapp --value "Done" --contains       # substring match instead of exact equality
 ```
 
-For keyed Microsoft.UI.Reactor rows, use `key=<row-key>` or a C# name rather than
-a generated DevTools slug. Moving a keyed row can change its slug without removing it.
-When an old slug becomes stale, `--gone` reports an error (unknown), rather than
-claiming the row disappeared. Re-run `winapp devtools inspect` for the current selector.
+In a Microsoft.UI.Reactor app with DevTools attached, wait for a keyed row to go away by its key:
+
+```bash
+winapp ui wait-for key=t2 --gone -a TaskBoard --timeout 5000             # the row is a control, such as a Button
+winapp ui wait-for "key=t2/Button" --gone -a TaskBoard --timeout 5000    # the row is a Stack or Border: name a control that is always in it
+```
+
+Don't use the selector `winapp devtools inspect` prints in brackets. It changes when the row
+moves, so while similar elements are still there, `--gone` can't tell whether the row moved or
+was removed, and it exits with an error.
+
+Without DevTools, `key=t2` is searched as plain text, so `--gone` succeeds even if the row is
+still there. See [Drive Reactor elements with `winapp ui`](guides/devtools-reactor.md#drive-reactor-elements-with-winapp-ui).
 
 ### scroll
 Scroll a container element. Find scrollable containers with `search scroll` — look for `[scroll:v]` (vertical) or `[scroll:h]` (horizontal) markers.

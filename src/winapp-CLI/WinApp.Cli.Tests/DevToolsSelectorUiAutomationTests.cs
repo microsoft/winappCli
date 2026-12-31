@@ -542,7 +542,7 @@ public class DevToolsSelectorUiAutomationTests
     }
 
     [TestMethod]
-    public async Task StaleReactorSlug_AfterKeyedRowMoves_IsUnknownInsteadOfGone()
+    public async Task StaleReactorSlug_IsUnknownForGone_ButStillNotFoundForOtherCommands()
     {
         const string movedRow = """
             {"matches":[{"handle":"77","name":"","type":"Microsoft.UI.Xaml.Controls.Border","id":"5d10e2c4a7","depth":7}],
@@ -551,17 +551,22 @@ public class DevToolsSelectorUiAutomationTests
         using var agent = new FakeDevToolsProtocolAgent()
             .Answer("VisualTree.find", movedRow)
             .Answer("Reactor.describe", """{"state":"ok","nodes":[],"files":[],"unmapped":0,"truncated":false}""");
-        var inner = Proxy((method, _) => throw new NotSupportedException(method.Name));
+        var inner = Proxy((method, _) => method.Name == nameof(IUiAutomation.FindSingleElementAsync)
+            ? Task.FromResult<UiElement?>(null)
+            : throw new NotSupportedException(method.Name));
         var bridge = new DevToolsSelectorUiAutomation(inner);
         var target = new UiTarget { ProcessId = Environment.ProcessId, WindowHandle = 0 };
+        var row = new UiSelector { Query = "border-3fad591266" };
 
-        var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
-            bridge.FindSingleElementAsync(target, new UiSelector { Query = "border-3fad591266" }, CancellationToken.None));
-
-        Assert.Contains("may have moved or been removed", failure.Message);
-        Assert.Contains("key=", failure.Message);
-        Assert.IsTrue(DevToolsSelectorUiAutomation.IsDevToolsFailure(failure),
-            "an unresolved generated slug must not let ui wait-for --gone claim the row vanished");
+        foreach (var selector in new[] { row, new UiSelector { Query = "Delete", Root = row } })
+        {
+            var failure = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() =>
+                bridge.FindUnlessGoneAsync(target, selector, CancellationToken.None));
+            Assert.StartsWith("Could not tell whether 'border-3fad591266' is gone.", failure.Message);
+            Assert.Contains("key=", failure.Message);
+            Assert.IsNull(await bridge.FindSingleElementAsync(target, selector, CancellationToken.None),
+                "ui invoke still reports element_not_found, and ui wait-for keeps polling");
+        }
     }
 
     private const string ReactorNegotiation = """{"protocolVersion":"0","reactor":{"present":true,"agent":"ok"}}""";
