@@ -1,0 +1,26 @@
+{
+  "number": 1669,
+  "title": "Report scrollable containers in ui search output",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1669",
+  "headSha": "5a3b9f3614fe91ad01b8754b9aa40ec39f0eae73",
+  "ciMode": "full",
+  "ciReason": "run 52900889816 completed/failure - CI ran but failed (approved run; review must mention the failure)",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8261039350"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `5a3b9f3` (code review plus a live before → after test on a throwaway GitHub runner), started 17:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
