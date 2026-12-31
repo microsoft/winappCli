@@ -4,7 +4,7 @@
   "author": "pcbeingused33",
   "url": "https://github.com/microsoft/winappCli/pull/1463",
   "headSha": "f416cfeb230eb5b1e59d9fc79fde917cda4b0c05",
-  "ciMode": "full",
+  "ciMode": "static",
   "ciReason": "run 52875214448 completed/action_required - CI not approved to run (action_required): code-only review",
   "open": true,
   "draft": false,
@@ -123,8 +123,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⚠️ **Not reviewed: daily limit reached.** `f416cfe` will be reviewed when the limit resets (within 24 hours).",
-  "aiLabelKey": "failed",
+  "statusShown": "🔁 **Re-checking `f416cfe`** (changes since `7f259bd`), started 02:37 UTC. This comment is replaced when it's done. A maintainer needs to approve its CI run for a live re-test.",
+  "aiLabelKey": "reviewing",
   "carry": {
     "videos": [
       {
