@@ -81,6 +81,8 @@ public sealed class EngineTests
             "Service._history is new, and objects that already exist would have it null; it takes effect when the app restarts");
         StringAssert.EndsWith((await NotesAsync("public string Title { get; set; } = \"t\";")).Single(), "starts at its default in objects created before this save", "a null string shows as empty");
         StringAssert.EndsWith((await NotesAsync("int _count = 3;")).Single(), "starts at its default in objects created before this save");
+        StringAssert.StartsWith((await NotesAsync("public object? Series { get; } public Service() { Series = new object(); }")).Single(),
+            "Service.Series is new and set in its constructor, which objects created before this save don't run again", "step 87: its chart stays empty");
         StringAssert.EndsWith((await NotesAsync("", "System.Collections.Generic.List<int> _items = new();")).Single(), "starts at its default in objects created before this save",
             "a page or control is made again");
     }

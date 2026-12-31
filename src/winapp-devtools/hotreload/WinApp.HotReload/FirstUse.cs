@@ -8,67 +8,154 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 namespace WinApp.HotReload;
 
 /// <summary>
-/// A new instance field or get-only auto-property with an initializer, on a class whose objects the app already made:
-/// .NET adds it to those objects as null, because their constructors already ran. For a small safe set, each existing
-/// object sets it up the first time it uses it instead: every read becomes <c>WinAppHotReloadFirstUse.Get(in field,
-/// () =&gt; initializer)</c> (a property's getter, for a property), which runs the initializer once when the field is
-/// still null. Objects made after the save run their constructor, so the field isn't null and the initializer runs once.
-/// The safe set: a reference type the member is never assigned outside its declaration (so null means "not set up
-/// yet"), and an initializer that only makes a .NET collection or object from constants (no app code runs, on any
-/// thread). The rewrite stays in the workspace for the rest of the session; the files on disk don't change.
+/// A new instance field or auto-property with an initializer, on a class whose objects the app already made: those
+/// objects get it with its default value, because their constructors already ran. Each existing object sets it up the
+/// first time it uses it instead. Next to the member goes a hidden marker, <c>bool WinAppHotReloadSet_x = true;</c>:
+/// objects made after the save run its initializer, and objects that existed have it false. Reads and writes go
+/// through <c>WinAppHotReloadFirstUse</c>: a read while the marker is false runs the member's initializer once; a write
+/// sets the marker, so it wins over the initializer. A plain field's other uses (+=, ++, ref, out, another object's
+/// field, an expression tree) can't be guarded and restart the app. The initializer must only make a .NET value from
+/// constants: no app code runs, on any thread. The rewrite is made again from the saved files at every save; the files
+/// on disk don't change.
 /// </summary>
 internal sealed class FirstUse
 {
     private const string Helper = "WinAppHotReloadFirstUse";
+    private const string Marker = "WinAppHotReloadSet_";
 
     internal const string HelperDocument = $$"""
         internal static class {{Helper}}
         {
-            internal static T Get<T>(in T value, global::System.Func<T> make) where T : class =>
-                value ?? global::System.Threading.Interlocked.CompareExchange(ref global::System.Runtime.CompilerServices.Unsafe.AsRef(in value), make(), null) ?? value;
+            private static readonly object s_gate = new();
+
+            internal static T Get<T>(ref bool set, ref T value, global::System.Func<T> make)
+            {
+                if (!global::System.Threading.Volatile.Read(ref set))
+                {
+                    lock (s_gate)
+                    {
+                        if (!set)
+                        {
+                            value = make();
+                            global::System.Threading.Volatile.Write(ref set, true);
+                        }
+                    }
+                }
+                return value;
+            }
+
+            internal static T Set<T>(ref bool set, ref T value, T now)
+            {
+                if (!global::System.Threading.Volatile.Read(ref set))
+                {
+                    lock (s_gate)
+                    {
+                        value = now;
+                        global::System.Threading.Volatile.Write(ref set, true);
+                        return now;
+                    }
+                }
+                return value = now;
+            }
         }
         """;
 
-    /// <summary>The members set up on first use (their display names), and their initializers.</summary>
-    private readonly Dictionary<string, string> _members = new(StringComparer.Ordinal);
+    private sealed record Member(ISymbol Symbol, SyntaxNode Declaration, string Make)
+    {
+        public string Key => Of(Symbol);
+        public string MarkerName => Marker + Symbol.Name;
+    }
 
-    /// <summary>Each file this class rewrote: the text it made, and the saved text it made it from.</summary>
-    private readonly Dictionary<string, (string Rewritten, string Saved)> _texts = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>The members whose marker the running app has, by project: their saves were applied.</summary>
+    private readonly Dictionary<ProjectId, HashSet<string>> _accepted = [];
 
-    public bool Has(string member) => _members.ContainsKey(member);
-
-    /// <summary>The saved text a document's <paramref name="current"/> text was made from, when this class rewrote it.</summary>
-    public string? Saved(string path, string current) => _texts.TryGetValue(path, out var text) && text.Rewritten == current ? text.Saved : null;
+    /// <summary>The members the last save guarded, by project: accepted once the app takes the update.</summary>
+    private Dictionary<ProjectId, HashSet<string>> _pending = [];
 
     /// <summary>
-    /// Takes the new members of this save that are in the safe set, then guards every read of every member taken this
-    /// session. Returns why the save restarts when a read can't be guarded.
+    /// The files rewritten since the app last took an update: each text made, and the saved text it was made from. The
+    /// running app's (committed) rewrite stays known until the next one replaces it.
+    /// </summary>
+    private readonly Dictionary<string, Dictionary<string, string>> _texts = new(StringComparer.OrdinalIgnoreCase);
+
+    public static bool IsMarker(ISymbol member) => member.Name.StartsWith(Marker, StringComparison.Ordinal);
+
+    /// <summary>Whether the last save set the member up on first use.</summary>
+    public bool Has(ISymbol member) => _pending.Values.Any(p => p.Contains(Of(member)));
+
+    /// <summary>The saved text a document's <paramref name="current"/> text was made from, when this class rewrote it.</summary>
+    public string? Saved(string path, string current) => _texts.GetValueOrDefault(path)?.GetValueOrDefault(current);
+
+    /// <summary>The app took the last update: its guarded members have their markers; older rewrites are no longer needed.</summary>
+    public void Accept(Solution committed)
+    {
+        foreach (var (project, members) in _pending)
+        {
+            _accepted[project] = members;
+        }
+        foreach (var (path, texts) in _texts)
+        {
+            var current = committed.Projects.SelectMany(p => p.Documents).FirstOrDefault(d => string.Equals(d.FilePath, path, StringComparison.OrdinalIgnoreCase));
+            var text = current is not null && current.TryGetText(out var t) ? t.ToString() : null;
+            foreach (var old in texts.Keys.Where(k => k != text).ToList())
+            {
+                texts.Remove(old);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Guards the members of each changed project: the new ones of this save that are in the safe set, and those the
+    /// app already has a marker for. Returns why the save restarts when a use can't be guarded.
     /// </summary>
     public async Task<(Solution Solution, string? Restart)> GuardAsync(Solution solution, Solution committed, CancellationToken cancellationToken)
     {
+        _pending = [];
         foreach (var changes in solution.GetChanges(committed).GetProjectChanges().ToList())
         {
-            var before = (await changes.OldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-            var project = solution.GetProject(changes.ProjectId)!;
-            var after = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-            var field = ((CSharpParseOptions)project.ParseOptions!).LanguageVersion >= (LanguageVersion)1400;
-            foreach (var id in changes.GetChangedDocuments().Concat(changes.GetAddedDocuments()))
+            // From the files as saved: a member, its initializer or its uses may have changed since the last rewrite.
+            foreach (var document in solution.GetProject(changes.ProjectId)!.Documents.ToList())
             {
-                var tree = (await project.GetDocument(id)!.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
-                var model = after.GetSemanticModel(tree);
-                foreach (var (member, value) in tree.GetRoot(cancellationToken).DescendantNodes().Select(n => Candidate(n, model, field, cancellationToken)).OfType<(ISymbol, ExpressionSyntax)>())
+                if (document.FilePath is { } path && (await document.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString() is var text && Saved(path, text) is { } saved)
                 {
-                    if (before.GetTypeByMetadataName(KeptMembers.MetadataName(member.ContainingType)) is { } existing && existing.GetMembers(member.Name).IsEmpty && !IsUi(existing))
+                    solution = await SavedText.ApplyAsync(solution, document.Id, saved, cancellationToken).ConfigureAwait(false);
+                }
+            }
+            var project = solution.GetProject(changes.ProjectId)!;
+            var before = (await changes.OldProject.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+            var after = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+            var accepted = _accepted.GetValueOrDefault(project.Id) ?? [];
+            var members = new List<Member>();
+            // Every changed project gets an entry: one whose members were removed no longer has them.
+            _pending[project.Id] = [];
+            foreach (var type in Types(after.Assembly.GlobalNamespace).Where(t => t.TypeKind == TypeKind.Class && !IsUi(t)))
+            {
+                var existing = before.GetTypeByMetadataName(KeptMembers.MetadataName(type));
+                foreach (var symbol in type.GetMembers().Where(m => !m.IsStatic && !m.IsImplicitlyDeclared && m is IFieldSymbol or IPropertySymbol))
+                {
+                    var known = accepted.Contains(Of(symbol));
+                    if (!known && (existing is null || !existing.GetMembers(symbol.Name).IsEmpty))
                     {
-                        _members[member.ToDisplayString()] = value.ToString();
+                        continue;
+                    }
+                    var member = Candidate(symbol, after, cancellationToken);
+                    if (member is null && known)
+                    {
+                        return (solution, $"{type.Name}.{symbol.Name}: objects that existed before it was added set it up on first use, and this change makes that " +
+                            $"impossible (an attribute, a value made by app code, or another kind of member){RoslynEngine.RestartsTheApp}");
+                    }
+                    if (member is not null && (known || member.Make != "default!"))
+                    {
+                        members.Add(member);
                     }
                 }
             }
-            if (_members.Count == 0)
+            if (members.Count == 0)
             {
                 continue;
             }
-            (solution, var restart) = await RewriteAsync(solution, changes.ProjectId, field, cancellationToken).ConfigureAwait(false);
+            _pending[project.Id] = [.. members.Select(m => m.Key)];
+            (solution, var restart) = await RewriteAsync(solution, project.Id, members, after, cancellationToken).ConfigureAwait(false);
             if (restart is not null)
             {
                 return (solution, restart);
@@ -77,29 +164,48 @@ internal sealed class FirstUse
         return (solution, null);
     }
 
-    /// <summary>A member declared by <paramref name="node"/> that may be set up on first use, with its initializer.</summary>
-    private static (ISymbol, ExpressionSyntax)? Candidate(SyntaxNode node, SemanticModel model, bool fieldKeyword, CancellationToken cancellationToken) => node switch
+    /// <summary>The member as one this class can guard, with its initializer ("default!" without one), or null.</summary>
+    private static Member? Candidate(ISymbol symbol, Compilation compilation, CancellationToken cancellationToken)
     {
-        VariableDeclaratorSyntax { Initializer.Value: var value } declarator when declarator.Parent?.Parent is FieldDeclarationSyntax { AttributeLists.Count: 0 } &&
-            model.GetDeclaredSymbol(declarator, cancellationToken) is IFieldSymbol { IsStatic: false, IsConst: false, DeclaredAccessibility: Accessibility.Private } symbol &&
-            Safe(symbol.Type, value, model, cancellationToken) => (symbol, value),
-        PropertyDeclarationSyntax { Initializer.Value: var value, AttributeLists.Count: 0, AccessorList.Accessors: [{ Keyword.ValueText: "get", Body: null, ExpressionBody: null }] } property when fieldKeyword &&
-            model.GetDeclaredSymbol(property, cancellationToken) is IPropertySymbol { IsStatic: false, IsVirtual: false, IsOverride: false, IsAbstract: false } symbol &&
-            Safe(symbol.Type, value, model, cancellationToken) => (symbol, value),
-        _ => null,
-    };
+        var syntax = symbol.DeclaringSyntaxReferences is [var reference] ? reference.GetSyntax(cancellationToken) : null;
+        var (type, value, ok) = (symbol, syntax) switch
+        {
+            (IFieldSymbol { DeclaredAccessibility: Accessibility.Private } f, VariableDeclaratorSyntax { Parent.Parent: FieldDeclarationSyntax { AttributeLists.Count: 0, Declaration.Variables.Count: 1 } } v) =>
+                (f.Type, v.Initializer?.Value, true),
+            (IPropertySymbol { IsVirtual: false, IsOverride: false, IsAbstract: false, ExplicitInterfaceImplementations.Length: 0 } p,
+                PropertyDeclarationSyntax { AttributeLists.Count: 0, AccessorList.Accessors: var accessors } d) when
+                accessors.All(a => a.Body is null && a.ExpressionBody is null && a.AttributeLists.Count == 0) &&
+                ((CSharpParseOptions)d.SyntaxTree.Options).LanguageVersion >= (LanguageVersion)1400 => (p.Type, d.Initializer?.Value, true),
+            _ => (null, null, false),
+        };
+        if (!ok || !ValueTypeIsSafe(type!))
+        {
+            return null;
+        }
+        var model = compilation.GetSemanticModel(syntax!.SyntaxTree);
+        if (value is null || value is LiteralExpressionSyntax { RawKind: (int)SyntaxKind.DefaultLiteralExpression } ||
+            model.GetConstantValue(value, cancellationToken) is { HasValue: true, Value: null })
+        {
+            return new Member(symbol, syntax, "default!");
+        }
+        return Safe(value, model, cancellationToken) && !value.ToString().Contains('\n') ? new Member(symbol, syntax, value.ToString()) : null;
+    }
 
-    /// <summary>Whether the initializer only makes a .NET object from constants: nothing of the app runs, on any thread.</summary>
-    private static bool Safe(ITypeSymbol type, ExpressionSyntax value, SemanticModel model, CancellationToken cancellationToken)
+    /// <summary>A value type whose copy (what a guarded read gives) can't be changed by mistake: a primitive, an enum, a readonly struct.</summary>
+    private static bool ValueTypeIsSafe(ITypeSymbol type) => !type.IsValueType || type.SpecialType != SpecialType.None || type.TypeKind == TypeKind.Enum ||
+        type.IsReadOnly || (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T, TypeArguments: [var inner] } && ValueTypeIsSafe(inner));
+
+    /// <summary>Whether the initializer only makes a .NET value from constants: nothing of the app runs, on any thread.</summary>
+    private static bool Safe(ExpressionSyntax value, SemanticModel model, CancellationToken cancellationToken)
     {
         bool Constant(ExpressionSyntax e) => model.GetConstantValue(e, cancellationToken).HasValue;
-        // On one line, so the rewritten file keeps the saved file's lines.
-        return type is INamedTypeSymbol { TypeKind: TypeKind.Class, SpecialType: not SpecialType.System_String } && FromDotNet(type) && !value.ToString().Contains('\n') && value switch
+        return Constant(value) || value switch
         {
             BaseObjectCreationExpressionSyntax creation => FromDotNet(model.GetTypeInfo(creation, cancellationToken).Type) &&
                 (creation.ArgumentList?.Arguments.All(a => a.RefKindKeyword.IsKind(SyntaxKind.None) && Constant(a.Expression)) ?? true) &&
                 (creation.Initializer is null || (creation.Initializer.IsKind(SyntaxKind.CollectionInitializerExpression) && creation.Initializer.Expressions.All(Constant))),
-            CollectionExpressionSyntax collection => collection.Elements.All(e => e is ExpressionElementSyntax element && Constant(element.Expression)),
+            CollectionExpressionSyntax collection => FromDotNet(model.GetTypeInfo(collection, cancellationToken).ConvertedType) &&
+                collection.Elements.All(e => e is ExpressionElementSyntax element && Constant(element.Expression)),
             _ => false,
         };
     }
@@ -110,115 +216,120 @@ internal sealed class FirstUse
 
     private static bool IsUi(INamedTypeSymbol? type) => type is not null && (type.ToDisplayString() is "Microsoft.UI.Xaml.Controls.Page" or "Microsoft.UI.Xaml.Controls.UserControl" || IsUi(type.BaseType));
 
-    /// <summary>Guards the reads of the project's first-use members, then checks that no read is left unguarded.</summary>
-    private async Task<(Solution, string?)> RewriteAsync(Solution solution, ProjectId projectId, bool fieldKeyword, CancellationToken cancellationToken)
+    private static IEnumerable<INamedTypeSymbol> Types(INamespaceSymbol ns) =>
+        ns.GetNamespaceMembers().SelectMany(Types).Concat(ns.GetTypeMembers().SelectMany(Nested));
+
+    private static IEnumerable<INamedTypeSymbol> Nested(INamedTypeSymbol type) => type.GetTypeMembers().SelectMany(Nested).Prepend(type);
+
+    private static string Of(ISymbol member) => $"{KeptMembers.MetadataName(member.ContainingType)}.{member.Name}";
+
+    /// <summary>Adds the markers, guards the accessors and the uses of the fields, then checks that nothing is left unguarded.</summary>
+    private async Task<(Solution, string?)> RewriteAsync(Solution solution, ProjectId projectId, List<Member> members, Compilation saved, CancellationToken cancellationToken)
     {
+        var byKey = members.ToDictionary(m => m.Key);
         var project = solution.GetProject(projectId)!;
         var compilation = (await project.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        var names = _members.Keys.Select(k => k[(k.LastIndexOf('.') + 1)..]).ToHashSet(StringComparer.Ordinal);
         foreach (var document in project.Documents.ToList())
         {
             var tree = (await document.GetSyntaxTreeAsync(cancellationToken).ConfigureAwait(false))!;
             var root = tree.GetRoot(cancellationToken);
             var model = compilation.GetSemanticModel(tree);
-            var reads = root.DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => names.Contains(n.Identifier.ValueText))
-                .Select(n => (Node: n, Symbol: model.GetSymbolInfo(n, cancellationToken).Symbol))
-                .Where(r => r.Symbol is IFieldSymbol && _members.ContainsKey(r.Symbol.ToDisplayString()) &&
-                    // Another object's field ("other._items") isn't guarded: the check below restarts for it.
-                    !(r.Node.Parent is MemberAccessExpressionSyntax { Expression: not ThisExpressionSyntax } other && other.Name == r.Node) && r.Node.Parent is not MemberBindingExpressionSyntax)
-                .Select(r => r.Node.Parent is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } access && access.Name == r.Node ? (ExpressionSyntax)access : r.Node)
-                .Where(e => !Guarded(e) && !InNameOf(e) && IsRead(e) && !InExpressionTree(e, model, cancellationToken)).ToList();
-            var getters = root.DescendantNodes().OfType<PropertyDeclarationSyntax>()
-                .Where(p => names.Contains(p.Identifier.ValueText) && p.AccessorList?.Accessors is [{ Body: null, ExpressionBody: null }] &&
-                    model.GetDeclaredSymbol(p, cancellationToken) is { } symbol && _members.ContainsKey(symbol.ToDisplayString())).ToList();
-            if (reads.Count == 0 && getters.Count == 0)
+            Member? Of(SyntaxNode node) => model.GetSymbolInfo(node, cancellationToken).Symbol is IFieldSymbol f && byKey.TryGetValue(FirstUse.Of(f), out var m) ? m : null;
+            var uses = root.DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => members.Any(m => m.Symbol.Name == n.Identifier.ValueText) && Of(n) is not null)
+                .Select(n => n.Parent is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } access && access.Name == n ? (ExpressionSyntax)access : n)
+                // Another object's field ("other._x", "other?._x") isn't guarded: it restarts below.
+                .Where(e => e is MemberAccessExpressionSyntax || !(e.Parent is MemberAccessExpressionSyntax other && other.Name == e) && e.Parent is not MemberBindingExpressionSyntax)
+                .Where(e => !InNameOf(e) && !InConstructor(e) && !InExpressionTree(e, model, cancellationToken)).ToList();
+            var reads = uses.Where(IsRead).ToList();
+            var writes = uses.Select(e => e.Parent).OfType<AssignmentExpressionSyntax>().Where(a => a.IsKind(SyntaxKind.SimpleAssignmentExpression) && uses.Contains(a.Left)).ToList();
+            var declared = members.Where(m => m.Declaration.SyntaxTree == tree).ToList();
+            var properties = declared.Select(m => m.Declaration).OfType<PropertyDeclarationSyntax>().SelectMany(p => p.AccessorList!.Accessors).ToList();
+            var ends = declared.Select(m => m.Declaration is VariableDeclaratorSyntax v ? v.Parent!.Parent! : m.Declaration).ToList();
+            if (reads.Count + writes.Count + ends.Count == 0)
             {
                 continue;
             }
-            var saved = (await document.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
-            root = root.ReplaceNodes(reads.Cast<SyntaxNode>().Concat(getters), (original, _) => original switch
+            var savedText = (await document.GetTextAsync(cancellationToken).ConfigureAwait(false)).ToString();
+            root = root.ReplaceNodes(reads.Concat<SyntaxNode>(writes).Concat(properties).Concat(ends), (original, rewritten) => original switch
             {
-                PropertyDeclarationSyntax p => p.WithAccessorList(p.AccessorList!.WithAccessors([SyntaxFactory.AccessorDeclaration(SyntaxKind.GetAccessorDeclaration)
-                    .WithExpressionBody(SyntaxFactory.ArrowExpressionClause(Guard(SyntaxFactory.ParseExpression("field"), Initializer(model.GetDeclaredSymbol(p, cancellationToken)!))))
-                    .WithSemicolonToken(SyntaxFactory.Token(SyntaxKind.SemicolonToken)).NormalizeWhitespace().WithLeadingTrivia(SyntaxFactory.Space).WithTrailingTrivia(SyntaxFactory.Space)])),
-                ExpressionSyntax e => Guard(e.WithoutTrivia(), Initializer(model.GetSymbolInfo(e, cancellationToken).Symbol!)).WithTriviaFrom(e),
-                _ => original,
+                AssignmentExpressionSyntax a => Wrap(a, Call("Set", Of(a.Left)!, $"this.{Of(a.Left)!.Symbol.Name}", ((AssignmentExpressionSyntax)rewritten).Right.ToString())),
+                ExpressionSyntax e => Wrap(e, Call("Get", Of(e)!, $"this.{Of(e)!.Symbol.Name}", null)),
+                AccessorDeclarationSyntax a => a.WithExpressionBody(SyntaxFactory.ArrowExpressionClause(Call(a.Keyword.ValueText == "get" ? "Get" : "Set",
+                    byKey[FirstUse.Of(model.GetDeclaredSymbol((PropertyDeclarationSyntax)original.Parent!.Parent!, cancellationToken)!)], "field", a.Keyword.ValueText == "get" ? null : "value"))
+                    .WithLeadingTrivia(SyntaxFactory.Space)).WithSemicolonToken(a.SemicolonToken),
+                // The marker goes on the member's last line, after it: the file keeps its lines.
+                // (In a comment first, which the text below turns into code.)
+                MemberDeclarationSyntax m => rewritten.WithTrailingTrivia(rewritten.GetTrailingTrivia().Insert(0, SyntaxFactory.Comment(
+                    $"/*{Helper} private bool {Marker}{(m is PropertyDeclarationSyntax p ? p.Identifier : ((FieldDeclarationSyntax)m).Declaration.Variables[0].Identifier).ValueText} = true; {Helper}*/"))),
+                _ => rewritten,
             });
-            var rewritten = root.ToFullString();
-            _texts[document.FilePath!] = (rewritten, Saved(document.FilePath!, saved) ?? saved);
-            solution = await SavedText.ApplyAsync(solution, document.Id, rewritten, cancellationToken).ConfigureAwait(false);
+            var rewrittenText = root.ToFullString().Replace($"/*{Helper} ", " ").Replace($" {Helper}*/", "");
+            (_texts.TryGetValue(document.FilePath!, out var texts) ? texts : _texts[document.FilePath!] = [])[rewrittenText] = savedText;
+            solution = await SavedText.ApplyAsync(solution, document.Id, rewrittenText, cancellationToken).ConfigureAwait(false);
         }
         if (!solution.GetProject(projectId)!.Documents.Any(d => d.Name == Helper + ".cs"))
         {
             var obj = Path.Combine(Path.GetDirectoryName(project.FilePath)!, "obj", Helper + ".cs");
             solution = solution.AddDocument(DocumentId.CreateNewId(projectId), Helper + ".cs", SavedText.From(HelperDocument), filePath: obj);
         }
-        // Any read left (a write, ref or out, another object's field, code a source generator writes) would see null.
-        compilation = (await solution.GetProject(projectId)!.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
-        foreach (var tree in compilation.SyntaxTrees)
+        return (solution, await LeftAsync(solution, projectId, byKey, saved, cancellationToken).ConfigureAwait(false));
+    }
+
+    /// <summary>
+    /// Why the save restarts: a use of a guarded field that isn't guarded, or an error the rewrite made (one the saved
+    /// files don't have: the developer's own errors are reported as errors).
+    /// </summary>
+    private static async Task<string?> LeftAsync(Solution solution, ProjectId projectId, Dictionary<string, Member> byKey, Compilation saved, CancellationToken cancellationToken)
+    {
+        var compilation = (await solution.GetProject(projectId)!.GetCompilationAsync(cancellationToken).ConfigureAwait(false))!;
+        var names = byKey.Values.Select(m => m.Symbol.Name).ToList();
+        foreach (var tree in compilation.SyntaxTrees.Where(t => names.Any(t.ToString().Contains)))
         {
             var model = compilation.GetSemanticModel(tree);
-            // A property assigned in a constructor ("Items = null") could hold null as its value.
-            var left = tree.GetRoot(cancellationToken).DescendantNodes().OfType<IdentifierNameSyntax>().Where(n => names.Contains(n.Identifier.ValueText))
-                .FirstOrDefault(n => model.GetSymbolInfo(n, cancellationToken).Symbol is { } s && _members.ContainsKey(s.ToDisplayString()) && !InNameOf(n) && s switch
-                {
-                    IFieldSymbol => n.Parent is not VariableDeclaratorSyntax && !Guarded(n.Parent is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } a ? a : n),
-                    _ => !IsRead(n.Parent is MemberAccessExpressionSyntax { Expression: ThisExpressionSyntax } p && p.Name == n ? p : n),
-                });
-            // An error on a line the rewrite changed is the rewrite's, not the developer's.
-            var changed = _texts.TryGetValue(tree.FilePath, out var text) && text.Rewritten == tree.ToString() ? ChangedLines(text.Saved, text.Rewritten) : [];
-            var broken = model.GetDiagnostics(cancellationToken: cancellationToken).FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error &&
-                changed.Contains(d.Location.GetLineSpan().StartLinePosition.Line));
-            if (broken is not null && await SavedHasErrorAsync(solution, tree, broken.Location.GetLineSpan().StartLinePosition.Line, cancellationToken).ConfigureAwait(false))
-            {
-                broken = null;
-            }
+            var left = tree.GetRoot(cancellationToken).DescendantNodes().OfType<IdentifierNameSyntax>()
+                .FirstOrDefault(n => model.GetSymbolInfo(n, cancellationToken).Symbol is IFieldSymbol f && byKey.ContainsKey(Of(f)) &&
+                    !InNameOf(n) && !InConstructor(n) && !Guarded(n));
+            var before = saved.SyntaxTrees.FirstOrDefault(t => string.Equals(t.FilePath, tree.FilePath, StringComparison.OrdinalIgnoreCase)) is { } savedTree
+                ? saved.GetSemanticModel(savedTree).GetDiagnostics(cancellationToken: cancellationToken).Select(Where).ToHashSet() : [];
+            var broken = model.GetDiagnostics(cancellationToken: cancellationToken).FirstOrDefault(d => d.Severity == DiagnosticSeverity.Error && !before.Contains(Where(d)));
             if ((left ?? (SyntaxNode?)broken?.Location.SourceTree?.GetRoot(cancellationToken).FindNode(broken.Location.SourceSpan)) is { } node)
             {
                 var symbol = left is not null ? model.GetSymbolInfo(left, cancellationToken).Symbol! : null;
                 var span = node.GetLocation().GetLineSpan();
-                return (solution, $"{symbol?.ContainingType.Name}.{symbol?.Name ?? "a new member"} is new, and objects that already exist would have it null; " +
-                    $"{Path.GetFileName(span.Path)}({span.StartLinePosition.Line + 1}) uses it in a way hot reload can't set up on first use; it takes effect when the app restarts");
+                return $"{symbol?.ContainingType.Name}.{symbol?.Name ?? "a new member"} is new, and objects that already exist don't have its value; " +
+                    $"{Path.GetFileName(span.Path)}({span.StartLinePosition.Line + 1}) uses it in a way hot reload can't set up on first use{RoslynEngine.RestartsTheApp}";
             }
         }
-        return (solution, null);
+        return null;
     }
 
-    private string Initializer(ISymbol member) => _members[member.ToDisplayString()];
+    /// <summary>A guarded use: <c>WinAppHotReloadFirstUse.Get(ref this.marker, ref Unsafe.AsRef(in this.member), ...)</c>.</summary>
+    private static ExpressionSyntax Call(string method, Member member, string target, string? value) => SyntaxFactory.ParseExpression(
+        $"global::{Helper}.{method}(ref this.{member.MarkerName}, ref global::System.Runtime.CompilerServices.Unsafe.AsRef(in {target}), " +
+        (value ?? $"static () => {member.Make}") + ")");
 
-    /// <summary>Whether the saved file (without the rewrite) has an error on that line too: then it's the developer's.</summary>
-    private async Task<bool> SavedHasErrorAsync(Solution solution, SyntaxTree tree, int line, CancellationToken cancellationToken)
-    {
-        var document = solution.GetDocumentId(tree)!;
-        var saved = solution.WithDocumentText(document, SavedText.From(_texts[tree.FilePath].Saved));
-        var model = await saved.GetDocument(document)!.GetSemanticModelAsync(cancellationToken).ConfigureAwait(false);
-        return model!.GetDiagnostics(cancellationToken: cancellationToken).Any(d => d.Severity == DiagnosticSeverity.Error && d.Location.GetLineSpan().StartLinePosition.Line == line);
-    }
+    /// <summary>The guard in place of <paramref name="original"/>: in parentheses in an interpolated string, where "global::" would start a format.</summary>
+    private static ExpressionSyntax Wrap(SyntaxNode original, ExpressionSyntax call) =>
+        (original.Ancestors().Any(a => a is InterpolationSyntax) ? SyntaxFactory.ParenthesizedExpression(call) : call).WithTriviaFrom(original);
+
+
+    private static bool IsGuard(SyntaxNode node) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Get" or "Set", Expression: var helper } } &&
+        helper.ToString().EndsWith(Helper, StringComparison.Ordinal);
+
+    /// <summary>The member a guard reads or writes (its second argument), not something in the value it writes.</summary>
+    private static bool Guarded(SyntaxNode node) => node.Ancestors().OfType<ArgumentSyntax>().FirstOrDefault(a => a.Parent?.Parent is { } call && IsGuard(call)) is { } argument &&
+        ((ArgumentListSyntax)argument.Parent!).Arguments.IndexOf(argument) == 1;
+
+    private static bool InNameOf(SyntaxNode node) => node.Ancestors().OfType<InvocationExpressionSyntax>().Any(i => i.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" });
+
+    /// <summary>In a constructor of its class: it runs only for objects made after the save, whose marker is set.</summary>
+    private static bool InConstructor(SyntaxNode node) => node.Ancestors().OfType<ConstructorDeclarationSyntax>().Any(c => !c.Modifiers.Any(SyntaxKind.StaticKeyword));
 
     /// <summary>Inside a lambda that becomes an expression tree: a library reading the tree would see the guard.</summary>
     private static bool InExpressionTree(SyntaxNode node, SemanticModel model, CancellationToken cancellationToken) =>
         node.Ancestors().OfType<LambdaExpressionSyntax>().Any(l => model.GetTypeInfo(l, cancellationToken).ConvertedType?.Name == "Expression");
 
-    private static HashSet<int> ChangedLines(string saved, string rewritten)
-    {
-        var before = saved.Split('\n');
-        return [.. rewritten.Split('\n').Select((line, i) => (line, i)).Where(l => l.i >= before.Length || before[l.i] != l.line).Select(l => l.i)];
-    }
-
-    private static ExpressionSyntax Guard(ExpressionSyntax read, string initializer) =>
-        // In parentheses: inside an interpolated string, "global::" would start a format.
-        SyntaxFactory.ParseExpression($"(global::{Helper}.Get(in {read}, () => {initializer}))");
-
-    private static bool IsGuard(SyntaxNode node) => node is InvocationExpressionSyntax { Expression: MemberAccessExpressionSyntax { Name.Identifier.ValueText: "Get", Expression: var helper } } &&
-        helper.ToString().EndsWith(Helper, StringComparison.Ordinal);
-
-    /// <summary>Already the first argument of a guard.</summary>
-    private static bool Guarded(ExpressionSyntax read) => read.Parent is ArgumentSyntax { Parent: ArgumentListSyntax { Parent: var call } list } argument &&
-        list.Arguments.IndexOf(argument) == 0 && IsGuard(call!);
-
-    private static bool InNameOf(SyntaxNode node) => node.Ancestors().OfType<InvocationExpressionSyntax>().Any(i => i.Expression is IdentifierNameSyntax { Identifier.ValueText: "nameof" });
-
-    /// <summary>A plain read: not assigned, not passed by ref or out, not incremented, not its address.</summary>
+    /// <summary>A plain read: not assigned, not passed by ref, out or in, not incremented, not its address.</summary>
     private static bool IsRead(ExpressionSyntax read) => read.Parent switch
     {
         AssignmentExpressionSyntax assignment => assignment.Right == read,
@@ -228,4 +339,7 @@ internal sealed class FirstUse
         RefExpressionSyntax => false,
         _ => true,
     };
+
+    /// <summary>An error by its line and ID: the rewrite keeps the lines, and moves columns.</summary>
+    private static (int, string) Where(Diagnostic d) => (d.Location.GetLineSpan().StartLinePosition.Line, d.Id);
 }

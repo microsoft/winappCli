@@ -32,6 +32,16 @@
       "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "picks 1" } ]
     },
     {
+      "id": "fu-bound", "row": 28, "title": "ProcessPulse step 80's shape: a new queue bounded by a new settable int property = 3",
+      "edits": [
+        { "file": "App/Models.cs", "op": "replace", "find": "    private void Raise(", "text": "    private readonly System.Collections.Generic.Queue<int> _recent = new();\n    public int MaxRecent { get; set; } = 3;\n    public string Remember(int n) { lock (_recent) { _recent.Enqueue(n); while (_recent.Count > MaxRecent) _recent.Dequeue(); return $\"recent {_recent.Count} of {MaxRecent}\"; } }\n\n    private void Raise(" },
+        { "file": "App/ContactsPage.xaml.cs", "op": "replace", "find": "        CountText.Text = $\"picks {Vm.Picks.Count}\";", "text": "        CountText.Text = Vm.Remember(_clicks);" }
+      ],
+      "expect": { "v1": "live+note", "reason": "MaxRecent is new: objects that already exist set it up the first time they use it", "today": "?" },
+      "checks": [ { "assert": "invoke", "target": "CountButton" }, { "assert": "invoke", "target": "CountButton" }, { "assert": "invoke", "target": "CountButton" }, { "assert": "invoke", "target": "CountButton" }, { "assert": "text-equals", "target": "CountText", "value": "recent 3 of 3" } ],
+      "note": "Before: \"_recent ... would have it null\" (restart needed); without the marker MaxRecent would be 0 and the queue always empty"
+    },
+    {
       "id": "fu-app-type", "row": 28, "title": "A new field made by the app's own constructor still needs a restart",
       "edits": [
         { "file": "App/Models.cs", "op": "replace", "find": "    private string _title = \"Team\";", "text": "    private string _title = \"Team\";\n    private readonly Contact _pinned = new();" },

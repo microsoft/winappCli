@@ -25,7 +25,7 @@ internal sealed class RoslynEngine : ICSharpEngine
     // CoreCLR can't add an explicit interface implementation to a loaded type, so it doesn't advertise this. A type
     // that is new in the update (an iterator's state machine) takes one fine, so it is offered on a retry.
     private const string ExplicitInterfaceCapability = "AddExplicitInterfaceImplementation";
-    private const string RestartsTheApp = "; it takes effect when the app restarts";
+    internal const string RestartsTheApp = "; it takes effect when the app restarts";
 
     private readonly ProjectGraph _graph;
     private readonly AgentClient _agent;
@@ -349,6 +349,7 @@ internal sealed class RoslynEngine : ICSharpEngine
         }
         _api.Commit();
         _committed = _solution;
+        _firstUse.Accept(_committed);
         return new CSharpResult(CSharpOutcome.Applied, notes.Count > 0 ? string.Join(Environment.NewLine, notes) : null, response.UpdatedTypes);
     }
 
@@ -635,7 +636,7 @@ internal sealed class RoslynEngine : ICSharpEngine
                 {
                     continue;
                 }
-                foreach (var member in symbol.GetMembers().Where(m => m is IFieldSymbol { IsConst: false, IsImplicitlyDeclared: false } or IPropertySymbol))
+                foreach (var member in symbol.GetMembers().Where(m => m is IFieldSymbol { IsConst: false, IsImplicitlyDeclared: false } or IPropertySymbol && !FirstUse.IsMarker(m)))
                 {
                     // A new field or auto-property, or an existing one whose initializer changed: objects that exist don't run it.
                     var old = existing.GetMembers(member.Name).FirstOrDefault(m => m.Kind == member.Kind);
@@ -645,7 +646,7 @@ internal sealed class RoslynEngine : ICSharpEngine
                         // A new object-typed member is null in a service or view model the app already made, and code reading it
                         // then crashes the app (T1-002). A page or UserControl on screen is made again; a null string shows as empty.
                         var memberType = (member as IFieldSymbol)?.Type ?? ((IPropertySymbol)member).Type;
-                        notes.Add(old is null && _firstUse.Has(member.ToDisplayString())
+                        notes.Add(old is null && _firstUse.Has(member)
                             ? $"{symbol.Name}.{member.Name} is new: objects that already exist set it up the first time they use it"
                             : old is null && !member.IsStatic && memberType is { IsReferenceType: true, SpecialType: not SpecialType.System_String } &&
                             initializer is not ("null" or "null!" or "default" or "default!") && !IsUi(symbol)
@@ -661,8 +662,16 @@ internal sealed class RoslynEngine : ICSharpEngine
                 foreach (var constructor in oldType is null ? [] : type.Members.OfType<Microsoft.CodeAnalysis.CSharp.Syntax.ConstructorDeclarationSyntax>()
                     .Where(c => !oldConstructors.Any(o => Microsoft.CodeAnalysis.CSharp.SyntaxFactory.AreEquivalent(o, c))))
                 {
+                    // Members this save adds and only the constructor sets (a chart's series): name them, they stay empty.
+                    var unset = constructor.DescendantNodes().OfType<Microsoft.CodeAnalysis.CSharp.Syntax.AssignmentExpressionSyntax>()
+                        .Select(a => model.GetSymbolInfo(a.Left, cancellationToken).Symbol)
+                        .Where(m => m is IFieldSymbol or IPropertySymbol && SymbolEqualityComparer.Default.Equals(m.ContainingType, symbol) && existing.GetMembers(m.Name).IsEmpty)
+                        .Select(m => m!.Name).Distinct().ToList();
                     notes.Add(constructor.Modifiers.Any(m => m.ValueText == "static")
                         ? $"{symbol.Name}'s static constructor changed: it already ran, and runs again when the app restarts"
+                        : unset.Count > 0
+                        ? $"{symbol.Name}.{string.Join($", {symbol.Name}.", unset)} {(unset.Count == 1 ? "is" : "are")} new and set in its constructor, which objects created " +
+                          "before this save don't run again: there, and in what shows them, they stay empty until the app restarts (press R or Ctrl+R)"
                         : $"{symbol.Name}'s constructor changed: objects created before this save don't run it again");
                 }
                 // A constructor whose parameters changed is deleted from the running app, but a DI container's cached factory still calls it.
