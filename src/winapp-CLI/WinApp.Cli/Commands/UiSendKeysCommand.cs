@@ -534,7 +534,7 @@ internal class UiSendKeysCommand : Command, IShortDescription, IHelpExamples
             {
                 return (await uiAutomation.GetFocusedElementAsync(uiTarget, cancellationToken))?.Selector;
             }
-            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException)
+            catch (Exception ex) when (ex is System.Runtime.InteropServices.COMException or InvalidOperationException or UnauthorizedAccessException)
             {
                 logger.LogDebug("Could not read the focused control: {Message}", ex.Message);
                 return null;

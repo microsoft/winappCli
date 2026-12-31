@@ -221,6 +221,16 @@ public class FocusedElementTests
         Assert.AreEqual(expected, _service.IsFocusWithin(Target(false), element, CancellationToken.None));
     }
 
+    [TestMethod]
+    public void IsFocusWithin_FocusAccessDenied_ReportsUnknown()
+    {
+        UiAutomationService.s_getElementProcessId = _ => TargetPid;
+        UiAutomationService.s_getFocusedElement = _ => throw new UnauthorizedAccessException();
+        var element = new UiElement { Id = "e0", Type = "Edit", WindowHandle = TargetHwnd, Context = new UiElementContext(Proxy<IUIAutomationElement>((_, _) => null)) };
+
+        Assert.IsNull(_service.IsFocusWithin(Target(false), element, CancellationToken.None));
+    }
+
     private static UiTarget Target(bool explicitWindow) => new()
     {
         ProcessId = TargetPid,

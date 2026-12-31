@@ -1179,7 +1179,7 @@ internal sealed partial class UiAutomationService : IUiAutomation
                 ? false
                 : null;
         }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException)
+        catch (Exception ex) when (ex is COMException or InvalidOperationException or UnauthorizedAccessException)
         {
             _logger.LogDebug("Could not read keyboard focus: {Message}", ex.Message);
             return null;

@@ -595,6 +595,7 @@ public partial class UiCommandTests
         // On a locked PC, focus reads as being on the lock screen, but apps still accept posted keys.
         ArrangeTargetWithFocusOn(0x789);
         _fakeUia.FocusWithinResult = () => null;
+        _fakeUia.GetFocusedThrow = new UnauthorizedAccessException();
 
         var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
             ["text=hi", "-a", "TestApp", "--target", "MainBox"]);
