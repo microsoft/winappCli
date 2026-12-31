@@ -5,7 +5,7 @@
   "url": "https://github.com/microsoft/winappCli/pull/1478",
   "headSha": "dedc92419eb214fc275d28ed172ba3f9d0f45850",
   "ciMode": "full",
-  "ciReason": "run 52873239251 in_progress - CI not finished",
+  "ciReason": "run 52873239251 completed/success - CI green",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -109,8 +109,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **New push `dedc924`:** waiting for CI, then a quick re-check.",
-  "aiLabelKey": "waiting",
+  "statusShown": "⚠️ **Not reviewed: daily limit reached.** `dedc924` will be reviewed when the limit resets (within 24 hours).",
+  "aiLabelKey": "failed",
   "carry": {
     "tested": [
       {
@@ -134,5 +134,6 @@
       }
     ]
   },
-  "statusNote": null
+  "statusNote": null,
+  "cappedSha": "dedc92419eb214fc275d28ed172ba3f9d0f45850"
 }
