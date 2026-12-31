@@ -3,9 +3,9 @@
   "title": "Let ui focus work from the background, and refuse clicks that would hit another window",
   "author": "nmetulev",
   "url": "https://github.com/microsoft/winappCli/pull/1648",
-  "headSha": "6dd7fceb920b1737f819f8e37438daea38f1ff99",
+  "headSha": "c7cf755b6b1e2595d67d4fb2e1665e5ad2f70327",
   "ciMode": "full",
-  "ciReason": "run 52829696536 completed/success - CI green",
+  "ciReason": "run 52869917446 in_progress - CI not finished",
   "open": true,
   "draft": false,
   "noticedAt": null,
@@ -68,8 +68,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "",
-  "aiLabelKey": "approve",
+  "statusShown": "⏳ **New push `c7cf755`:** waiting for CI, then a quick re-check.",
+  "aiLabelKey": "waiting",
   "carry": {
     "videos": [
       {
