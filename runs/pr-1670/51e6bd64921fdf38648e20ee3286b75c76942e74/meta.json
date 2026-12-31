@@ -1,0 +1,139 @@
+{
+  "verdict": "No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "findings": [
+    {
+      "id": "F1",
+      "title": "When both attempts fail, the hint suggests --property WindowsPackageType=None, which doesn't apply to folder-mode run, create-debug-identity or runtime installs",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/51e6bd64921fdf38648e20ee3286b75c76942e74/src/winapp-CLI/WinApp.Cli/Services/PackageRegistrationService.cs#L656-L663",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        1,
+        2
+      ],
+      "record_n": 1.0
+    },
+    {
+      "id": "F2",
+      "title": "The PowerShell retry starts its own process instead of using IProcessRunner",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/51e6bd64921fdf38648e20ee3286b75c76942e74/src/winapp-CLI/WinApp.Cli/Services/PackageRegistrationService.cs#L893-L995",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "found_in_runs": [
+        2
+      ],
+      "record_n": 2.0
+    }
+  ],
+  "dropped_in_gut_check": [
+    "InstallPackageAsync non-0x80073D19 error handling rewritten + inert includeLayoutMaxPathHint flag (low; tidier alternative, no user harm; wrapping is arguably an improvement for MsixService.Identity.cs:920)",
+    "Fallback hand-rolls process launch instead of IProcessRunner (low; tidier alternative; GPT disputed)"
+  ],
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "claude_alternative_solution": "claude-opus-5.5",
+    "claude_necessity": "claude-opus-5.5",
+    "claude_surfaces": "claude-opus-5.5",
+    "gpt_round1": "gpt-6.2-sol",
+    "gemini_round1": "gemini-4-neon",
+    "gpt_cross": "gpt-6.2-sol",
+    "gemini_cross": "gemini-4-neon",
+    "claude_cross": "skipped (Claude raised every finding; nothing to check)"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces skipped: no docs, samples or packaging changed)",
+  "subagents_launched": 8,
+  "live_test": "done",
+  "reason": "Portable exe and MSIX tested on main and PR. The MSIX alias hits 0x80073D19 on this runner, which reproduces the bug on main and shows the fix on the PR.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 42.3,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Portable exe on main: winapp run app1 --no-launch registers, winapp unregister app1 removes (normal logon; no 0x80073D19)"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 39.7,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "Portable exe on PR: same steps, same output (no regression; fallback not triggered)"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 38.2,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "MSIX alias on main: winapp run app1 --no-launch fails with 0x80073D19 'a user was logged off'; unregister finds nothing"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 38.7,
+      "strip_check": "pass",
+      "key_moment": 12,
+      "what": "MSIX alias on PR: same steps; registers via the Add-AppxPackage fallback and unregisters via Remove-AppxPackage"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 8,
+    "live_test": 12,
+    "writing": 6
+  },
+  "problems_hit": [
+    "First exec call timed out (MCP request timeout); retry succeeded",
+    "Sub-agents could not read the saved full-diff temp file and read the head source files instead",
+    "First render_evidence failed on an OCR regex ('registered .AUMID'); fixed to 'we registered'",
+    "Clip openings briefly show the previous side's terminal window closing"
+  ],
+  "assumptions": [
+    "The portable exe run by the side user did not hit 0x80073D19, but the MSIX alias did; treated the MSIX lane as the live repro of #1489's error path",
+    "A real runas/Start-Process -Credential session could not be created (no other user's password); recorded as not tested",
+    "F1 is medium severity (needs both PackageManager and PowerShell to fail), so it stays minor even though it was reproduced live and confirmed by GPT and Gemini"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 2,
+    "findings_both": 1,
+    "findings_only_r1": 0,
+    "findings_only_r2": 1,
+    "evidence_from": 1,
+    "contradictions": []
+  }
+}

@@ -11,16 +11,94 @@
   "noticedAt": null,
   "queuedAt": null,
   "priority": false,
-  "progress": {
-    "id": "8261038937"
-  },
-  "reviews": [],
+  "progress": null,
+  "reviews": [
+    {
+      "runId": "gh-53009043528",
+      "sha": "51e6bd64921fdf38648e20ee3286b75c76942e74",
+      "kind": "full",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T17:32:20.5855769Z",
+      "finishedAt": "2026-12-31T17:49:11.1187631Z",
+      "runDir": null,
+      "prevSha": null,
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8261410448",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53009043528",
+      "blocking": 0,
+      "needsCheck": 0
+    }
+  ],
   "attempts": {},
-  "finals": [],
+  "finals": [
+    "8261410448"
+  ],
   "hidden": [],
-  "findings": [],
+  "findings": [
+    {
+      "n": 1.0,
+      "title": "When both attempts fail, the hint suggests --property WindowsPackageType=None, which doesn't apply to folder-mode run, create-debug-identity or runtime installs",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/51e6bd64921fdf38648e20ee3286b75c76942e74/src/winapp-CLI/WinApp.Cli/Services/PackageRegistrationService.cs#L656-L663",
+      "sha": "51e6bd64921fdf38648e20ee3286b75c76942e74",
+      "runId": "gh-53009043528",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 2.0,
+      "title": "The PowerShell retry starts its own process instead of using IProcessRunner",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/51e6bd64921fdf38648e20ee3286b75c76942e74/src/winapp-CLI/WinApp.Cli/Services/PackageRegistrationService.cs#L893-L995",
+      "sha": "51e6bd64921fdf38648e20ee3286b75c76942e74",
+      "runId": "gh-53009043528",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    }
+  ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `51e6bd6` (code review plus a live before → after test on a throwaway VM), started 17:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
-  "aiLabelKey": "reviewing"
+  "statusShown": "",
+  "aiLabelKey": "approve",
+  "carry": {
+    "code": [
+      {
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"winapp run / unregister /<br/>runtime install\"] --> b_svc[\"PackageRegistrationService\"]\n    b_svc --> b_pm[\"WinRT PackageManager\"]\n    b_pm --> b_err[\"Error message<br/>0x80073D19, no retry\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"winapp run / unregister /<br/>runtime install\"] --> a_svc[\"✏️ PackageRegistrationService<br/>checks for 0x80073D19\"]:::chg\n    a_svc --> a_pm[\"WinRT PackageManager\"]\n    a_svc --> a_ps[\"🆕 powershell.exe<br/>Add-AppxPackage / Remove-AppxPackage\"]:::new\n    a_svc --> a_err[\"✏️ Error message<br/>both errors + unpackaged-run hint\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n<details><summary><b>How it flows</b> · 🆕 on 0x80073D19 winapp retries with Add-AppxPackage / Remove-AppxPackage · ✏️ success is reported as before · 🆕 if both fail, both errors and a hint are shown</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp\n  participant PM as WinRT PackageManager\n  U->>W: winapp run app1 --no-launch\n  W->>PM: RegisterPackageAsync(AppxManifest.xml)\n  PM-->>W: fails with 0x80073D19\n  W-->>U: Failed to register package (0x80073D19)\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp\n  participant PM as WinRT PackageManager\n  participant PS as powershell.exe\n  U->>W: winapp run app1 --no-launch\n  W->>PM: RegisterPackageAsync(AppxManifest.xml)\n  PM-->>W: fails with 0x80073D19\n  W->>PS: 🆕 Add-AppxPackage -Register (path in env var)\n  PS-->>W: 🆕 exit 0\n  W-->>U: ✏️ registered (AUMID ...)\n  Note over W,U: 🆕 if PowerShell also fails: both errors + hint\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nwinapp installs and registers app packages by calling a Windows API directly. In some sessions, for example when winapp was started with `runas` as another user, that API refuses with error 0x80073D19 (\"a user was logged off\"). The same install works when you run `Add-AppxPackage` in PowerShell. Now, only when winapp sees that specific error, it runs the same step through Windows PowerShell and continues. If that also fails, you see both error messages.\n</details>",
+        "kind": "full",
+        "sha": "51e6bd64921fdf38648e20ee3286b75c76942e74"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `winapp run <folder> --no-launch` and `winapp unregister` still work on a normal logon, no PowerShell retry | ✅ | – |\n| `winapp run <folder> --no-launch` after 0x80073D19: main fails (exit 1), PR registers through `Add-AppxPackage` | – | ✅ |\n| `winapp unregister` after 0x80073D19: main finds nothing or crashes with an unhandled `COMException` and leaves the package installed, PR removes it through `Remove-AppxPackage` | – | ✅ |\n| The PR's `Add-AppxPackage` / `Remove-AppxPackage` commands work on a `[bracket]` path and fail with a non-zero exit on a bad path | ✅ | – |\n| Both attempts fail: the error shows both messages (the hint is off, see F1) | – | ✅ |\n| Real `runas` / `Start-Process -Credential` session, sparse registration, runtime `.msix` install | – | – |",
+        "kind": "full",
+        "sha": "51e6bd64921fdf38648e20ee3286b75c76942e74"
+      }
+    ],
+    "user": [
+      {
+        "md": "#### What changed, for the user\n![On a logon where Windows blocks in-process package registration (0x80073D19), winapp run and unregister now succeed through PowerShell](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main build's MSIX: winapp run fails with 0x80073D19, unregister finds nothing](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-before-msix-term.png?raw=true)\n\n**After · this PR**\n\n![PR build's MSIX: winapp run registers the app, unregister removes it](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-after-msix-term.png?raw=true)\n</details>",
+        "kind": "full",
+        "sha": "51e6bd64921fdf38648e20ee3286b75c76942e74"
+      }
+    ],
+    "videos": [
+      {
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Portable exe on main: winapp run app1 --no-launch registers, winapp unregister app1 removes (normal logon; no 0x80073D19)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 42 s)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Portable exe on PR: same steps, same output (no regression; fallback not triggered)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 40 s)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: MSIX alias on main: winapp run app1 --no-launch fails with 0x80073D19 'a user was logged off'; unregister finds nothing](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 38 s)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: MSIX alias on PR: same steps; registers via the Add-AppxPackage fallback and unregisters via Remove-AppxPackage](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 39 s)](https://github.com/microsoft/winappCli/blob/fcf8f805b86e9cbc6a85b49a4e358e296640547e/pr-1670/51e6bd6-53009043528/r1-after-msix.mp4?raw=true)</sub>\n\n</details>\n\nThe portable exe didn't hit 0x80073D19 on the test machine, so those two clips look the same. They show that a normal logon works as before. The MSIX build did hit the error, so the MSIX clips show the fix.",
+        "kind": "full",
+        "sha": "51e6bd64921fdf38648e20ee3286b75c76942e74"
+      }
+    ]
+  },
+  "statusNote": null
 }
