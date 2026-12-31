@@ -1,0 +1,14 @@
+[
+  {
+    "check": "Previous finding F1, on 933decd: in a running Reactor app (scaffolded with winapp new -t reactor, run unpackaged), after winapp devtools get-source \"#content\" the app's PdbCheck.pdb can be opened for exclusive write, as the next build needs",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png: 'OK: PdbCheck.pdb can be overwritten while the app runs'. Exercises the PDB-beside-the-assembly path; the packaged (build-recorded path) branch could not run here (packaged runs fail with 0x80073D19 for a secondary-logon user)."
+  },
+  {
+    "check": "get-source still returns the source line after the PDB is read into memory (App.cs:21:23, Reactor Button)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4"
+  }
+]

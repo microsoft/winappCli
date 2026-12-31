@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/52859921845",
       "blocking": 0,
       "needsCheck": 1
+    },
+    {
+      "runId": "gh-53015435649",
+      "sha": "933decdd647d5525fb136149b3066ed893777876",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T18:17:04.9883631Z",
+      "finishedAt": "2026-12-31T18:37:37.3450952Z",
+      "runDir": null,
+      "prevSha": "f194a648add75ccce1adc1ec4d0818795d259667",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8262453996",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53015435649",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8238724387",
+    "8262453996"
+  ],
+  "hidden": [
     "8238724387"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -48,8 +68,8 @@
       "runId": "gh-52859921845",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "933decdd647d5525fb136149b3066ed893777876"
     },
     {
       "n": 2.0,
@@ -68,13 +88,30 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `933decd`** (changes since `f194a64`), started 18:16 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
-    "user": [
+    "tested": [
+      {
+        "sha": "933decdd647d5525fb136149b3066ed893777876",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| Previous PDB finding, on `933decd`: after `get-source`, a running Reactor app's PDB can be opened for exclusive write | ✅ | – |\n| `get-source` still prints the source line (`App.cs:21:23`, Reactor Button) | ✅ | – |\n| Packaged app (the PDB found at the path the build recorded) | – | – |\n\n<sub>Not run: packaged apps can't run in this test environment, so only the PDB next to the assembly was tested live. The path the build recorded goes through the same in-memory read and is covered by the new unit test. The MSIX wasn't retested because the new commit doesn't change packaging.</sub>",
+        "kind": "delta"
+      },
       {
         "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
-        "md": "#### What changed, for the user\n![After a Hot Reload edit fails to compile, get-source now warns and comments add refuses the stale line](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: get-source shows the broken line with no warning, and comments add adds the comment](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: get-source warns that line 14 may no longer hold the Button call, and comments add refuses](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-term.png?raw=true)\n</details>",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| After an edit that doesn't compile (even 0.3 s after an applied Hot Reload), get-source warns the line may be stale (main: no warning) | ✅ | ✅ |\n| Same state: `get-source --json` reports `\"authoredState\": \"stale\"` (main: `\"available\"`) | ✅ | ✅ |\n| `comments add` refuses the stale line (main: adds the comment) | ✅ | ✅ |\n| An edit Hot Reload applied shows no warning (main: false warning) | ✅ | ✅ |\n| Resaving unchanged text shows no warning (main: false warning) | ✅ | ✅ |\n| PR MSIX installs and its `winapp` alias runs the PR build | – | ✅ |\n| Packaged app run | – | – |\n\n<sub>Test app: a Reactor app run unpackaged with `winapp run --watch --devtools on`. Packaged runs aren't possible in this test environment.</sub>",
+        "kind": "full"
+      }
+    ],
+    "videos": [
+      {
+        "sha": "933decdd647d5525fb136149b3066ed893777876",
+        "md": "#### Before → after · recorded live\n<sub>PR build, portable exe, on `933decd`: a Reactor app runs, `get-source` reads its PDB, then the PDB is opened for writing the way the next build would open it</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Reactor app running unpackaged; winapp devtools get-source \"#content\" prints App.cs:21; then the app's PdbCheck.pdb is opened for exclusive write: 'OK: PdbCheck.pdb can be overwritten while the app runs'](https://github.com/microsoft/winappCli/blob/916b6e3403db42eebfcdbc568cbd941c5281b846/pr-1658/933decd-53015435649/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/916b6e3403db42eebfcdbc568cbd941c5281b846/pr-1658/933decd-53015435649/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 23 s)](https://github.com/microsoft/winappCli/blob/916b6e3403db42eebfcdbc568cbd941c5281b846/pr-1658/933decd-53015435649/r1-after.mp4?raw=true)</sub>",
+        "kind": "delta"
+      },
+      {
+        "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Edit Count-Total (applied), save a broken edit, run get-source (no warning, broken line) and comments add (Added comment)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: get-source warns 'may no longer hold the Button call'; comments add refuses with an error](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the main MSIX winapp alias: no warning, comment added](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the PR MSIX winapp alias: warning shown, comments add refuses](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "kind": "full"
       }
     ],
@@ -85,17 +122,10 @@
         "kind": "full"
       }
     ],
-    "videos": [
+    "user": [
       {
         "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Edit Count-Total (applied), save a broken edit, run get-source (no warning, broken line) and comments add (Added comment)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps: get-source warns 'may no longer hold the Button call'; comments add refuses with an error](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps with the main MSIX winapp alias: no warning, comment added](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 29 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps with the PR MSIX winapp alias: warning shown, comments add refuses](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 30 s)](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
-        "kind": "full"
-      }
-    ],
-    "tested": [
-      {
-        "sha": "f194a648add75ccce1adc1ec4d0818795d259667",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| After an edit that doesn't compile (even 0.3 s after an applied Hot Reload), get-source warns the line may be stale (main: no warning) | ✅ | ✅ |\n| Same state: `get-source --json` reports `\"authoredState\": \"stale\"` (main: `\"available\"`) | ✅ | ✅ |\n| `comments add` refuses the stale line (main: adds the comment) | ✅ | ✅ |\n| An edit Hot Reload applied shows no warning (main: false warning) | ✅ | ✅ |\n| Resaving unchanged text shows no warning (main: false warning) | ✅ | ✅ |\n| PR MSIX installs and its `winapp` alias runs the PR build | – | ✅ |\n| Packaged app run | – | – |\n\n<sub>Test app: a Reactor app run unpackaged with `winapp run --watch --devtools on`. Packaged runs aren't possible in this test environment.</sub>",
+        "md": "#### What changed, for the user\n![After a Hot Reload edit fails to compile, get-source now warns and comments add refuses the stale line](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-whatchanged.png?raw=true)\n\n<details><summary>Plain before / after screenshots</summary>\n\n**Before · main**\n\n![main: get-source shows the broken line with no warning, and comments add adds the comment](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-before-term.png?raw=true)\n\n**After · this PR**\n\n![PR: get-source warns that line 14 may no longer hold the Button call, and comments add refuses](https://github.com/microsoft/winappCli/blob/848617d39f525a9c0d566922bb4f98b552006960/pr-1658/f194a64-52859921845/r1-after-term.png?raw=true)\n</details>",
         "kind": "full"
       }
     ]

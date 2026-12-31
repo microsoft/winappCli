@@ -1,0 +1,121 @@
+{
+  "kind": "delta",
+  "previous_sha": "f194a648add75ccce1adc1ec4d0818795d259667",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 1,
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F2",
+      "title": "Applied Hot Reload edits in very short C# files (64 characters or fewer) still show as changed",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/933decdd647d5525fb136149b3066ed893777876/src/winapp-devtools/native/WinApp.DevTools.Native/DevToolsContentHash.h#L40",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 2
+    }
+  ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "ReactorPdb.Open now reads PDBs into memory on both lookup paths; all three families agree; verified live (exclusive write to the running app's PDB after get-source)."
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "The new commit doesn't touch DevToolsContentHash.h or DevToolsAuthored.cpp."
+    }
+  ],
+  "sections": {
+    "user": {
+      "action": "carry",
+      "why": "this push didn't change what users see in get-source or comments add"
+    },
+    "code": {
+      "action": "carry",
+      "why": "the components and flow are unchanged; only how the PDB is read changed"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "new AFTER clip of the PDB fix"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "new live check of the PDB fix"
+    }
+  },
+  "models_used": {
+    "claude_family_pass": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round": "not run (no disagreement, no findings)",
+    "surfaces": "skipped (delta changes only an internal PDB read and its unit test; no commands, docs, packaging or security-sensitive surface)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude family pass (correctness-and-tests) on delta"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family pass on delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family pass on delta"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Verified the F1 fix on the AFTER side with the portable exe: scaffolded a Reactor app (winapp new -t reactor), ran it unpackaged, ran get-source, then opened the app's PDB with FileShare.None.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 23.3,
+      "strip_check": "pass",
+      "key_moment": 13,
+      "what": "Reactor app running unpackaged; winapp devtools get-source \"#content\" prints App.cs:21; then the app's PdbCheck.pdb is opened for exclusive write: 'OK: PdbCheck.pdb can be overwritten while the app runs'"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1.json",
+      "status": "ok"
+    }
+  ],
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 12,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First two exec calls that ran winapp devtools get-source directly in the exec pipeline timed out at the tool level (MCP -32001); running it inside Start-Job with a 40 s wait returned promptly. Treated as an exec harness quirk, not a product bug (the same command returned at once in a visible terminal).",
+    "crop_terminal found no term-run window (flow ran in a plain PowerShell window), so the annotated image uses the full-desktop screenshot."
+  ],
+  "assumptions": [
+    "The sample winui-app is XAML, not Reactor, so a Reactor app was scaffolded with the PR build's winapp new -t reactor and a Button added, to exercise ReactorPdb.",
+    "The app ran unpackaged (WindowsPackageType=None, self-contained) because packaged runs fail for a secondary-logon user (0x80073D19). This tests the PDB-beside-assembly branch; the build-recorded (packaged) branch uses the same ReadPdb and is covered by the new unit test.",
+    "BEFORE was not re-run (main unchanged; delta rules). MSIX not retested: the delta doesn't touch packaging.",
+    "F2 is shown as minor and does not change the verdict; with no 🟡 items the Next line is 'A maintainer can approve.'"
+  ],
+  "run_prompt_template_sha256": "C0561324FFB77795A9DBE0CAAFC7C0765141BE096C587940210E84B10FD6B42D",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
