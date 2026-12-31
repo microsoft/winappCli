@@ -1,0 +1,112 @@
+{
+  "kind": "delta",
+  "previous_sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "AppLauncherService now calls Path.GetFullPath before the detached launch; notepad started from \\Windows\\System32\\notepad.exe with --detach on b293790."
+    }
+  ],
+  "sections": {
+    "surface": {
+      "action": "carry",
+      "why": "This push changes no command, option or output."
+    },
+    "user": {
+      "action": "carry",
+      "why": "This push didn't change what users see in the main flow."
+    },
+    "code": {
+      "action": "carry",
+      "why": "This push adds one line inside the same component; the diagrams still hold."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Added an AFTER clip of the fixed finding; the earlier before/after clips are still accurate."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Re-ran the F1 repro and the --detach --json check on the new head."
+    }
+  },
+  "models_used": {
+    "claude_correctness": "claude-opus-5.5",
+    "gpt_family": "gpt-6.2-sol",
+    "gemini_family": "gemini-4-neon",
+    "cross_round": "not run (no family raised a blocking finding)"
+  },
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "correctness-and-tests on the delta"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family pass on the delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family pass on the delta"
+    }
+  ],
+  "surfaces": "skipped (delta changes one line in a service and one test; no commands, docs, packaging or security-sensitive surfaces)",
+  "live_test": "done",
+  "reason": "Re-ran the previous finding F1's repro on the AFTER portable exe; MSIX not retested because the commit doesn't touch packaging, manifest, install or the alias.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 52.1,
+      "strip_check": "pass",
+      "key_moment": 7,
+      "what": "PR build: shows RunCommand = \\Windows\\System32\\notepad.exe in the csproj, runs `winapp run . --detach`, notepad opens, Get-Process shows it at C:\\Windows\\System32\\notepad.exe"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-1.png",
+      "spec": "work/finding-1b.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 5,
+    "writing": 3
+  },
+  "problems_hit": [
+    "First render failed: OCR splits words ('Wi ndows'); fixed the regexes.",
+    "Renderer labels the 'before' slot as 'BEFORE · main'; moved the PR still to the 'after' slot.",
+    "Notepad covered the terminal in the first half of the clip; moved it aside for the still."
+  ],
+  "assumptions": [
+    "The earlier commit's build isn't available, and main uses Process.Start (no error), so the fix is shown on the PR build only.",
+    "Gemini's note that a bare name would now resolve to <cwd>\\name is unreachable by any current caller, so the gut check dropped it.",
+    "Other earlier tested checks (stdout after exit, script return time) were not re-run: for an already-full path, GetFullPath returns the same path, so they're unaffected."
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

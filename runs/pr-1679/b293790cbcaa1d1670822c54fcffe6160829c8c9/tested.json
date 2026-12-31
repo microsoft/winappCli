@@ -1,0 +1,14 @@
+[
+  {
+    "check": "Drive-relative RunCommand (\\Windows\\System32\\notepad.exe) with `winapp run . --detach` (previous minor finding F1)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-1.png: PR build b293790 built the project and started notepad (PID 8220, C:\\Windows\\System32\\notepad.exe); no 'must be started from an absolute path' error. MSIX not retested: the commit doesn't touch packaging or the alias."
+  },
+  {
+    "check": "`winapp run . --detach --json` with the same project still prints only JSON and returns",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "Off-camera run on b293790: output after the build log was {\"ProcessId\": 1400}, exit 0; PID 1400 was notepad.exe."
+  }
+]

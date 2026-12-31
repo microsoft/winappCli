@@ -29,13 +29,33 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53021723499",
       "blocking": 0,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-53042812343",
+      "sha": "b293790cbcaa1d1670822c54fcffe6160829c8c9",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2026-12-31T21:41:42.0056665Z",
+      "finishedAt": "2026-12-31T21:50:01.5945178Z",
+      "runDir": null,
+      "prevSha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8266269615",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53042812343",
+      "blocking": 0,
+      "needsCheck": 0
     }
   ],
   "attempts": {},
   "finals": [
+    "8263835070",
+    "8266269615"
+  ],
+  "hidden": [
     "8263835070"
   ],
-  "hidden": [],
   "findings": [
     {
       "n": 1.0,
@@ -48,14 +68,14 @@
       "runId": "gh-53021723499",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "b293790cbcaa1d1670822c54fcffe6160829c8c9"
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `b293790`** (changes since `c9c4662`), started 21:41 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "approve",
   "carry": {
     "code": [
       {
@@ -73,6 +93,11 @@
     ],
     "videos": [
       {
+        "md": "#### Before → after · recorded live\n<sub>PR build, portable exe: a project whose `RunCommand` is `\\Windows\\System32\\notepad.exe`, run with `winapp run . --detach`. This is the earlier finding's repro. `main` wasn't re-recorded because it hasn't changed.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR build: shows RunCommand = \\Windows\\System32\\notepad.exe in the csproj, runs `winapp run . --detach`, notepad opens, Get-Process shows it at C:\\Windows\\System32\\notepad.exe](https://github.com/microsoft/winappCli/blob/22a65dd432c82cbd7264144e6cc6b172391a1107/pr-1679/b293790-53042812343/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/22a65dd432c82cbd7264144e6cc6b172391a1107/pr-1679/b293790-53042812343/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 52 s)](https://github.com/microsoft/winappCli/blob/22a65dd432c82cbd7264144e6cc6b172391a1107/pr-1679/b293790-53042812343/r1-after.mp4?raw=true)</sub>",
+        "kind": "delta",
+        "sha": "b293790cbcaa1d1670822c54fcffe6160829c8c9"
+      },
+      {
         "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: Show launch.ps1, run it through cmd /c redirect with Measure-Command (returns after 17 s), then show prints.log: every print FAILED (error 232)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Same steps on the PR: script returns after 2 s, prints.log shows print 1-8 ok](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 40 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: Same steps through the MSIX winapp alias on main: returns after 17 s, every print FAILED (error 232)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 35 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: Same steps through the MSIX winapp alias on the PR: returns after 2 s, print 1-8 ok](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 37 s)](https://github.com/microsoft/winappCli/blob/396bc3263dbc056ba577f974bcd57aaa6aa33ed3/pr-1679/c9c4662-53021723499/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
         "kind": "full"
@@ -86,6 +111,11 @@
       }
     ],
     "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `RunCommand` without a drive letter (`\\Windows\\System32\\notepad.exe`) with `winapp run . --detach`: notepad starts, no \"absolute path\" error | ✅ | – |\n| `winapp run . --detach --json` with the same project prints only `{\"ProcessId\": …}` and exits 0 | ✅ | – |",
+        "kind": "delta",
+        "sha": "b293790cbcaa1d1670822c54fcffe6160829c8c9"
+      },
       {
         "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| A script that captures `winapp run --detach --json` output returns right away (17 s → 1-2 s; one run reproduced the wait on `main` via a `cmd /c` redirect, the other's plain `*>` capture returned promptly on `main` too) | ✅ | ✅ |\n| The detached app can still print after winapp exits (error 232 → ok) | ✅ | ✅ |\n| `--detach --json` output is still only `{\"ProcessId\": N}` | ✅ | ✅ |\n| Foreground `winapp run` still shows the app's output | ✅ | – |\n| `winapp run --json` without `--detach` still prints only JSON | ✅ | – |\n| Live repro of the minor finding (drive-relative `RunCommand` with `--detach`): not run, test runner stopped responding | – | – |",
         "sha": "c9c46625a9409cbea7bb6ac739dcaaf5aeb0be63",
