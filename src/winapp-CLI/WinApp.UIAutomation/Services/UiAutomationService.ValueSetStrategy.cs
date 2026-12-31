@@ -27,19 +27,22 @@ internal sealed partial class UiAutomationService
             try
             {
                 var pattern = (IUIAutomationValuePattern)comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_ValuePatternId);
-                unsafe
+                FocusingCall.Run(() =>
                 {
+                    // Allocated here so an interrupted caller can't free it while SetValue is using it.
                     var bstrPtr = Marshal.StringToBSTR(text);
                     try
                     {
-                        var bstr = new global::Windows.Win32.Foundation.BSTR((char*)bstrPtr);
-                        FocusingCall.Run(() => pattern.SetValue(bstr));
+                        unsafe
+                        {
+                            pattern.SetValue(new global::Windows.Win32.Foundation.BSTR((char*)bstrPtr));
+                        }
                     }
                     finally
                     {
                         Marshal.FreeBSTR(bstrPtr);
                     }
-                }
+                });
                 return true;
             }
             catch (Exception ex)
