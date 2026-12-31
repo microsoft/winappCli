@@ -32,6 +32,18 @@ Keep `PrivateAssets="all"` on the reference. It loads in normal CLI, IDE, and CI
 
 For other packages, prefer the latest stable unless the project has a version policy or the user requests a specific version. Before coding API assumptions, use `winapp find-api` scoped to the restored app with `--project-dir <app-project-dir>` (or `--project <name>` in a solution); see `winui-design`.
 
+### Check a Windows API on the device
+
+If a Windows API fails after the app builds, put the smallest failing sequence
+in a .NET 10 file-based app outside the WinUI project tree. This keeps the
+probe's entry point out of the app build. Run it with package identity by
+passing its path, for example `winapp run "$env:TEMP\probe.cs"` in PowerShell.
+Match the app's SDK and declare the required capabilities with
+`#:property WinAppCapabilities=...`. Log the readiness result and the actual
+operation, including the HRESULT on failure. If both apps fail at the same
+call, check device prerequisites and permissions. If only the WinUI app
+fails, compare its manifest and initialization sequence with the probe.
+
 ### Build & Run (JIT Development)
 
 ```powershell
