@@ -67,6 +67,7 @@ internal sealed class ApiMetadataService(
     ICurrentDirectoryProvider currentDirectory,
     ISdkPackageSource sdkPackages,
     INugetService nugetService,
+    ProjectAssetsLocator assetsLocator,
     ILogger<ApiMetadataService> logger) : IApiMetadataService
 {
     private string GetCacheDir() =>
@@ -158,7 +159,7 @@ internal sealed class ApiMetadataService(
         }
 
         ApiRefreshOutput output = ApiCacheBuilder.BuildCache(
-            projectDir, cacheDir, scan, runtimePaths, dir => nugetService.GetNuGetGlobalPackagesDir(dir).FullName, onProgress, force);
+            projectDir, cacheDir, scan, runtimePaths, dir => nugetService.GetNuGetGlobalPackagesDir(dir).FullName, onProgress, force, assetsLocator.Evaluate);
 
         // Nothing to index here means there is no project in this directory, which is
         // exactly when queries fall back to the SDK scope — so build that instead of
@@ -385,6 +386,10 @@ internal sealed class ApiMetadataService(
             && ApiCacheBuilder.FindSolutionFileInDir(projectDir) is not null)
         {
             List<ProjectManifest> indexed = FindManifestsUnderDir(manifestFiles, projectDir);
+            if (indexed.Count > 0)
+            {
+                ApiCacheBuilder.EvaluateInParallel(ApiCacheBuilder.DiscoverProjectFiles(projectDir, scan: false), assetsLocator.Evaluate);
+            }
             if (indexed.Count == 0
                 || indexed.Any(m => IsProjectDirStale(manifestFiles, Path.GetFullPath(m.ProjectDir), cacheDir))
                 || HasRestoredProjectMissingFromIndex(projectDir, indexed))
@@ -394,7 +399,11 @@ internal sealed class ApiMetadataService(
             return null;
         }
 
-        if (NuGetResolver.FindRestoreOutput(projectDir) is null)
+        List<string> projectFiles = ApiCacheBuilder.DiscoverProjectFiles(projectDir, scan: false);
+        ApiCacheBuilder.EvaluateInParallel(projectFiles, assetsLocator.Evaluate);
+        if (projectFiles.Count == 0
+            ? NuGetResolver.FindRestoreOutput(projectDir) is null
+            : projectFiles.All(file => FindRestoreOutput(projectDir, file) is null))
         {
             return null;
         }
@@ -410,6 +419,15 @@ internal sealed class ApiMetadataService(
         }
         return null;
     }
+
+    /// <summary>
+    /// A project's restore output, where MSBuild says it is. When that is unknown, any restore output
+    /// in the directory counts, even one that does not record which project it belongs to.
+    /// </summary>
+    private string? FindRestoreOutput(string projectDir, string projectFile) =>
+        assetsLocator.Evaluate(projectFile) is null
+            ? NuGetResolver.FindRestoreOutput(projectDir)
+            : NuGetResolver.FindRestoreOutput(projectDir, projectFile, assetsLocator.Evaluate);
 
     /// <summary>
     /// Whether the solution tree holds a project that was restored after it was last
@@ -428,7 +446,7 @@ internal sealed class ApiMetadataService(
     /// restore output — its <c>project.assets.json</c> can be older than the manifest
     /// written for a sibling, leaving the new project invisible to every query.
     /// </summary>
-    private static bool HasRestoredProjectMissingFromIndex(string solutionDir, List<ProjectManifest> indexed)
+    private bool HasRestoredProjectMissingFromIndex(string solutionDir, List<ProjectManifest> indexed)
     {
         var indexedDirs = new HashSet<string>(
             indexed.Select(m => Path.GetFullPath(m.ProjectDir).TrimEnd(Path.DirectorySeparatorChar)),
@@ -455,7 +473,7 @@ internal sealed class ApiMetadataService(
             {
                 continue;
             }
-            string? restoreOutput = NuGetResolver.FindRestoreOutput(dir);
+            string? restoreOutput = FindRestoreOutput(dir, projectFile);
             if (restoreOutput is null)
             {
                 continue;
@@ -478,7 +496,7 @@ internal sealed class ApiMetadataService(
     /// so a second project added beside the first does not stay invisible, and each of
     /// them is compared against its own restore output rather than the directory's.
     /// </summary>
-    private static bool IsProjectDirStale(string[] manifestFiles, string projectDir, string cacheDir)
+    private bool IsProjectDirStale(string[] manifestFiles, string projectDir, string cacheDir)
     {
         List<string> manifestPaths = FindManifestPathsForDir(manifestFiles, projectDir);
         if (manifestPaths.Count == 0)
@@ -500,7 +518,7 @@ internal sealed class ApiMetadataService(
             string? projectFile = manifest is not null && !string.IsNullOrEmpty(manifest.ProjectFile)
                 ? Path.Combine(projectDir, manifest.ProjectFile)
                 : null;
-            string? restoreOutput = NuGetResolver.FindRestoreOutput(projectDir, projectFile);
+            string? restoreOutput = NuGetResolver.FindRestoreOutput(projectDir, projectFile, assetsLocator.Evaluate);
             if (restoreOutput is not null
                 && File.GetLastWriteTimeUtc(restoreOutput) > File.GetLastWriteTimeUtc(manifestPath))
             {
@@ -536,12 +554,12 @@ internal sealed class ApiMetadataService(
     /// already known to be stale — so a query would otherwise answer confidently from
     /// metadata that no longer describes the project.
     /// </summary>
-    private static bool IsCachedIndexStale(string manifestPath, string projectDir, string cacheDir)
+    private bool IsCachedIndexStale(string manifestPath, string projectDir, string cacheDir)
     {
         DateTime manifestWriteTime = File.GetLastWriteTimeUtc(manifestPath);
 
         bool referencedWinmdIsNewer = ApiCacheBuilder.DiscoverProjectFiles(projectDir, scan: false)
-            .SelectMany(NuGetResolver.FindWinMdFromProjectReferences)
+            .SelectMany(projectFile => NuGetResolver.FindWinMdFromProjectReferences(projectFile, assetsLocator.Evaluate))
             .SelectMany(reference => reference.WinMdFiles)
             .Any(winmd => File.GetLastWriteTimeUtc(winmd) > manifestWriteTime);
         if (referencedWinmdIsNewer)

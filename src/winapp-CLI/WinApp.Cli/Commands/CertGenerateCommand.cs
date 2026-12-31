@@ -105,7 +105,7 @@ internal class CertGenerateCommand : Command, IShortDescription
                     {
                         return JsonErrorOutput.Write(ansiConsole, $"Certificate file already exists: {output}");
                     }
-                    logger.LogError("{UISymbol} Certificate file already exists: {Output}{NewLine}Please specify a different output path or remove the existing file.", UiSymbols.Error, output, System.Environment.NewLine);
+                    logger.LogError("{UISymbol} Certificate file already exists: {Output}{NewLine}Please specify a different output path, remove the existing file, or pass --if-exists overwrite to replace it.", UiSymbols.Error, output, System.Environment.NewLine);
                     return 1;
                 }
                 else if (ifExists == IfExists.Skip)

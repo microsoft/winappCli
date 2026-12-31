@@ -2069,6 +2069,8 @@ winapp find-api [command] [options]
 
 The index is built from the project's restored NuGet/SDK packages (via `project.assets.json`) on first use and refreshed automatically when the project is restored. It lives under the global `.winapp` cache (`cache/find-api/`) and is shared across projects. Restore the project first (`winapp restore` or `dotnet restore`).
 
+Querying a .NET project evaluates its MSBuild files to find its restored packages. In a repo you don't trust, pass `--project sdk` to search only the Windows SDK and Windows App SDK.
+
 Each match is listed under its namespace with the package that ships it and a one-line summary of what it does, so a result is usable without a second `members` call:
 
 ```text

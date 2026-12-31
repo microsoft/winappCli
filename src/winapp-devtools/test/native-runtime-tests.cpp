@@ -18,11 +18,49 @@ static HRESULT ObservePlaceholder(void*, HSTRING*);
 #define DevToolsGetPlaceholderText ObservePlaceholder
 static HRESULT ObserveBindingAgile(AgileReferenceOptions, REFIID, IUnknown*, IAgileReference**);
 #define RoGetAgileReference ObserveBindingAgile
+#include "../native/WinApp.DevTools.Native/DevToolsSurface.h"
+// Which XAML root and window each element is in, when a test says so.
+struct FixtureSurface { unsigned long long key = 0; HWND window = nullptr; bool uiElement = true; };
+static const std::map<InstanceHandle, FixtureSurface>* g_fixtureSurfaces = nullptr;
+static unsigned g_fixtureResolves = 0, g_fixtureKeyReads = 0;
+static DWORD g_fixtureKeyDelay = 0;
+static bool FixtureSurfaceResolve(IXamlDiagnostics*, InstanceHandle, DevToolsSurface*);
+static bool FixtureSurfaceRootKey(IXamlDiagnostics*, InstanceHandle, unsigned long long*, bool*);
+#define DevToolsSurface_Resolve FixtureSurfaceResolve
+#define DevToolsSurface_RootKey FixtureSurfaceRootKey
 #define WINAPP_DEVTOOLS_NATIVE_RUNTIME_TESTS
+// Lets a test act as if the inspector window were open.
+#define DevToolsWindow_IsOpen TestWindowIsOpen
 #include "../native/WinApp.DevTools.Native/DevToolsTap.cpp"
+#undef DevToolsWindow_IsOpen
+bool DevToolsWindow_IsOpen();
+static bool g_testWindowOpen = false;
+bool TestWindowIsOpen() { return g_testWindowOpen || DevToolsWindow_IsOpen(); }
 #include "../native/WinApp.DevTools.Native/DevToolsContentHash.h"
 #include "../native/WinApp.DevTools.Native/DevToolsSettings.h"
 #undef RoGetAgileReference
+#undef DevToolsSurface_Resolve
+#undef DevToolsSurface_RootKey
+static bool FixtureSurfaceResolve(IXamlDiagnostics* diag, InstanceHandle element, DevToolsSurface* out)
+{
+    if (!g_fixtureSurfaces) return DevToolsSurface_Resolve(diag, element, out);
+    ++g_fixtureResolves;
+    const auto found = g_fixtureSurfaces->find(element);
+    if (found == g_fixtureSurfaces->end() || !found->second.key) return false;
+    *out = DevToolsSurface{};
+    out->rootHandle = element; out->xamlRootKey = found->second.key; out->hostHwnd = found->second.window;
+    return true;
+}
+static bool FixtureSurfaceRootKey(IXamlDiagnostics* diag, InstanceHandle element, unsigned long long* key, bool* uiElement)
+{
+    if (!g_fixtureSurfaces) return DevToolsSurface_RootKey(diag, element, key, uiElement);
+    ++g_fixtureKeyReads;
+    if (const DWORD delay = std::exchange(g_fixtureKeyDelay, 0)) Sleep(delay);
+    const auto found = g_fixtureSurfaces->find(element);
+    if (found == g_fixtureSurfaces->end()) return false;
+    *key = found->second.key; *uiElement = found->second.uiElement;
+    return true;
+}
 #undef DevToolsGetTextBoxText
 #undef DevToolsGetTextBlockText
 #undef DevToolsGetContentControlContent
@@ -1825,6 +1863,7 @@ static int GuestNegotiation(int argc, wchar_t** argv)
 }
 
 #include "query-runtime-tests.inc"
+#include "window-scope-runtime-tests.inc"
 
 // ResolveResource answers S_OK for a missing key; the failure arrives on the resource-error callback and the lookup
 // clears the property. Models both, plus the literal write the restore uses.
@@ -3144,6 +3183,7 @@ int wmain(int argc, wchar_t** argv)
     CheckCensusFollowsReparentsAndParentlessRemoves(check);
     CheckTreeDeltasFollowSubscription(check);
     CheckQueries(check);
+    CheckWindowScope(check);
     CheckResourceAssign(check);
     CheckBindingEdits(check);
     DevToolsTrust_InitializePosture(DevToolsAccess::Mutation);
@@ -3296,6 +3336,71 @@ int wmain(int argc, wchar_t** argv)
               "an inspector row keeps a matching WinUI type and shows the key and call site");
         check(rows[1].reactorLabel == L"<Counter>" && rows[2].reactorLabel.empty() && rows[2].reactorSource.empty(),
               "a component row reads <Counter>; a control no Reactor element produced is unchanged");
+        {
+            // A Hot Reload that swaps two buttons keeps both controls and swaps only what they show.
+            const auto described = [](ReactorAnnotation first, ReactorAnnotation second) {
+                const auto before = TapReactorSnapshotByWire();
+                const auto version = g_reactorAuthoredVersion.load();
+                first.wire = 1501; second.wire = 1502;
+                AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+                g_reactorAnnotations = { { 21, first }, { 22, second } };
+                TapReactorIndexAnnotations_locked(before);
+                ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+                return g_reactorAuthoredVersion.load() != version;
+            };
+            ReactorAnnotation add, reset;
+            add.element = reset.element = L"Button";
+            add.name = L"addButton"; add.line = 26;
+            reset.name = L"resetButton"; reset.line = 27;
+            described(add, reset);
+            check(!described(add, reset), "describing the same elements again leaves the inspector alone");
+            check(described(reset, add), "a reorder that reuses its controls relabels the inspector");
+            add.line = 40;
+            check(described(reset, add), "so does an edit that only moves a call site");
+
+            // Opening the inspector again keeps the rows it shows, so a pick made before they are refreshed stays protected.
+            const auto shown = g_reactorShownVersion.load();
+            const auto diag = std::exchange(g_diag, reinterpret_cast<IXamlDiagnostics*>(1));
+            g_testWindowOpen = true;
+            OpenInprocWindow();
+            g_testWindowOpen = false;
+            g_diag = diag;
+            check(g_reactorShownVersion.load() == shown && shown != g_reactorAuthoredVersion.load(),
+                  "opening an open inspector does not mark its old rows as current");
+        }
+        {
+            // Two containers of the same shape, each with a deleteButton, swapped over the same controls.
+            const auto label = [](const wchar_t* first, const wchar_t* second, unsigned int line, const wchar_t* key = L"") {
+                ReactorAnnotation top, box, inner;
+                top.element = box.element = L"Stack"; inner.element = L"Button";
+                inner.name = L"deleteButton"; inner.line = line; inner.key = key;
+                std::vector<DevToolsWindowNode> nodes(5);
+                AcquireSRWLockExclusive(&g_reactorAuthoredLock);
+                g_reactorAnnotations.clear();
+                const auto put = [&](size_t i, InstanceHandle parent, ReactorAnnotation a) {
+                    a.wire = 1601 + i; a.parent = parent;
+                    nodes[i].handle = a.wire;
+                    g_reactorAnnotations[31 + i] = a;
+                };
+                put(0, 0, top);
+                box.name = first;  put(1, 31, box); put(2, 32, inner);
+                box.name = second; put(3, 31, box); put(4, 34, inner);
+                ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
+                TapReactorLabelNodes(nodes);
+                return nodes;
+            };
+            const auto before = label(L"apples", L"pears", 40), after = label(L"pears", L"apples", 41);
+            check(before[2].reactorId == after[4].reactorId && before[2].reactorId != after[2].reactorId,
+                  "an element's identity follows its container to another control, wherever its call site moved");
+            check(before[0].reactorId == after[0].reactorId, "the root keeps its identity");
+            check(label(L"apples", L"pears", 40, L"k")[2].reactorId.find(L"deleteButton") == std::wstring::npos,
+                  "a key takes precedence over the C# name");
+            const auto unnamed = label(L"", L"", 40), firstNamed = label(L"apples", L"", 40);
+            check(unnamed[1].reactorId != unnamed[3].reactorId && firstNamed[3].reactorId == unnamed[3].reactorId,
+                  "unnamed siblings are told apart by their place, which naming another sibling does not change");
+            const auto same = label(L"row", L"row", 40);
+            check(same[1].reactorId == same[3].reactorId, "siblings with one name stay ambiguous, so neither is followed");
+        }
         {
             // A ReactorHostControl selected by its XAML x:Name sits above the island root it renders, so get-state
             // through it still names the root component's hooks.
@@ -3658,7 +3763,16 @@ int wmain(int argc, wchar_t** argv)
         vrow.component = L"VRow";
         DevToolsReactorPublished::Hook clicks;
         clicks.name = L"clicks";
+        clicks.line = 68;
         vrow.hooks.push_back(clicks);
+        DevToolsReactorPublished::Hook filter;
+        filter.name = L"filter";
+        filter.indexed = false;
+        filter.line = 74;
+        vrow.hooks.push_back(filter);
+        filter.name = L"unplaced";
+        filter.line = 0;
+        vrow.hooks.push_back(filter);
         g_reactorAnnotations[7001] = vrow;
         g_reactorCacheWhole = false;
         ReleaseSRWLockExclusive(&g_reactorAuthoredLock);
@@ -3666,6 +3780,9 @@ int wmain(int argc, wchar_t** argv)
         const std::wstring known = CmdReactorComponent(row);
         check(describes == 0 && known.find(L"\"name\":\"clicks\"") != std::wstring::npos,
               "Reactor.component on a described element asks the agent only, and names hooks from the cache");
+        check(known.find(L"\"line\":68,\"name\":\"clicks\"") != std::wstring::npos, "a named hook says the line Reactor recorded");
+        check(known.find(L"\"unindexedHooks\":[{\"line\":74,\"name\":\"filter\"},{\"name\":\"unplaced\"}]") != std::wstring::npos,
+              "so does a hook without an index, and one with no recorded line leaves it out");
         CmdReactorComponent(fresh);
         check(describes == 1 && described == 7002,
               "a component the cache does not know yet gets one description of its own subtree, not the whole tree");

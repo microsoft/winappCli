@@ -332,23 +332,48 @@ static bool WithinRoot_nolock(InstanceHandle raw, InstanceHandle root)
     return false;
 }
 
-static bool WindowSurfaceOf_ui(InstanceHandle raw, DevToolsSurface& surface)
+// The element whose window `raw` is in, and that element's XamlRoot identity; 0 when it is in no window.
+static InstanceHandle WindowOwnerOf_ui(InstanceHandle raw, unsigned long long* rootKey)
 {
     // Non-UI nodes (for example text runs) inherit their visual parent's surface.
     // A detached UIElement must not inherit a stale census parent's window.
     std::set<InstanceHandle> visited;
     while (raw && visited.size() < kMaxEnumDepth && visited.insert(raw).second) {
-        winrt::com_ptr<IInspectable> object;
-        if (!g_diag || FAILED(g_diag->GetIInspectableFromHandle(raw, object.put())) || !object) return false;
-        winrt::com_ptr<IUnknown> ui;
-        if (SUCCEEDED(object->QueryInterface(DevToolsIid<DevToolsX::IUIElement>(), ui.put_void())))
-            return DevToolsSurface_Resolve(g_diag, raw, &surface);
+        bool uiElement = false;
+        if (!DevToolsSurface_RootKey(g_diag, raw, rootKey, &uiElement)) return 0;
+        if (uiElement) return *rootKey ? raw : 0;
         CensusSharedLock lock;
         const auto parent = g_parent.find(raw);
         raw = parent == g_parent.end() ? 0 : parent->second;
     }
-    return false;
+    return 0;
 }
+
+static bool WindowSurfaceOf_ui(InstanceHandle raw, DevToolsSurface& surface)
+{
+    unsigned long long rootKey = 0;
+    const InstanceHandle owner = WindowOwnerOf_ui(raw, &rootKey);
+    return owner && DevToolsSurface_Resolve(g_diag, owner, &surface);
+}
+
+// The window of each XamlRoot met during ONE pass on the UI thread. Every element is asked for its own XamlRoot; the
+// slower question, which window a root is in, is asked once per root. Never kept between passes: a root can move.
+struct WindowPass_ui
+{
+    std::map<unsigned long long, HWND> windows;
+
+    HWND WindowOf(InstanceHandle raw, unsigned long long* rootKey)
+    {
+        const InstanceHandle owner = WindowOwnerOf_ui(raw, rootKey);
+        if (!owner) return nullptr;
+        const auto known = windows.find(*rootKey);
+        if (known != windows.end()) return known->second;
+        DevToolsSurface surface;
+        const HWND window = DevToolsSurface_Resolve(g_diag, owner, &surface) ? surface.hostHwnd : nullptr;
+        windows.emplace(*rootKey, window);
+        return window;
+    }
+};
 
 static bool WindowElementCurrent_ui(InstanceHandle raw)
 {
@@ -367,10 +392,42 @@ static bool WindowElementCurrent_ui(InstanceHandle raw)
         surface.xamlRootKey == member->second.second;
 }
 
+// CaptureWindowScope_ui ran out of time reading the app's elements.
+static constexpr HRESULT kWindowScopeTooLarge = __HRESULT_FROM_WIN32(ERROR_TIMEOUT);
+
+// Whether every element of the scope is still in its window. An element enters, leaves or moves between windows only
+// through a tree change, so while the tree epoch stands still only each root's window is asked again. That keeps a
+// search of a large window, which takes many UI-thread turns, from re-reading every element on each turn.
+static bool WindowMembersCurrent_ui(const TapWindowScope& scope)
+{
+    if (!WindowOwnedByProcess(scope.hwnd)) return false;
+    WindowPass_ui pass;
+    const auto current = [&](InstanceHandle raw, unsigned long long expectedKey) {
+        unsigned long long rootKey = 0;
+        return pass.WindowOf(raw, &rootKey) == scope.hwnd && rootKey == expectedKey;
+    };
+    const auto epoch = g_treeEpoch.load(std::memory_order_acquire);
+    if (epoch == scope.checkedEpoch)
+        return std::all_of(scope.roots.begin(), scope.roots.end(),
+            [&](const auto& root) { return current(root.second, root.first); });
+    {
+        CensusSharedLock lock;
+        if (scope.root && PackWire_nolock(scope.root) != scope.rootWire) return false;
+        for (const auto& member : scope.members)
+            if (!g_type.count(member.first) || PackWire_nolock(member.first) != member.second.first ||
+                !WithinRoot_nolock(member.first, scope.root)) return false;
+    }
+    for (const auto& member : scope.members)
+        if (!current(member.first, member.second.second)) return false;
+    scope.checkedEpoch = epoch;
+    return true;
+}
+
 static InstanceHandle FindOutermostPanel(InstanceHandle wantCensusRoot, unsigned long long xamlRootKey = 0);
 
 static HRESULT CaptureWindowScope_ui(TapWindowScope& scope)
 {
+    scope.checkedEpoch = g_treeEpoch.load(std::memory_order_acquire);
     if (scope.rootWire) {
         {
             CensusSharedLock lock;
@@ -383,28 +440,33 @@ static HRESULT CaptureWindowScope_ui(TapWindowScope& scope)
         scope.hwnd = surface.hostHwnd;
     }
     if (!WindowOwnedByProcess(scope.hwnd)) return E_INVALIDARG;
+    // The whole app is read, whatever its size, because any element may be in the window. Time is the limit: a scope
+    // that missed elements could call an ambiguous target unique, so running out of it refuses the request.
+    const auto started = std::chrono::steady_clock::now();
+    const auto outOfTime = [&] { return std::chrono::steady_clock::now() - started > std::chrono::seconds(2); };
     std::vector<std::pair<InstanceHandle, unsigned long long>> candidates;
     {
         CensusSharedLock lock;
-        if (g_adviseFailed.load() || g_type.size() > kMaxTreeWalk) return E_FAIL;
-        for (const auto& item : g_type)
+        if (g_adviseFailed.load()) return E_FAIL;
+        for (const auto& item : g_type) {
+            if (outOfTime()) return kWindowScopeTooLarge;
             if (WithinRoot_nolock(item.first, scope.root))
                 candidates.emplace_back(item.first, PackWire_nolock(item.first));
+        }
     }
-    std::set<unsigned long long> rootKeys;
-    const auto started = std::chrono::steady_clock::now();
+    WindowPass_ui pass;
     for (const auto& candidate : candidates) {
-        if (std::chrono::steady_clock::now() - started > std::chrono::seconds(2)) return HRESULT_FROM_WIN32(ERROR_TIMEOUT);
-        DevToolsSurface surface;
-        if (WindowSurfaceOf_ui(candidate.first, surface) && surface.hostHwnd == scope.hwnd) {
-            scope.members.emplace(candidate.first, std::make_pair(candidate.second, surface.xamlRootKey));
-            rootKeys.insert(surface.xamlRootKey);
+        if (outOfTime()) return kWindowScopeTooLarge;
+        unsigned long long rootKey = 0;
+        if (pass.WindowOf(candidate.first, &rootKey) == scope.hwnd) {
+            scope.members.emplace(candidate.first, std::make_pair(candidate.second, rootKey));
+            scope.roots.emplace(rootKey, candidate.first);
         }
     }
     // A window also contains PopupRoot census nodes. Capture the confirmed app panel on
     // the UI thread; RootVisual is also read by callers before UI dispatch.
-    if (!scope.root && rootKeys.size() == 1) {
-        const auto panel = FindOutermostPanel(0, *rootKeys.begin());
+    if (!scope.root && scope.roots.size() == 1) {
+        const auto panel = FindOutermostPanel(0, scope.roots.begin()->first);
         if (scope.members.count(panel)) scope.pickRoot = panel;
     }
     return scope.members.empty() ? E_INVALIDARG : S_OK;

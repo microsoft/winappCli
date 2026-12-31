@@ -1,10 +1,10 @@
 # Publisher (Linux, GITHUB_TOKEN only: no Copilot token, no PR code). Ports the Dev Box worker's posting path:
 #   begin   a review run starts: progress comment before the first review, or the 🔁 status line on the visible review;
-#           'ai-review: reviewing'; the commit status 'pending'; the re-check memory file. Decides full vs re-check.
+#           'ai-review: reviewing'; the AI review check 'in progress'; the re-check memory file. Decides full vs re-check.
 #   status  the poller saw a change: apply its status line / progress text and label (nothing else).
 #   capped  the daily limit is reached: say "Not reviewed: daily limit reached" and label 'not reviewed'.
 #   final   the review finished (or failed): one new comment, older ones collapsed, ratings carried, sections carried,
-#           verdict label, commit status, state saved. Failures retry once (max_attempts), then post the error.
+#           verdict label, AI review check, state saved. Failures retry once (max_attempts), then post the error.
 #   unhealthy  the model token failed its health check: say so.
 #   republish  re-render this PR's posted comments (ours only) with the current sanitizer and layout rules, without a
 #           new review: heals text an older publisher escaped, and gives old re-check comments the whole-PR lead.
@@ -76,7 +76,7 @@ switch ($Phase) {
     if (Get-VisibleFinal $rec) { Sync-Shown $line }
     else { Sync-Shown "<!-- winapp-reviewer:progress -->`n### 🤖 AI review · ⚠️ Not reviewed: daily limit reached`n`n``$(Get-Short $head)`` will be reviewed when the reviewer's daily limit resets (within 24 hours).`n`n<sub>AI review · maintainers decide</sub>" }
     Sync-Label 'failed'; $rec.cappedSha = $head
-    Set-ReviewStatus $cfg $head 'error' 0 'daily limit reached; queued for tomorrow'
+    Set-ReviewCheck $cfg $head 'error' -Reason 'daily limit reached; reviewed when it resets'
     Save-PrState $cfg $M $state 'capped'
     return
   }
@@ -99,7 +99,7 @@ switch ($Phase) {
     $state.running = @($run); $rec.ciMode = $mode
     Sync-Shown (Fix-Wording $(if (Get-VisibleFinal $rec) { Get-StatusLine $state $rec } else { Get-ProgressBody $state $rec }))
     Sync-Label 'reviewing'
-    Set-ReviewStatus $cfg $head 'pending' 0 '' $runUrl
+    Set-ReviewCheck $cfg $head 'pending' -Url $runUrl
     if ($kind -eq 'delta') {
       $base = "runs/pr-$M/$prev"
       $read = { param($f) Get-BranchFile $tgt $cfg.state_branch "$base/$f" }
@@ -155,7 +155,7 @@ switch ($Phase) {
     if (Get-VisibleFinal $rec) { Sync-Shown $line }
     else { Sync-Shown "<!-- winapp-reviewer:progress -->`n### 🤖 AI review · ⚠️ Not reviewed`n`nThe reviewer couldn't reach its models. Maintainers have been notified; ``$(Get-Short $head)`` is retried automatically.`n`n<sub>AI review · maintainers decide</sub>" }
     Sync-Label 'failed'
-    Set-ReviewStatus $cfg $head 'error' 0 'reviewer unavailable (model access failed)' $runUrl
+    Set-ReviewCheck $cfg $head 'error' -Reason 'reviewer unavailable (model access failed)' -Url $runUrl
     Save-PrState $cfg $M $state 'unhealthy'
     return
   }
@@ -212,7 +212,7 @@ if ($c.post -ne 'review' -and $vis) {
   $why = if ($Detail) { ($Detail -split "`n")[0] } else { 'it failed twice' }
   $rec.statusNote = @{ sha = $head; line = "⛔ **Couldn't re-check ``$(Get-Short $head)``** ($why). The review below is for an earlier push." }
   Sync-Shown $rec.statusNote.line; Sync-Label 'failed'
-  Set-ReviewStatus $cfg $head 'error' 0 $why (& $commentUrl $vis)
+  Set-ReviewCheck $cfg $head 'error' -Reason $why -Url (& $commentUrl $vis)
   Save-PrState $cfg $M $state "gave up $(Get-Short $head)"
   return
 }
@@ -277,6 +277,9 @@ $state.running = @()
 $rec.statusShown = ''
 $key = Get-AiReviewState $state $rec
 Sync-Label $key
-if ($c.post -eq 'review') { Set-ReviewStatus $cfg $head 'done' $verdict.blocking '' (& $commentUrl $id) }
-else { Set-ReviewStatus $cfg $head 'error' 0 $(if ($Detail) { ($Detail -split "`n")[0] } else { 'the review failed twice' }) (& $commentUrl $id) }
+if ($c.post -eq 'review') {
+  $result = Get-AiResultKey @{ blocking = $verdict.blocking; needsCheck = $verdict.needsCheck; mode = $mode } $rec.ciReason
+  Set-ReviewCheck $cfg $head 'done' $result $verdict.blocking $verdict.needsCheck -Url (& $commentUrl $id)
+}
+else { Set-ReviewCheck $cfg $head 'error' -Reason $(if ($Detail) { ($Detail -split "`n")[0] } else { 'the review failed twice' }) -Url (& $commentUrl $id) }
 Save-PrState $cfg $M $state "final $(Get-Short $head)" $stateFiles

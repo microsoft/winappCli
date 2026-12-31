@@ -142,7 +142,9 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                     UiElement? element;
                     try
                     {
-                        element = await uiAutomation.FindSingleElementAsync(uiTarget, selector, cancellationToken);
+                        element = gone && uiAutomation is Services.DevTools.DevToolsSelectorUiAutomation devTools
+                            ? await devTools.FindUnlessGoneAsync(uiTarget, selector, cancellationToken)
+                            : await uiAutomation.FindSingleElementAsync(uiTarget, selector, cancellationToken);
                     }
                     catch (System.Runtime.InteropServices.COMException ex) when (
                         selector.HasConstraints && ex.HResult == unchecked((int)0x80040201)) // UIA_E_ELEMENTNOTAVAILABLE
@@ -285,8 +287,8 @@ internal class UiWaitForCommand : Command, IShortDescription, IHelpExamples
                 }
                 else if (incomplete is not null)
                 {
-                    logger.LogError("Could not tell whether '{Selector}' is {State} after {Timeout}ms: {Reason}",
-                        selectorStr, gone ? "gone" : "there", timeout, incomplete);
+                    logger.LogError("Could not tell whether '{Selector}' is {State} after {Elapsed}ms: {Reason}",
+                        selectorStr, gone ? "gone" : "there", sw.ElapsedMilliseconds, incomplete);
                 }
                 else
                 {

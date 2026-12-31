@@ -1308,6 +1308,32 @@ public class DevToolsSelectorTests
     }
 
     /// <summary>
+    /// The whole-tree scan has the same element limit as the search it backs up. A miss in both must not read as gone
+    /// or stale: <c>winapp ui wait-for &lt;selector&gt; --gone</c> would report an element that is still on screen gone.
+    /// </summary>
+    [TestMethod]
+    [DataRow("[]", DisplayName = "nothing like it was seen")]
+    [DataRow("""[{"handle":"90","name":"","type":"Microsoft.UI.Xaml.Controls.Button","id":"9999999999","depth":3}]""",
+        DisplayName = "only a similar element was seen")]
+    public void Resolve_AMissInATruncatedTreeIsIncompleteNotAbsent(string matches)
+    {
+        using var agent = new FakeDevToolsProtocolAgent()
+            .Answer("VisualTree.find", $$"""
+                {"matches":{{matches}},"query":"button","appAuthoredOnly":false,"searchedNodes":20000,"censusNodes":21000,"truncated":true}
+                """)
+            .Answer("VisualTree.enumerate", """
+                [{"handle":"90","type":"Microsoft.UI.Xaml.Controls.Button","id":"9999999999","childCount":0,"children":[]}]
+                """);
+        var tap = new VisualTreeTap((uint)agent.Pid);
+
+        var resolved = DevToolsSelector.Resolve(tap, "button-abcdef0123");
+
+        Assert.IsFalse(resolved.Ok);
+        Assert.IsTrue(resolved.Incomplete, resolved.Error);
+        Assert.IsFalse(resolved.Absent);
+    }
+
+    /// <summary>
     /// Search carries the same fact from the tap's own reply, where it is a SEPARATE field from the
     /// 20,000-node flatten cap: the two are independent incompletenesses and collapsing them would report one
     /// while hiding the other.

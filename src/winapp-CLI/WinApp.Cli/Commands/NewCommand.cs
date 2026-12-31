@@ -315,6 +315,7 @@ internal class NewCommand : Command, IShortDescription
         IAnsiConsole ansiConsole,
         ITemplateCacheReader templateCacheReader,
         ITemplateUpdateCheckThrottle templateUpdateThrottle,
+        ProjectAssetsLocator assetsLocator,
         ILogger<Handler> logger) : AsynchronousCommandLineAction
     {
         /// <summary>How the caller asked us to resolve the template-pack version.</summary>
@@ -843,7 +844,9 @@ internal class NewCommand : Command, IShortDescription
             // dotnet new exits 0 even when its post actions (pin the Version="*" packages, restore) failed,
             // which leaves a project that can't build. Restore records its errors in the project's assets file;
             // item templates are skipped because that file belongs to the existing project they were added to.
-            var restoreErrors = entry.IsProject ? ReadRestoreErrors(outputDir) : null;
+            var restoreErrors = entry.IsProject
+                ? ReadRestoreErrors(ProjectAssetsLocator.AssetsFileToRead(Path.Join(outputDir.FullName, $"{name}.csproj"), assetsLocator.Evaluate))
+                : null;
 
             if (isJson)
             {
@@ -869,16 +872,21 @@ internal class NewCommand : Command, IShortDescription
         }
 
         /// <summary>
-        /// Returns the errors restore recorded in <c>obj\project.assets.json</c> under <paramref name="projectDir"/>,
+        /// Returns the errors restore recorded in <paramref name="assetsFile"/> (the project's <c>project.assets.json</c>),
         /// or null when restore succeeded or left no readable assets file. Restore rewrites that file on every
         /// run (and skips it only when nothing changed), so it reflects this project's current restore result.
         /// </summary>
-        internal static List<NewRestoreError>? ReadRestoreErrors(DirectoryInfo projectDir)
+        internal static List<NewRestoreError>? ReadRestoreErrors(string? assetsFile)
         {
+            if (assetsFile is null)
+            {
+                return null;
+            }
+
             JsonDocument document;
             try
             {
-                document = JsonDocument.Parse(File.ReadAllText(Path.Join(projectDir.FullName, "obj", "project.assets.json")));
+                document = JsonDocument.Parse(File.ReadAllText(assetsFile));
             }
             catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException)
             {

@@ -97,6 +97,24 @@ internal class WorkspaceSetupService(
             return 0;
         }
 
+        if (options.RequireExistingConfig)
+        {
+            // Restoring the default packages for a file that couldn't be read would silently replace the
+            // versions the user meant to pin.
+            var formatError = ConfigService.FindFormatError(File.ReadAllText(configService.ConfigPath.FullName));
+            if (formatError != null)
+            {
+                logger.LogError("{UISymbol} Can't read {ConfigPath}, {FormatError}. Indent each package under 'packages:' as a '- name:' line with a 'version:' line below it, using spaces, then retry.", UiSymbols.Error, configService.ConfigPath.FullName, formatError);
+                return 1;
+            }
+
+            if (configService.Load().Packages.Count == 0)
+            {
+                logger.LogInformation("{UISymbol} {ConfigPath} lists no packages. Nothing to restore.", UiSymbols.Note, configService.ConfigPath.FullName);
+                return 0;
+            }
+        }
+
         // Configuration / prompting phase
         bool hadExistingConfig;
         WinappConfig? config;
@@ -916,13 +934,6 @@ internal class WorkspaceSetupService(
         if (hadExistingConfig)
         {
             config = configService.Load();
-
-            if (config.Packages.Count == 0 && options.RequireExistingConfig)
-            {
-                logger.LogInformation("{UISymbol} winapp.yaml found but contains no packages. Nothing to restore.", UiSymbols.Note);
-                shouldEnableDeveloperMode = await AskShouldEnableDeveloperModeAsync(options, cancellationToken);
-                return (0, config, hadExistingConfig, shouldGenerateManifest, manifestGenerationInfo, shouldEnableDeveloperMode, recommendedTfm);
-            }
 
             var operation = options.RequireExistingConfig ? "Found" : "Found existing";
             logger.LogDebug("{UISymbol} {Operation} winapp.yaml with {PackageCount} packages", UiSymbols.Package, operation, config.Packages.Count);

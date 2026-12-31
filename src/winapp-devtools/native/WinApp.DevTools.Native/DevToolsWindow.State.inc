@@ -130,6 +130,12 @@ static DevToolsWindowElementFn g_elementFn = nullptr;
 static DevToolsWindowWalkFn g_walkFn;
 static DevToolsWindowAuthoredFn g_codeAuthoredFn;
 static std::function<void()> g_codeAuthoredRefreshFn;
+static std::function<std::function<bool()>()> g_namesSinceFn;
+static std::function<void(InstanceHandle, InstanceHandle)> g_selectionMovedFn;
+// The selected control the app removed, and the identity of its element. Reactor can show that element in another control,
+// which is known only when the names are read again.
+struct RemovedSelection { InstanceHandle wire = 0; std::wstring element; std::function<bool()> namesRead; };
+static RemovedSelection g_removedSelection;
 static bool g_reclassifying = false;
 static IUnknown*     g_inspectorXamlRoot = nullptr;
 static IInspectable* g_inspectorContent = nullptr;
@@ -348,16 +354,22 @@ static void UpdatePropEmptyState(size_t shown)
 static void* g_propFilterTextBox = nullptr;
 static bool g_suppressPropFilterTextChanged = false;
 
+// Changes the box without filtering.
+static void PutPropFilterText(const std::wstring& text)
+{
+    if (!g_propFilterTextBox) return;
+    g_suppressPropFilterTextChanged = true;
+    HSTRING hs = MakeStr(text);
+    DevToolsPutTextBoxText(g_propFilterTextBox, hs);
+    WindowsDeleteString(hs);
+    g_suppressPropFilterTextChanged = false;
+}
+
 static void ClearPropFilter()
 {
     g_propFilterQuery.clear();
     g_propFilterRaw.clear();
-    if (!g_propFilterTextBox) return;
-    g_suppressPropFilterTextChanged = true;
-    HSTRING hs = MakeStr(L"");
-    DevToolsPutTextBoxText(g_propFilterTextBox, hs);
-    WindowsDeleteString(hs);
-    g_suppressPropFilterTextChanged = false;
+    PutPropFilterText(L"");
 }
 
 static void ReleasePropFilterState()

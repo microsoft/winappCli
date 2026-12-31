@@ -13,11 +13,11 @@ ai-review.yml        per PR head     begin → health → review ×2 (Windows) �
 | Job | Runner | Secrets | GitHub permissions | Runs PR code? |
 |---|---|---|---|---|
 | poll | Linux | none | `actions: write` (dispatch/cancel its own runs) | no |
-| begin | Linux | none | `contents`, `issues`, `pull-requests`, `statuses: write` | no |
+| begin | Linux | none | `contents`, `issues`, `pull-requests`, `checks: write` | no |
 | health | Linux | `COPILOT_PAT` (env `ai-review`) | none | no |
 | review ×2 | Windows | `COPILOT_PAT` (env `ai-review`) | `contents: read`, `actions: read` | **yes, only as the local users `rvbefore`/`rvafter`**, which can't read the token (checked every run). The agent has no shell: file tools plus the `rvtools` MCP server (`review/host/rv-mcp.ps1`) |
 | merge | Linux | `COPILOT_PAT` (env `ai-review`) | none | no (file tools only, confined to its folder) |
-| publish | Linux | none (`GITHUB_TOKEN`) | `contents`, `issues`, `pull-requests`, `statuses: write` | no |
+| publish | Linux | none (`GITHUB_TOKEN`) | `contents`, `issues`, `pull-requests`, `checks: write` | no |
 
 ## Files
 

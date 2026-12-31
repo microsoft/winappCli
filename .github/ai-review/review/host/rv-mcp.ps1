@@ -9,7 +9,7 @@
 # Children run in the output folder's work directory, never in the checkout (no DLL or exe planting by the PR), with
 # the tokens removed from their environment. A JSON-RPC 2.0 server over stdio (newline-delimited), MCP 2024-11-05.
 param([Parameter(Mandatory)][string]$Out, [Parameter(Mandatory)][string]$Repo, [string]$Tools = 'C:\rv\tools',
-  [string]$Root = 'C:\rv', [string]$Pwsh = (Get-Process -Id $PID).Path)
+  [string]$Root = 'C:\rv', [switch]$ReadOnlyUi, [string]$Pwsh = (Get-Process -Id $PID).Path)
 $ErrorActionPreference = 'Stop'
 $secretVars = 'COPILOT_GITHUB_TOKEN', 'GITHUB_TOKEN', 'GH_TOKEN', 'RV_PAT', 'GITHUB_COPILOT_API_TOKEN'
 $Out = [IO.Path]::GetFullPath($Out).TrimEnd('\'); $Repo = [IO.Path]::GetFullPath($Repo).TrimEnd('\')
@@ -68,6 +68,8 @@ function Invoke-Git([string[]]$argv) {
 # winapp ui: the pinned release, its `ui` commands only (none of them start a program); captures go under the output.
 $uiSub = 'inspect', 'search', 'list-windows', 'get-focused', 'status', 'invoke', 'set-value', 'send-keys', 'click', 'focus', 'scroll',
   'scroll-into-view', 'get-value', 'get-property', 'wait-for', 'screenshot', 'record', 'hover', 'drag', 'touch'
+# -ReadOnlyUi: no clicks or keys, which could reach any window of the runner account (an administrator).
+if ($ReadOnlyUi) { $uiSub = 'inspect', 'search', 'list-windows', 'get-focused', 'status', 'get-value', 'get-property', 'wait-for', 'screenshot' }
 function Invoke-Ui([string[]]$argv) {
   if (-not $argv -or $argv[0] -notin $uiSub) { throw "ui: allowed commands are $($uiSub -join ', ')" }
   $a = [Collections.Generic.List[string]]::new()
@@ -114,6 +116,7 @@ $toolDefs = @(
   @{ name = 'git'; description = "Read-only git in the PR checkout, e.g. [""diff"",""origin/main...HEAD"",""--stat""], [""show"",""origin/main:docs/guides/devtools.md""], [""log"",""--oneline"",""-20""]. Subcommands: $($gitSub -join ', ')."; inputSchema = (& $S @{ args = @{ type = 'array'; items = @{ type = 'string' } } } @('args')) }
   @{ name = 'wait'; description = 'Sleep for a number of seconds (max 120).'; inputSchema = (& $S @{ seconds = (& $int 'seconds') } @('seconds')) }
 )
+if ($ReadOnlyUi) { ($toolDefs | Where-Object { $_.name -eq 'ui' }).description = "Read app UI with winapp ui as the runner account. Allowed commands: $($uiSub -join ', '). To click or type, run winapp ui through exec. Output files (-o/--output) must be under the output folder." }
 
 function Invoke-ToolCall([string]$name, $a) {
   switch ($name) {

@@ -22,6 +22,20 @@ If you plan to implement the change yourself, say so in the issue. For new comma
 
 See [SUPPORT.md](SUPPORT.md) for how issues are triaged.
 
+### Automated bug check
+
+A maintainer may add the `auto-validate` label to a bug report. `github-actions[bot]` then tries your steps on the winapp version you reported and on the latest `main` build, and posts one comment with what it found and who acts next. It also sets one `auto-triage:` label:
+
+| Label | Meaning |
+|---|---|
+| `auto-triage: confirmed` | Reproduced on `main`: ready for a fix. |
+| `auto-triage: fixed on main` | Already fixed; the comment says which release has the fix. |
+| `auto-triage: needs info` | It needs something from you; the comment lists exactly what. Reply on the issue (or edit it) and it checks again, up to 5 checks per issue; after that, your reply goes to a maintainer. |
+| `auto-triage: can't repro` | Your steps worked as expected on a clean machine; a maintainer follows up. |
+| `auto-triage: not a bug` | By design, a feature request, or a docs issue. |
+
+The comment is AI-generated; a maintainer makes the call. Including the winapp version and exact steps makes the check much more useful.
+
 ## Good first contributions
 
 If you're new to the codebase, look for issues labeled:
@@ -130,7 +144,7 @@ When you push new commits, it checks them and updates the same comment. An `ai-r
 | `ai-review: approve recommended` | Nothing blocking and nothing to check; a maintainer can approve. |
 | `ai-review: not reviewed` | It couldn't run; the comment says why. |
 
-The `AI review` check on your commit shows the same result: red means blocking findings, not a failed build. It isn't required to merge. Treat its findings like any reviewer's comments: fix them, or reply in the PR with why not. A maintainer still reviews and approves every PR.
+The `AI review` check on your commit shows the same result. It's green when a maintainer can approve, and grey (neutral) otherwise, with a title that says why, such as "2 blocking findings: see the AI review comment". It's never red and never blocks a merge. Treat its findings like any reviewer's comments: fix them, or reply in the PR with why not. A maintainer still reviews and approves every PR.
 
 ### Responding to review feedback
 
