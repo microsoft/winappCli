@@ -1,29 +1,57 @@
 <!-- winapp-reviewer v1 -->
-### 🤖 AI review · ⚠️ 2 blocking findings
-**Next →** @qiutongMS fix 2 findings (closing or crashing the app mid-capture, and the "Read past end of stream" error when the helper can't attach). Maintainers: nothing yet.
+### 🤖 AI review · ⚠️ 3 blocking findings
+**Next →** @qiutongMS resolve the merge conflict with `main` and fix 2 findings. Maintainers: nothing yet.
 
 <sub>Reviewed `52ceed3` · re-checked the changes since `c272611` · AI-generated, maintainers decide</sub>
 
-This PR lets you record .NET function samples with `winapp perf start --stacks managed` (or `winapp run --profile-stacks managed`). Then `winapp perf analyze --view managed-cpu` ranks those functions by self and inclusive samples. The main flow worked live on `c272611` with both the portable exe and the MSIX. Two blocking problems found then are still open: an app that exits or crashes mid-capture, and a target the helper can't attach to, both end in misleading errors from `analyze`.
+This PR adds opt-in .NET stack sampling to `winapp perf`: `winapp perf start --stacks managed` (and `winapp run --profile-stacks managed`) records .NET call stacks, and `winapp perf analyze --view managed-cpu` ranks the functions that used the CPU. On a running app it works as described (tested live on `c272611`). Two gaps are still open: an app that exits or crashes during the capture, and an app the helper can't attach to. The PR also no longer merges cleanly with `main`.
 
 <details><summary>Since the last review (`c272611` → `52ceed3`)</summary>
 
-The only new commit merges `main`. It resolves one conflict in `PerfCommand.cs` by keeping both sides: this PR's managed-cpu helpers and `main`'s new "Passes requested by" helpers. None of this PR's own files changed, so nothing was re-tested live.
+The only new commit merges `main` into this PR. Its conflict fix in `PerfCommand.cs` keeps both the PR's stack-report helpers and `main`'s Reactor per-pass helpers, so nothing is lost. The stack-sampling code itself didn't change. Since then, `main` has moved on and now conflicts with this PR in one test file (F9).
 
 | Earlier finding | Status |
 |---|---|
-| F1 · Closing or crashing the app during a stack capture breaks the managed results | Still open: [`ManagedCollector.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58) is unchanged |
-| F2 · When the helper can't attach, analyze blames a damaged trace | Still open: [`PerfStackQuery.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35) is unchanged |
-| F3 · Collector ships as a second NativeAOT exe (maintainers decide) | Still open: packaging is unchanged |
-| F4 · Samples are decoded at stop and again at analyze time | Still open: unchanged |
-| F5 · Stack option errors point the wrong way | Still open: [`RunCommand.Performance.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Commands/RunCommand.Performance.cs#L104) is unchanged |
-| F6 · A decode failure at stop resets EndQpc | Still open: unchanged |
-| F7 · Live method-load events are dropped at Informational level | Still open: unchanged |
-| F8 · Collector LICENSE/NOTICE and runtimeconfig also land next to winapp.exe | Still open: [`WinApp.Cli.csproj`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140) is unchanged |
+| F1 · Closing or crashing the app during a stack capture breaks the managed results | still open: [`ManagedCollector.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58) is unchanged |
+| F2 · Analyze blames a damaged trace when the helper can't attach | still open: [`PerfStackQuery.cs`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/Services/Performance/PerfStackQuery.cs#L35) is unchanged |
+| F3 · Collector ships as a second NativeAOT exe | still open: `WinApp.Cli.csproj` is unchanged |
+| F4 · Samples decoded at stop and again at analyze | still open: unchanged |
+| F5 · Stack option errors point the wrong way | still open: `RunCommand.Performance.cs` and `PerfStackWorker.cs` are unchanged |
+| F6 · A decode failure at stop resets EndQpc | still open: unchanged |
+| F7 · Live method-load events dropped at Informational level | still open: unchanged |
+| F8 · Collector LICENSE/NOTICE/runtimeconfig land next to winapp.exe | still open: `WinApp.Cli.csproj` is unchanged |
 </details>
 
 #### Findings
 <sub>Maintainers: tick 👍 / 👎 / 😕 under a finding to rate it. Ratings help tune the reviewer.</sub>
+
+**🟠 Blocking** · This PR no longer merges with `main`: there is a conflict in the perf command tests · [`PerfCommandTests.cs:35`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs#L35) <!-- finding F9 -->
+<details><summary>Show me · why it matters · smallest fix</summary>
+
+<sub>New since `c272611`.</sub>
+
+```text
+> git merge-tree --write-tree origin/main 52ceed38
+CONFLICT (content): Merge conflict in src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs   (exit 1)
+
+<<<<<<< origin/main
+    [DataRow("start", "recording", null, "Performance recording started in the background (capture ID capture-id).\nTo stop it, run: winapp perf stop capture-id\n\nRecording to: C:\\capture\n")]
+=======
+    public void RunCaptureShowsInitialAndFinalWarningsWithoutRepeatingThem() { ... }
+    [TestMethod]
+    [DataRow("start", "recording", null, "Capture ID: capture-id\nStop: winapp perf stop capture-id\n")]
+>>>>>>> HEAD
+```
+
+**Why it matters:** GitHub marks the PR as conflicting, so it can't be merged. On `main`, #1612 changed what `winapp perf start` prints and updated this test row. This PR added a new test directly above the same row.
+
+**Smallest fix:** merge `main` again. Keep `RunCaptureShowsInitialAndFinalWarningsWithoutRepeatingThem`, and take `main`'s version of the `"start"` row. The rest auto-merges: `PerfCommand.cs` and `PerfCaptureWorker.cs` merge cleanly. The PR's docs and skill don't quote the old `Capture ID:` / `Stop:` lines, so nothing else needs rewording.
+</details>
+
+- [ ] 👍 useful <!-- wr-rate 9 up -->
+- [ ] 👎 wrong or noise <!-- wr-rate 9 down -->
+- [ ] 😕 unsure <!-- wr-rate 9 unsure -->
+
 
 **🟠 Blocking** · Closing or crashing the app during a stack capture breaks the managed results · [`ManagedCollector.cs:58`](https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.PerfCollector/ManagedCollector.cs#L58) <!-- finding F1 -->
 <details><summary>Show me · why it matters · smallest fix</summary>
@@ -46,11 +74,12 @@ Could not rebuild managed samples from the retained trace. Read past end of stre
 
 Expected: a normal exit ends the capture as complete, and a crash keeps the samples written before it.
 
-**Why it matters:** "profile until the app exits" and "profile the crash" are normal flows. Right now a clean exit reports incomplete results with exit 1, and a crash leaves nothing to analyze. The helper sends the EventPipe (.NET's diagnostic event stream) "Stop" command to a process that has already exited, and counts that failure as an error. The decoder then rejects the whole cut-off `managed.nettrace` instead of keeping the events it already read.
+**Why it matters:** "profile until the app exits" and "profile the crash" are normal flows. Right now a clean exit reports incomplete results with exit 1, and a crash leaves nothing to analyze. The helper sends EventPipe "Stop" to a process that has already exited and counts that failure as an error. The decoder then rejects the whole cut-off `managed.nettrace` instead of keeping the events it already read.
 
 **Smallest fix:** skip the `StopAsync` error when `target.HasExited`, and let the decoder stop at end of stream and keep the events it already read. The test `ManagedSamplesRemainReadableWhenTargetExitsNormally` accepts `partial`, so tighten it to `completed`.
 
-Reproduced live on `c272611`. The code is unchanged in `52ceed3`.
+The other run also saw a mid-capture exit end as `partial`, with all function names resolved. It didn't check a crash.
+<sub>Found by 1 of 2 review runs. Code unchanged since `c272611`; reproduced live there.</sub>
 </details>
 
 - [ ] 👍 useful <!-- wr-rate 1 up -->
@@ -77,7 +106,7 @@ Expected: analyze says stack collection never started and repeats the reason sav
 
 **Smallest fix:** in `PerfStackQuery.Execute`, rebuild only when the collector attached (`status.StartQpc` / `AttachAfterQpc` set) and the nettrace isn't empty. Otherwise throw with `status.Error`. Add one test for a `failed` capture with an empty nettrace.
 
-Reproduced live on `c272611`. The code is unchanged in `52ceed3`.
+<sub>Code unchanged since `c272611`; reproduced live there.</sub>
 </details>
 
 - [ ] 👍 useful <!-- wr-rate 2 up -->
@@ -114,7 +143,7 @@ Reproduced live on `c272611`. The code is unchanged in `52ceed3`.
 </details>
 
 #### What changed, for the user
-<sub>From the review of `c272611` · This PR's merge with main didn't change what users see in the managed-cpu flow.</sub>
+<sub>From the review of `c272611` · This push only merges main; what users see from stack sampling didn't change.</sub>
 ![perf analyze --view managed-cpu now ranks .NET functions by sample count](https://github.com/microsoft/winappCli/blob/48aa824cbea369d77ea7bf915cc4746cd8ef2b30/pr-1563/c272611-52586024105/r1-whatchanged.png?raw=true)
 
 <details><summary>Plain before / after screenshots</summary>
@@ -129,7 +158,7 @@ Reproduced live on `c272611`. The code is unchanged in `52ceed3`.
 </details>
 
 #### What changed in the code
-<sub>From the review of `c272611` · The merge kept both sides of one conflict; the PR's components and flow are unchanged.</sub>
+<sub>From the review of `c272611` · The stack-sampling components and flow are unchanged; the merge only kept both sides' helpers in PerfCommand.cs.</sub>
 <sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>
 
 ```mermaid
@@ -202,7 +231,7 @@ Before this PR, `winapp perf` could tell you that a .NET app was slow (long fram
 </details>
 
 #### Before → after · recorded live
-<sub>Recorded on `c272611` · No PR code a recorded step exercises changed since these were recorded.</sub>
+<sub>Recorded on `c272611` · No re-recording needed: the push changes nothing the clips show.</sub>
 <sub>Same steps on `main` and on this PR, portable exe</sub>
 
 **Before · main · portable exe**
@@ -233,7 +262,7 @@ Before this PR, `winapp perf` could tell you that a .NET app was slow (long fram
 </details>
 
 #### Tested live (things CI doesn't check)
-<sub>Tested on `c272611` · No PR code a tested check exercises changed since these were tested.</sub>
+<sub>Tested on `c272611` · No previous check's code changed, so no check was re-run.</sub>
 | | Portable exe | MSIX install |
 |---|---|---|
 | `perf start --stacks managed` records .NET stacks (main: "Unrecognized '--stacks'") | ✅ | ✅ |

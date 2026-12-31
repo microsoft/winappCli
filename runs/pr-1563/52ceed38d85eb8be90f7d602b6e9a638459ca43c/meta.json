@@ -1,70 +1,88 @@
 {
   "kind": "delta",
   "previous_sha": "c272611c861d506de017381468bd00fafed46d41",
-  "verdict": "⚠️ 2 blocking findings",
-  "blocking": 2,
+  "verdict": "⚠️ 3 blocking findings",
+  "blocking": 3,
   "nonBlocking": 6,
   "sections": {
+    "surface": {
+      "action": "carry",
+      "why": "The merge didn't change the PR's options; surface-diff.json still shows only --stacks and --profile-stacks added."
+    },
     "user": {
       "action": "carry",
-      "why": "This PR's merge with main didn't change what users see in the managed-cpu flow."
+      "why": "This push only merges main; what users see from stack sampling didn't change."
     },
     "code": {
       "action": "carry",
-      "why": "The merge kept both sides of one conflict; the PR's components and flow are unchanged."
+      "why": "The stack-sampling components and flow are unchanged; the merge only kept both sides' helpers in PerfCommand.cs."
     },
     "videos": {
       "action": "carry",
-      "why": "No PR code a recorded step exercises changed since these were recorded."
+      "why": "No re-recording needed: the push changes nothing the clips show."
     },
     "tested": {
       "action": "carry",
-      "why": "No PR code a tested check exercises changed since these were tested."
+      "why": "No previous check's code changed, so no check was re-run."
     }
   },
   "previous_findings_status": [
     {
       "id": "F1",
       "status": "open",
-      "note": "ManagedCollector.cs unchanged since c272611"
+      "note": "ManagedCollector.cs and the decoder are unchanged since c272611."
     },
     {
       "id": "F2",
       "status": "open",
-      "note": "PerfStackQuery.cs and ManagedCollector.cs unchanged since c272611"
+      "note": "PerfStackQuery.cs is unchanged since c272611."
     },
     {
       "id": "F3",
       "status": "open",
-      "note": "Collector packaging in WinApp.Cli.csproj unchanged"
+      "note": "WinApp.Cli.csproj still publishes a separate collector exe."
     },
     {
       "id": "F4",
       "status": "open",
-      "note": "Decode-at-stop and decode-at-analyze paths unchanged"
+      "note": "Decode paths at stop and analyze are unchanged."
     },
     {
       "id": "F5",
       "status": "open",
-      "note": "RunCommand.Performance.cs and PerfStackWorker.cs unchanged"
+      "note": "RunCommand.Performance.cs and PerfStackWorker.cs are unchanged."
     },
     {
       "id": "F6",
       "status": "open",
-      "note": "ManagedCollector.cs unchanged"
+      "note": "ManagedCollector.cs is unchanged."
     },
     {
       "id": "F7",
       "status": "open",
-      "note": "ManagedCollector.cs unchanged"
+      "note": "ManagedCollector.cs is unchanged."
     },
     {
       "id": "F8",
       "status": "open",
-      "note": "WinApp.Cli.csproj unchanged"
+      "note": "WinApp.Cli.csproj copy steps are unchanged."
     }
   ],
   "findings": [
+    {
+      "id": "F9",
+      "title": "This PR no longer merges with `main`: there is a conflict in the perf command tests",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli.Tests/PerfCommandTests.cs#L35",
+      "raised_by": "claude",
+      "confirmed_by": [
+        "gpt",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "cross-family",
+      "record_n": 9.0
+    },
     {
       "id": "F1",
       "previous_id": "F1",
@@ -157,7 +175,7 @@
       "link": "https://github.com/microsoft/winappCli/blob/52ceed38d85eb8be90f7d602b6e9a638459ca43c/src/winapp-CLI/WinApp.Cli/WinApp.Cli.csproj#L140",
       "raised_by": "claude",
       "confirmed_by": [],
-      "reproduced_live": true,
+      "reproduced_live": false,
       "blocking_rule": "none",
       "record_n": 8
     }
@@ -166,28 +184,25 @@
     "claude_delta": "claude-opus-5.5",
     "gpt_delta": "gpt-6.2-sol",
     "gemini_delta": "gemini-4-neon",
-    "cross_round": "not run (all families agreed: no blocking findings in the delta)"
+    "cross_round": "not run: all three families agreed"
   },
   "subagents_launched": [
     {
-      "name": "delta-claude",
-      "model": "claude-opus-5.5",
-      "result": "No blocking findings"
+      "name": "delta-opus",
+      "model": "claude-opus-5.5"
     },
     {
       "name": "delta-gpt",
-      "model": "gpt-6.2-sol",
-      "result": "No blocking findings"
+      "model": "gpt-6.2-sol"
     },
     {
       "name": "delta-gemini",
-      "model": "gemini-4-neon",
-      "result": "No blocking findings"
+      "model": "gemini-4-neon"
     }
   ],
-  "surfaces": "skipped (delta is only a main merge; the PR-owned conflict resolution touches no command, option, docs or security surface)",
+  "surfaces": "skipped (delta is a main merge; no PR-owned command, option, docs or packaging lines changed)",
   "live_test": "skipped",
-  "reason": "The only new commit merges main; its conflict resolution keeps both sides and changes no PR code a previous finding or tested check exercises. The earlier live results on c272611 still apply.",
+  "reason": "The only new commit merges main; no PR-owned code that a previous finding or tested check exercises changed (WinApp.PerfCollector, PerfStackQuery, PerfStackWorker, RunCommand.Performance, WinApp.Cli.csproj untouched). The new finding is a git merge conflict, shown with git merge-tree.",
   "video_recorded": false,
   "msix_tested": false,
   "videos": [],
@@ -195,18 +210,23 @@
   "ci_approval": "n/a",
   "ci_approval_reasons": [],
   "annotations": [],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 2,
+    "breaking": 0
+  },
   "minutes_by_phase": {
-    "review": 4,
-    "live test": 0,
+    "review": 5,
+    "live_test": 0,
     "writing": 4
   },
   "problems_hit": [],
   "assumptions": [
-    "The PR-owned delta was isolated by comparing the automatic merge tree (git merge-tree c272611 0f04aa = 8f591ecb) with HEAD; only conflict markers differ.",
-    "Findings F1, F2 and F8 keep their live reproduction from c272611, because the code they depend on is byte-identical at 52ceed3.",
-    "Previous findings' raised_by is recorded as claude because memory.md does not record the originating family; F1 and F2 are blocking by live reproduction."
+    "CI summary reports the PR as CONFLICTING with main; treated as a blocking finding (F9), confirmed by all three model families via git merge-tree.",
+    "Earlier findings keep their previous write-up and live evidence from c272611 since their code is unchanged.",
+    "Line numbers in links for F1-F8 are unchanged because the files are identical between c272611 and 52ceed3."
   ],
-  "run_prompt_template_sha256": "123FEDD3CC228361A071D81F266AA79122C723308698C9A4539F6F8363482CE1",
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
   "merge": {
     "runs": 1,
     "note": "only one review run finished"
