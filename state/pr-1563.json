@@ -187,8 +187,8 @@
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⏳ **`52ceed3`:** the review run failed; retrying.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "⚠️ **Not reviewed: daily limit reached.** `52ceed3` will be reviewed when the limit resets (within 24 hours).",
+  "aiLabelKey": "failed",
   "carry": {
     "videos": [
       {
@@ -219,5 +219,6 @@
       }
     ]
   },
-  "statusNote": null
+  "statusNote": null,
+  "cappedSha": "52ceed38d85eb8be90f7d602b6e9a638459ca43c"
 }
