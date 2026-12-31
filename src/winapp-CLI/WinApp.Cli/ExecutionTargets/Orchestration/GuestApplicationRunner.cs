@@ -65,6 +65,13 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
             .ConfigureAwait(false);
 
         var existing = deployments.ReadCurrent(target.Reference, target.Epoch, deploymentId);
+        if (existing is null && target.Capabilities.PersistentStorage)
+        {
+            // Persistent targets retain package registrations across serve restarts; recover only
+            // the package identity so running package processes are stopped before mutating files.
+            existing = deployments.List(target.Reference)
+                .FirstOrDefault(state => string.Equals(state.DeploymentId, deploymentId, StringComparison.Ordinal));
+        }
 
         // Stop the verified prior instance before changing files it could still have open.
         await StopPreviousInstanceAsync(target, existing, cancellationToken).ConfigureAwait(false);
@@ -113,7 +120,8 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
             return;
         }
 
-        if (existing.TrackedOperationProcessId is { } processId &&
+        if (existing.IsForEpoch(target.Epoch) &&
+            existing.TrackedOperationProcessId is { } processId &&
             existing.TrackedOperationProcessStartTicksUtc is { } startTicksUtc)
         {
             await target.Operations.StopTrackedProcessAsync(processId, startTicksUtc, cancellationToken)
@@ -141,6 +149,7 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
         ArgumentNullException.ThrowIfNull(state);
 
         var started = false;
+        GuestProcessStart? detachedStart = null;
         var current = state;
 
         var result = await target.Operations.ExecuteAsync(
@@ -155,12 +164,27 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
                     }
 
                     started = true;
-                    current = TryCommitProcess(target, current, process);
-                    onStateChanged?.Invoke(current);
+                    if (request.Detach)
+                    {
+                        // Commit detached process PID after ExecuteAsync completes, outside the
+                        // receive-pump callback, so redeploy stops the prior unpackaged process cleanly.
+                        detachedStart = process;
+                    }
+                    else
+                    {
+                        current = TryCommitProcess(target, current, process);
+                        onStateChanged?.Invoke(current);
+                    }
                     callbacks.OnStarted?.Invoke(process);
                 },
             },
             cancellationToken).ConfigureAwait(false);
+
+        if (detachedStart is { } detached)
+        {
+            current = TryCommitProcess(target, current, detached);
+            onStateChanged?.Invoke(current);
+        }
 
         return new GuestRunOutcome(result.ExitCode, current);
     }
@@ -204,15 +228,43 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
         }
 
         var matching = FindMatchingClaims(target, claims, actual);
-        if (!actual.IsDevelopmentMode || matching.Count == 0)
+        if (actual.IsDevelopmentMode && matching.Count > 0)
         {
-            throw UnownedRegistration(packageName, packageFamilyName, actual);
+            return new PackageOwnershipReconciliation(
+                actual,
+                matching.OrderBy(state => state.DeploymentId, StringComparer.Ordinal).First(),
+                claims);
         }
 
-        return new PackageOwnershipReconciliation(
-            actual,
-            matching.OrderBy(state => state.DeploymentId, StringComparer.Ordinal).First(),
-            claims);
+        // Persistent targets (Hyper-V VMs) treat an exact development-mode layout path produced
+        // by GuestPaths.LayoutScope(<16-hex-deployment-id>) as the durable ownership boundary, so
+        // ownership survives serve restarts and VM reboots without an extra guest JSON store.
+        if (target.Capabilities.PersistentStorage &&
+            actual.IsDevelopmentMode &&
+            TryParseManagedLayoutDeploymentId(target.Capabilities, actual.RegisteredLocation, out var ownerDeploymentId))
+        {
+            var persistedOwner = new DeploymentState
+            {
+                SchemaVersion = DeploymentStateStore.CurrentSchemaVersion,
+                Revision = 0,
+                DeploymentId = ownerDeploymentId,
+                TargetEpoch = target.Epoch.Value,
+                Dirty = false,
+                WasPackaged = true,
+                Package = new PackageOwnership
+                {
+                    PackageName = packageName,
+                    Publisher = publisher,
+                    PackageFamilyName = packageFamilyName,
+                    PackageFullName = actual.FullName,
+                    RegisteredLocation = actual.RegisteredLocation!,
+                },
+            };
+
+            return new PackageOwnershipReconciliation(actual, persistedOwner, claims);
+        }
+
+        throw UnownedRegistration(target.Reference, packageName, packageFamilyName, actual);
     }
 
     /// <summary>Repairs a stale pre-registration journal before redeploying its files.</summary>
@@ -235,7 +287,18 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
 
         if (reconciliation is { Actual: { } actual, Owner: { } owner })
         {
-            TransferPackageOwnership(target.Reference, owner, reconciliation.Claims, actual);
+            // Only transfer host state claims when an actual host claim exists; persistent-target
+            // registrations proven solely via InstallLocation need no synthetic host commit here.
+            if (reconciliation.Claims.Any(c => string.Equals(c.DeploymentId, owner.DeploymentId, StringComparison.Ordinal)))
+            {
+                TransferPackageOwnership(target.Reference, owner, reconciliation.Claims, actual);
+            }
+            else if (target.Capabilities.PersistentStorage && actual.RegisteredLocation is { Length: > 0 } loc)
+            {
+                await target.Operations
+                    .StopPackageProcessesAsync(packageFamilyName, loc, cancellationToken)
+                    .ConfigureAwait(false);
+            }
         }
     }
 
@@ -302,7 +365,7 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
             throw ExecutionTargetException.Create(
                 ExecutionTargetErrorCodes.PackageConflict,
                 $"Windows still reports package '{remaining.FullName}' as registered after the removal attempt.",
-                userAction: "Close the application in Windows Sandbox, then retry.",
+                userAction: $"Close the application {TargetLocationPhrase(target.Reference)}, then retry.",
                 context: new Dictionary<string, string>
                 {
                     ["packageFamilyName"] = packageFamilyName,
@@ -370,7 +433,7 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
         {
             if (attempted is null)
             {
-                throw UnownedRegistration(packageName, packageFamilyName, actual);
+                throw UnownedRegistration(target.Reference, packageName, packageFamilyName, actual);
             }
 
             return TransferPackageOwnership(target.Reference, attempted, claims, actual);
@@ -476,7 +539,49 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
         return committedOwner;
     }
 
+    private static bool TryParseManagedLayoutDeploymentId(
+        ExecutionTargetCapabilities capabilities,
+        string? registeredLocation,
+        out string deploymentId)
+    {
+        deploymentId = string.Empty;
+        if (string.IsNullOrWhiteSpace(registeredLocation) || string.IsNullOrWhiteSpace(capabilities.ManagedRoot))
+        {
+            return false;
+        }
+
+        const string LayoutSuffix = "-layout";
+        var folder = Path.GetFileName(Path.TrimEndingDirectorySeparator(registeredLocation));
+        if (!folder.EndsWith(LayoutSuffix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var candidateId = folder[..^LayoutSuffix.Length];
+        // DeploymentPlanner.CreateDeploymentId produces a 16-char lowercase hex SHA-256 prefix.
+        if (candidateId.Length != 16 || !candidateId.All(c => c is (>= '0' and <= '9') or (>= 'a' and <= 'f')))
+        {
+            return false;
+        }
+
+        // Exact layout path match prevents matching arbitrary payload folders or nested subdirectories.
+        var expectedLayout = GuestPaths.Resolve(capabilities, GuestPaths.LayoutScope(candidateId));
+        if (!TargetPathSafety.PathsEqual(registeredLocation, expectedLayout))
+        {
+            return false;
+        }
+
+        deploymentId = candidateId;
+        return true;
+    }
+
+    private static string TargetLocationPhrase(ExecutionTargetRef target) =>
+        string.Equals(target.Kind, ExecutionTargetRef.SandboxKind, StringComparison.OrdinalIgnoreCase)
+            ? "in Windows Sandbox"
+            : $"on {target.Selector}";
+
     private static ExecutionTargetException UnownedRegistration(
+        ExecutionTargetRef target,
         string packageName,
         string packageFamilyName,
         GuestPackageRegistration actual) =>
@@ -487,7 +592,7 @@ internal sealed class GuestApplicationRunner(TargetDeploymentService deployments
             actual.IsDevelopmentMode
                 ? $"The package currently registered as '{packageName}' is not rooted in a deployment winapp owns."
                 : $"The package currently registered as '{packageName}' is not a development package.",
-            userAction: "Remove or unregister that package in Windows Sandbox, then retry.",
+            userAction: $"Remove or unregister that package {TargetLocationPhrase(target)}, then retry.",
             context: new Dictionary<string, string>
             {
                 ["packageFamilyName"] = packageFamilyName,

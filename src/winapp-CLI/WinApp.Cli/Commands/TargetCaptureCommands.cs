@@ -83,9 +83,10 @@ internal static class TargetDesktopCapture
                 userAction: error.RecoveryHint ?? "Correct the recording options and retry.",
                 example: "winapp target record sandbox -o .\\desktop.mp4 --duration-sec 10").Error);
         }
+        ExecutionTargetOrchestrator targetOrchestrator;
         try
         {
-            _ = TargetVerb.Resolve(orchestrator, selector);
+            _ = TargetVerb.Resolve(orchestrator, selector, out targetOrchestrator);
         }
         catch (ExecutionTargetException ex)
         {
@@ -123,7 +124,7 @@ internal static class TargetDesktopCapture
         {
             arguments.Add("--quiet");
         }
-        return await new ExecutionTargetUiRouter(orchestrator, console).RouteAsync(
+        return await new ExecutionTargetUiRouter(targetOrchestrator, console).RouteAsync(
             arguments,
             TargetUiRequirements.Interactive with { CommandName = verb, GuestDesktopCapture = true },
             json, cancellationToken).ConfigureAwait(false);

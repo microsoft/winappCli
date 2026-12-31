@@ -1877,14 +1877,33 @@ code 1 and names what's allowed.
 
 Run commands, copy files, inspect state, or capture the whole guest desktop.
 
-Every verb takes `sandbox` as its first argument. Except for `snapshot`, these commands
-can prepare or start the Sandbox. See [Windows Sandbox execution](sandbox-execution.md)
-for prerequisites, permissions, lifecycle, and recovery.
+Every verb takes a target selector as its first argument: `sandbox` or `hyperv:<name-or-guid>`.
+Except for `snapshot` and `pair`, `sandbox` commands can prepare or start Windows Sandbox.
+Hyper-V commands never start or stop a VM. See [Windows Sandbox execution](sandbox-execution.md)
+for Sandbox prerequisites, permissions, lifecycle, and recovery.
 
-Every `target` verb accepts `--expect-sandbox <GUID>` or `WINAPP_EXPECT_SANDBOX`
+Every `target` verb targeting Sandbox accepts `--expect-sandbox <GUID>` or `WINAPP_EXPECT_SANDBOX`
 to require an already-running Sandbox with that ID. The option overrides the
 environment variable; a missing or different instance fails without starting one.
 See [expected-instance binding](sandbox-execution.md#using-only-a-sandbox-you-started).
+
+#### target pair
+
+Pair this host with a Hyper-V VM running `winapp target serve` over native Hyper-V sockets (`AF_HYPERV`).
+
+```powershell
+# Inside the VM:
+winapp target serve
+
+# On the host (reads the pairing key from a hidden prompt or stdin):
+winapp target pair hyperv:<vm-name-or-guid> [--json]
+```
+
+The pairing key is verified over `AF_HYPERV` and stored encrypted for the current user with DPAPI.
+On first host use, `winapp` registers its `AF_HYPERV` service GUID in `GuestCommunicationServices`
+when run elevated, or prints the single elevated PowerShell command to register it once.
+Pass a VM GUID (`hyperv:<guid>`) when your account is not in `Hyper-V Administrators`.
+Run `winapp target serve --reset-pairing` inside the VM to rotate the key.
 
 #### target exec
 

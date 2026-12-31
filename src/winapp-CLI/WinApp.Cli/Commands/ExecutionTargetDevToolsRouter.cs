@@ -185,6 +185,11 @@ internal sealed class ExecutionTargetDevToolsRouter(
         {
             throw new InvalidOperationException(targetError.Message);
         }
+        if (ExecutionTargetSelection.Resolve(parsed).Kind == ExecutionTargetRef.HyperVKind)
+        {
+            throw new InvalidOperationException(
+                "DevTools is not yet supported on Hyper-V execution targets. Use '--on sandbox' or run locally.");
+        }
         if (parsed.CommandResult.Command is DevToolsListCommand)
         {
             return;

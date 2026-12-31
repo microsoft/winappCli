@@ -222,9 +222,11 @@ internal static class Program
             }
         }
 
-        // Skip first-run notice for machine-readable output modes and completions
+        // Skip first-run notice for machine-readable output modes, completions, exec passthrough, and guest/serve daemons
+        var suppressFirstRunBanner = parseResult?.CommandResult.Command is
+            GuestAgentCommand or GuestRuntimeCommand or GuestLaunchCommand or TargetServeCommand or TargetExecCommand;
         var didShowFirstRunNotice = false;
-        if (!framedStdout && !isCliSchemaMode && !isCompleteMode && !json)
+        if (!framedStdout && !isCliSchemaMode && !isCompleteMode && !json && !suppressFirstRunBanner)
         {
             var firstRunService = serviceProvider.GetRequiredService<IFirstRunService>();
             didShowFirstRunNotice = firstRunService.CheckAndDisplayFirstRunNotice();
@@ -432,7 +434,8 @@ internal static class Program
                     args,
                     TargetUiRequirements.For(parsedArgs),
                     effectiveJson,
-                    CancellationToken.None);
+                    CancellationToken.None,
+                    ExecutionTargetSelection.Resolve(parsedArgs));
             }
 
             if (parsedArgs.Action is System.CommandLine.Invocation.ParseErrorAction parseError

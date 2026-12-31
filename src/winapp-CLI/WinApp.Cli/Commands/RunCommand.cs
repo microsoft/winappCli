@@ -606,7 +606,9 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
             {
                 try
                 {
-                    await executionTargetOrchestrator.EnsureSupportedAsync(cancellationToken);
+                    var targetOrchestrator = executionTargetOrchestrator.ForTarget(executionTarget);
+                    executionTarget = targetOrchestrator.Target;
+                    await targetOrchestrator.EnsureSupportedAsync(cancellationToken);
                 }
                 catch (ExecutionTargetException ex)
                 {
@@ -900,6 +902,7 @@ internal partial class RunCommand : Command, IShortDescription, ITargetAwareComm
             if (!executionTarget.IsLocal)
             {
                 return await ExecutePackagedTargetRunAsync(
+                    executionTarget,
                     inputFolder, manifest, layoutOutput, appArgs,
                     noLaunch, aliasDecision, debugOutput, unregisterOnExit, detach, clean, useSymbols, executable, isJson,
                     runtimeArch, projectFile, framework, noRestore, selfContained, packageGraph, appxRecipe, cancellationToken,

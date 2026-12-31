@@ -137,30 +137,70 @@ internal sealed record PrepareTargetOptions(bool RequireInteractiveDesktop, bool
 internal sealed record TargetInspection(
     bool Running,
     ExecutionTargetEpoch Epoch,
-    PreparedTarget? Target);
+    PreparedTarget? Target,
+    string? Status = null,
+    string? StatusDetail = null);
 
-/// <summary>
-/// The single entry point every targeted command goes through
-/// (spec §"Ensure and reuse", §"Shared orchestration").
-/// </summary>
-/// <remarks>
-/// Commands preflight support before building. Preparation first attempts an authenticated
-/// attachment to the current generation; otherwise it checks prerequisites and connects.
-/// The mutation lock is taken only when the command will actually
-/// change guest state, so a read-only inspection never blocks behind a deployment — and, equally,
-/// never blocks one.
-/// <para>
-/// Agent version negotiation happens before the first real operation but after the channel exists,
-/// because the decision needs what the guest actually reports rather than what the host assumes.
-/// </para>
-/// </remarks>
-internal sealed class ExecutionTargetOrchestrator(
-    IExecutionTargetBackend backend,
-    ITargetMutationLock mutationLock,
-    ITargetConnectionLock connectionLock,
-    ILogger<ExecutionTargetOrchestrator>? logger = null)
+internal sealed class ExecutionTargetOrchestrator
 {
+    private readonly IExecutionTargetBackend backend;
+    private readonly Func<ExecutionTargetRef, IExecutionTargetBackend>? backendFactory;
+    private readonly ITargetMutationLock mutationLock;
+    private readonly ITargetConnectionLock connectionLock;
+    private readonly ILogger<ExecutionTargetOrchestrator>? logger;
     private bool _supportConfirmed;
+
+    public ExecutionTargetOrchestrator(
+        IExecutionTargetBackend backend,
+        ITargetMutationLock mutationLock,
+        ITargetConnectionLock connectionLock,
+        ILogger<ExecutionTargetOrchestrator>? logger = null,
+        Func<ExecutionTargetRef, IExecutionTargetBackend>? backendFactory = null)
+    {
+        ArgumentNullException.ThrowIfNull(backend);
+        ArgumentNullException.ThrowIfNull(mutationLock);
+        ArgumentNullException.ThrowIfNull(connectionLock);
+
+        this.backend = backend;
+        this.mutationLock = mutationLock;
+        this.connectionLock = connectionLock;
+        this.logger = logger;
+        this.backendFactory = backendFactory;
+    }
+
+    /// <summary>
+    /// Whether this target's guest desktop is rendered by a client window on this host
+    /// (for example Windows Sandbox). Headless targets such as Hyper-V manage readiness in the guest.
+    /// </summary>
+    public bool IsHostRendered => backend is IHostRenderedTarget;
+
+    /// <summary>
+    /// Resolves <paramref name="parsed"/> to its canonical identity and returns an orchestrator bound
+    /// to that target's backend.
+    /// </summary>
+    public ExecutionTargetOrchestrator ForTarget(ExecutionTargetRef parsed)
+    {
+        ArgumentNullException.ThrowIfNull(parsed);
+
+        if (backendFactory is not null)
+        {
+            var resolvedBackend = backendFactory(parsed);
+            return ReferenceEquals(resolvedBackend, backend)
+                ? this
+                : new ExecutionTargetOrchestrator(resolvedBackend, mutationLock, connectionLock, logger);
+        }
+
+        if (backend.Target.Matches(parsed.Kind, parsed.Id))
+        {
+            return this;
+        }
+
+        throw ExecutionTargetException.Create(
+            ExecutionTargetErrorCodes.TargetInvalid,
+            $"No provider in this build serves the '{parsed.Selector}' target.",
+            userAction: $"Use '{backend.Target.Selector}'.",
+            context: new Dictionary<string, string> { ["selector"] = parsed.Selector });
+    }
 
     /// <summary>How long to wait for another winapp process to finish mutating this target.</summary>
     internal static readonly TimeSpan LockTimeout = TimeSpan.FromMinutes(10);
@@ -246,7 +286,12 @@ internal sealed class ExecutionTargetOrchestrator(
 
         if (attachment.Connection is not { } connection)
         {
-            return new TargetInspection(attachment.Running, attachment.Epoch, null);
+            return new TargetInspection(
+                attachment.Running,
+                attachment.Epoch,
+                null,
+                attachment.Status,
+                attachment.StatusDetail);
         }
 
         GuestCommandChannel? channel = null;
@@ -262,7 +307,12 @@ internal sealed class ExecutionTargetOrchestrator(
                 backend.Target, channel, connection.Epoch, capabilities, Reused: true, MutationLease: null);
 
             channel = null;
-            return new TargetInspection(true, connection.Epoch, prepared);
+            return new TargetInspection(
+                true,
+                connection.Epoch,
+                prepared,
+                attachment.Status,
+                attachment.StatusDetail);
         }
         finally
         {
@@ -417,6 +467,7 @@ internal sealed class ExecutionTargetOrchestrator(
                     backend.Target.Id);
             }
 
+            EnsureCompatibleVersion(capabilities);
             EnsureCapable(options, capabilities);
             logger?.LogDebug("Target {Target}: ready in {ElapsedMs:F0} ms.",
                 backend.Target.Selector, Stopwatch.GetElapsedTime(started).TotalMilliseconds);
@@ -453,6 +504,31 @@ internal sealed class ExecutionTargetOrchestrator(
 
     /// <summary>Provider diagnostics for a failure envelope.</summary>
     public IReadOnlyDictionary<string, string> DescribeForDiagnostics() => backend.DescribeForDiagnostics();
+
+    /// <summary>Expected host CLI version used for persistent-guest compatibility checks (seamed for tests).</summary>
+    internal Func<string> HostVersionProvider { get; set; } = Helpers.VersionHelper.GetVersionString;
+
+    private void EnsureCompatibleVersion(ExecutionTargetCapabilities capabilities)
+    {
+        if (!capabilities.PersistentStorage || string.IsNullOrWhiteSpace(capabilities.AgentVersion))
+        {
+            return;
+        }
+
+        var hostVersion = HostVersionProvider();
+        if (!string.Equals(capabilities.AgentVersion, hostVersion, StringComparison.OrdinalIgnoreCase))
+        {
+            throw ExecutionTargetException.Create(
+                ExecutionTargetErrorCodes.AgentIncompatible,
+                $"The guest agent on '{backend.Target.Selector}' is winapp {capabilities.AgentVersion}, which does not match this host's winapp {hostVersion}.",
+                userAction: $"Update winapp inside the VM so it matches host version {hostVersion}, then retry.",
+                context: new Dictionary<string, string>
+                {
+                    ["hostVersion"] = hostVersion,
+                    ["guestVersion"] = capabilities.AgentVersion,
+                });
+        }
+    }
 
     /// <summary>
     /// The one non-local target this build's registered provider serves.

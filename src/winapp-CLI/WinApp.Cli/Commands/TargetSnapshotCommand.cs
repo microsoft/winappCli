@@ -74,10 +74,11 @@ internal class TargetSnapshotCommand : Command, IShortDescription
 
             var json = parseResult.GetValue(WinAppRootCommand.JsonOption);
             ExecutionTargetRef reference;
+            ExecutionTargetOrchestrator targetOrchestrator;
 
             try
             {
-                reference = TargetVerb.Resolve(orchestrator, parseResult.GetValue(SelectorArgument));
+                reference = TargetVerb.Resolve(orchestrator, parseResult.GetValue(SelectorArgument), out targetOrchestrator);
             }
             catch (ExecutionTargetException ex)
             {
@@ -89,13 +90,16 @@ internal class TargetSnapshotCommand : Command, IShortDescription
             try
             {
                 // Read-only like the inspection below: reports prerequisites, never fixes them.
-                host = await orchestrator.DescribeHostAsync(cancellationToken).ConfigureAwait(false);
+                host = await targetOrchestrator.DescribeHostAsync(cancellationToken).ConfigureAwait(false);
 
                 // Inspect-only: never creates, starts, reconnects, or repairs. A command whose whole
                 // job is to report state must not be the reason that state exists — an agent asking
                 // "is a Sandbox up?" would otherwise start one by asking, and then be told yes.
-                var inspection = await orchestrator.InspectAsync(cancellationToken).ConfigureAwait(false);
+                var inspection = await targetOrchestrator.InspectAsync(cancellationToken).ConfigureAwait(false);
                 await using var target = inspection.Target;
+
+                var guestOwnedDesktop = !targetOrchestrator.IsHostRendered &&
+                    reference.Kind != ExecutionTargetRef.SandboxKind;
 
                 var output = new TargetSnapshotOutput
                 {
@@ -103,23 +107,33 @@ internal class TargetSnapshotCommand : Command, IShortDescription
                     Host = host,
                     Running = inspection.Running,
                     Attached = target is not null,
+                    Status = inspection.Status,
+                    StatusDetail = inspection.StatusDetail,
                     Capabilities = target?.Capabilities,
                     WorkRoot = target?.Capabilities is { } capabilities &&
                         !string.IsNullOrWhiteSpace(capabilities.ManagedRoot)
                             ? GuestPaths.Resolve(capabilities, TargetFileTransferService.WorkScope)
                             : null,
-                    Desktop = DescribeDesktop(inspection.Running),
+                    Desktop = DescribeDesktop(targetOrchestrator, inspection.Running, guestOwnedDesktop),
                     Deployments = [],
                 };
 
-                output.Desktop.EffectiveInputReady =
-                    target?.Capabilities.SupportsRealInput == true &&
-                    output.Desktop.Rendered &&
-                    !output.Desktop.Minimized;
-                output.Desktop.EffectiveCaptureReady =
-                    target?.Capabilities.SupportsScreenCapture == true &&
-                    output.Desktop.Rendered &&
-                    !output.Desktop.Minimized;
+                if (guestOwnedDesktop)
+                {
+                    output.Desktop.EffectiveInputReady = target?.Capabilities.SupportsRealInput == true;
+                    output.Desktop.EffectiveCaptureReady = target?.Capabilities.SupportsScreenCapture == true;
+                }
+                else
+                {
+                    output.Desktop.EffectiveInputReady =
+                        target?.Capabilities.SupportsRealInput == true &&
+                        output.Desktop.Rendered &&
+                        !output.Desktop.Minimized;
+                    output.Desktop.EffectiveCaptureReady =
+                        target?.Capabilities.SupportsScreenCapture == true &&
+                        output.Desktop.Rendered &&
+                        !output.Desktop.Minimized;
+                }
 
                 if (inspection.Running)
                 {
@@ -174,8 +188,20 @@ internal class TargetSnapshotCommand : Command, IShortDescription
         /// identified, is reported as such rather than failing the snapshot: the rest of the report
         /// is exactly what a caller needs to work out why.
         /// </remarks>
-        private TargetSnapshotDesktop DescribeDesktop(bool running)
+        private static TargetSnapshotDesktop DescribeDesktop(
+            ExecutionTargetOrchestrator targetOrchestrator,
+            bool running,
+            bool guestOwnedDesktop)
         {
+            if (guestOwnedDesktop)
+            {
+                return new TargetSnapshotDesktop
+                {
+                    Rendered = false,
+                    GuestOwned = true,
+                };
+            }
+
             if (!running)
             {
                 // Resolving a client window for a target that is not running would find whatever
@@ -190,7 +216,7 @@ internal class TargetSnapshotCommand : Command, IShortDescription
 
             try
             {
-                var surface = orchestrator.InspectDesktopSurface();
+                var surface = targetOrchestrator.InspectDesktopSurface();
 
                 return new TargetSnapshotDesktop
                 {
@@ -223,13 +249,15 @@ internal class TargetSnapshotCommand : Command, IShortDescription
             try
             {
                 var reported = new List<TargetSnapshotDeployment>();
+                var persistent = target?.Capabilities.PersistentStorage == true;
 
                 foreach (var state in deployments.List(reference)
-                    .Where(state => state.IsForEpoch(epoch))
+                    .Where(state => persistent || state.IsForEpoch(epoch))
                     .OrderBy(state => state.DeploymentId, StringComparer.Ordinal))
                 {
                     var registrationStatus = state.Package is null ? "none" : "unknown";
                     var operationStatus =
+                        state.IsForEpoch(epoch) &&
                         state.TrackedOperationProcessId is not null &&
                         state.TrackedOperationProcessStartTicksUtc is not null
                             ? "unknown"
@@ -261,7 +289,8 @@ internal class TargetSnapshotCommand : Command, IShortDescription
                             }
                         }
 
-                        if (state.TrackedOperationProcessId is { } processId &&
+                        if (state.IsForEpoch(epoch) &&
+                            state.TrackedOperationProcessId is { } processId &&
                             state.TrackedOperationProcessStartTicksUtc is { } startTicksUtc)
                         {
                             try
@@ -283,7 +312,7 @@ internal class TargetSnapshotCommand : Command, IShortDescription
                     var current = deployments.Read(reference, state.DeploymentId);
                     if (current is null ||
                         current.Revision != state.Revision ||
-                        !current.IsForEpoch(epoch))
+                        (!persistent && !current.IsForEpoch(epoch)))
                     {
                         continue;
                     }
@@ -388,6 +417,27 @@ internal class TargetSnapshotCommand : Command, IShortDescription
         {
             if (!output.Running)
             {
+                var label = reference.DisplayName is { Length: > 0 } displayName
+                    ? $"{reference.Selector} ({TerminalText.Sanitize(displayName)})"
+                    : reference.Selector;
+
+                if (reference.Kind == ExecutionTargetRef.HyperVKind)
+                {
+                    var stateLabel = output.Status ?? "unreachable";
+                    console.MarkupLineInterpolated($"{label}: {stateLabel}");
+                    if (output.StatusDetail is { Length: > 0 } detail)
+                    {
+                        console.MarkupLineInterpolated($"  Detail: {TerminalText.Sanitize(detail)}");
+                    }
+
+                    if (output.Host is { } hvHost)
+                    {
+                        RenderHost(console, hvHost);
+                    }
+
+                    return;
+                }
+
                 console.MarkupLineInterpolated($"{reference.Selector}: not running");
 
                 if (output.Host is { } host)
@@ -430,12 +480,22 @@ internal class TargetSnapshotCommand : Command, IShortDescription
             else
             {
                 console.MarkupLine("  Agent: not answering, so capabilities and windows are unknown");
+                if (output.StatusDetail is { Length: > 0 } detail)
+                {
+                    console.MarkupLineInterpolated($"  Detail: {TerminalText.Sanitize(detail)}");
+                }
             }
 
             if (output.Desktop.Rendered)
             {
                 console.MarkupLineInterpolated(
                     $"  Desktop: HWND {output.Desktop.WindowHandle} ({output.Desktop.ProcessName}, PID {output.Desktop.ProcessId}){(output.Desktop.Adopted ? ", adopted" : "")}{(output.Desktop.Minimized ? ", minimized" : "")}");
+                console.MarkupLineInterpolated(
+                    $"  Effective readiness: real input {Yes(output.Desktop.EffectiveInputReady)}, screen capture {Yes(output.Desktop.EffectiveCaptureReady)}");
+            }
+            else if (output.Desktop.GuestOwned)
+            {
+                console.MarkupLine("  Desktop: guest-owned (headless)");
                 console.MarkupLineInterpolated(
                     $"  Effective readiness: real input {Yes(output.Desktop.EffectiveInputReady)}, screen capture {Yes(output.Desktop.EffectiveCaptureReady)}");
             }
@@ -566,6 +626,12 @@ internal sealed class TargetSnapshotOutput
     /// <summary>True when the guest agent answered, so the report includes what only it knows.</summary>
     public required bool Attached { get; init; }
 
+    /// <summary>Optional target-specific lifecycle classification (for example <c>stopped</c> or <c>unreachable</c>).</summary>
+    public string? Status { get; init; }
+
+    /// <summary>Optional human-readable explanation of <see cref="Status"/>.</summary>
+    public string? StatusDetail { get; init; }
+
     /// <summary>What the live guest reports it can do, or null when no agent answered.</summary>
     public ExecutionTargetCapabilities? Capabilities { get; init; }
 
@@ -595,6 +661,9 @@ internal sealed class TargetSnapshotDesktop
 {
     /// <summary>True when this machine draws the target's desktop and winapp found the window.</summary>
     public required bool Rendered { get; init; }
+
+    /// <summary>True when desktop input/capture readiness is owned by the guest rather than a host client window.</summary>
+    public bool GuestOwned { get; init; }
 
     /// <summary>Host window handle of the client, when there is one.</summary>
     public long? WindowHandle { get; init; }

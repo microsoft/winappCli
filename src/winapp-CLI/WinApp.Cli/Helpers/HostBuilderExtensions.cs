@@ -10,6 +10,7 @@ using System.Diagnostics.CodeAnalysis;
 using WinApp.Cli.Commands;
 using WinApp.Cli.ExecutionTargets.Abstractions;
 using WinApp.Cli.ExecutionTargets.GuestAgent;
+using WinApp.Cli.ExecutionTargets.HyperV;
 using WinApp.Cli.ExecutionTargets.Orchestration;
 using WinApp.Cli.ExecutionTargets.WindowsSandbox;
 using WinApp.Cli.Services;
@@ -138,8 +139,51 @@ internal static class StoreHostBuilderExtensions
             .AddSingleton<GuestApplicationRunner>()
             .AddSingleton<ExecutionTargetUiRouter>()
             .AddSingleton<ExecutionTargetDevToolsRouter>()
-            .AddSingleton<IExecutionTargetBackend, WindowsSandboxBackend>()
-            .AddSingleton<ExecutionTargetOrchestrator>();
+            .AddSingleton<WindowsSandboxBackend>()
+            .AddSingleton<IHyperVVmResolver, HyperVVmResolver>()
+            .AddSingleton<IHyperVPairingStore, HyperVPairingStore>()
+            .AddSingleton<ExecutionTargetOrchestrator>(sp =>
+            {
+                var directOverrides = sp.GetServices<IExecutionTargetBackend>().ToList();
+                var defaultBackend = directOverrides.FirstOrDefault(b => b.Target.Kind == ExecutionTargetRef.SandboxKind)
+                    ?? directOverrides.FirstOrDefault()
+                    ?? sp.GetRequiredService<WindowsSandboxBackend>();
+
+                return new ExecutionTargetOrchestrator(
+                    defaultBackend,
+                    sp.GetRequiredService<ITargetMutationLock>(),
+                    sp.GetRequiredService<ITargetConnectionLock>(),
+                    sp.GetService<ILogger<ExecutionTargetOrchestrator>>(),
+                    parsed =>
+                    {
+                        if (directOverrides.FirstOrDefault(b =>
+                            string.Equals(b.Target.Kind, parsed.Kind, StringComparison.OrdinalIgnoreCase)) is { } direct)
+                        {
+                            return direct;
+                        }
+
+                        if (parsed.Kind == ExecutionTargetRef.SandboxKind)
+                        {
+                            return sp.GetRequiredService<WindowsSandboxBackend>();
+                        }
+
+                        if (parsed.Kind == ExecutionTargetRef.HyperVKind)
+                        {
+                            var resolver = sp.GetRequiredService<IHyperVVmResolver>();
+                            var canonical = resolver.ResolveCanonicalTarget(parsed);
+                            return new HyperVTargetBackend(
+                                canonical,
+                                Guid.Parse(canonical.Id),
+                                resolver,
+                                sp.GetRequiredService<IHyperVPairingStore>());
+                        }
+
+                        throw ExecutionTargetException.Create(
+                            ExecutionTargetErrorCodes.TargetInvalid,
+                            $"No provider in this build serves the '{parsed.Selector}' target.",
+                            userAction: $"Use one of: {string.Join(", ", ExecutionTargetSelector.SelectableRemoteKinds)}.");
+                    });
+            });
     }
 
     public static IServiceCollection ConfigureCommands(this IServiceCollection serviceCollection)
@@ -269,6 +313,8 @@ internal static class StoreHostBuilderExtensions
                 .UseCommandHandler<TargetSnapshotCommand, TargetSnapshotCommand.Handler>()
                 .UseCommandHandler<TargetScreenshotCommand, TargetScreenshotCommand.Handler>()
                 .UseCommandHandler<TargetRecordCommand, TargetRecordCommand.Handler>()
+                .UseCommandHandler<TargetServeCommand, TargetServeCommand.Handler>()
+                .UseCommandHandler<TargetPairCommand, TargetPairCommand.Handler>()
                 .ConfigureCommand<CompleteCommand>();
     }
 

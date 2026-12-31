@@ -24,6 +24,7 @@ internal partial class RunCommand
         /// Materialization must not install runtimes or register packages on this machine.
         /// </remarks>
         private async Task<int> ExecutePackagedTargetRunAsync(
+            ExecutionTargetRef executionTarget,
             DirectoryInfo inputFolder,
             FileInfo? manifest,
             LayoutOutput layoutOutput,
@@ -51,6 +52,10 @@ internal partial class RunCommand
             bool nativeAot = false,
             Services.DevTools.XamlCompilerArtifacts? devToolsCompilerArtifacts = null)
         {
+            if (devTools && executionTarget.Kind == ExecutionTargetRef.HyperVKind)
+            {
+                return Fail("DevTools is not yet supported on Hyper-V execution targets. Run with --devtools off, or use --on sandbox.", isJson);
+            }
             if (devTools && projectFile is null)
             {
                 return Fail("Sandbox DevTools requires a project with evaluated XAML sources; output-only input cannot establish a persistent host comment owner.", isJson);
@@ -140,7 +145,11 @@ internal partial class RunCommand
                     Quiet: !logger.IsEnabled(LogLevel.Information));
 
                 // Registration and exit cleanup own mutation leases; this launch-only request does not.
+                var targetOrchestrator = executionTargetOrchestrator.ForTarget(executionTarget);
+                var canonicalSelector = targetOrchestrator.Target.Selector;
+
                 return await RunInGuestAsync(
+                    targetOrchestrator,
                     layout,
                     DeploymentIdFor(inputFolder, identity),
                     clean,
@@ -158,7 +167,7 @@ internal partial class RunCommand
                             identity.ApplicationId,
                             deployment.LayoutPath,
                             deployment.PayloadPath,
-                            executionTargetOrchestrator.Target.Selector,
+                            canonicalSelector,
                             options),
 
                         // The payload folder, so a guest app that resolves files relative to its working
@@ -193,6 +202,7 @@ internal partial class RunCommand
         /// path the app was never pointed at.
         /// </remarks>
         private async Task<int> ExecuteUnpackagedSandboxRunAsync(
+            ExecutionTargetRef executionTarget,
             ProjectRunResolution resolution,
             FileInfo csproj,
             string? appArgs,
@@ -203,12 +213,19 @@ internal partial class RunCommand
             bool devTools = false,
             bool showOverlay = true)
         {
+            if (devTools && executionTarget.Kind == ExecutionTargetRef.HyperVKind)
+            {
+                return Fail("DevTools is not yet supported on Hyper-V execution targets. Run with --devtools off, or use --on sandbox.", isJson);
+            }
+
             var targetDir = new DirectoryInfo(resolution.TargetDir);
 
             string executableRelativePath;
+            ExecutionTargetOrchestrator targetOrchestrator;
 
             try
             {
+                targetOrchestrator = executionTargetOrchestrator.ForTarget(executionTarget);
                 GuestRunPlanner.EnsureSupportedForUnpackaged(debugOutput);
                 executableRelativePath = ResolveGuestRelativeExecutable(targetDir, resolution.RunCommand!, csproj);
                 if (devTools && SandboxDevToolsSourceGate(csproj, resolution.DevToolsXamlSources, devToolsReactor) is { } refused)
@@ -227,6 +244,7 @@ internal partial class RunCommand
                 CombineLaunchArguments(resolution.RunArguments, appArgs) ?? string.Empty);
 
             return await RunInGuestAsync(
+                targetOrchestrator,
                 targetDir,
                 DeploymentPlanner.CreateDeploymentId(Path.GetFullPath(targetDir.FullName), originalPackageIdentity: null),
                 clean: false,
@@ -308,6 +326,7 @@ internal partial class RunCommand
         /// <c>--with-alias</c>, which promises an inherited-stdio console run.
         /// </param>
         private async Task<int> RunInGuestAsync(
+            ExecutionTargetOrchestrator targetOrchestrator,
             DirectoryInfo sourceRoot,
             string deploymentId,
             bool clean,
@@ -340,7 +359,7 @@ internal partial class RunCommand
                             $"Build with --arch {expectedInspector.Architecture}.");
                     }
                 }
-                await using var target = await executionTargetOrchestrator.PrepareAsync(
+                await using var target = await targetOrchestrator.PrepareAsync(
                     PrepareTargetOptions.Mutating with { RequireInteractiveDesktop = requiresRealInput },
                     cancellationToken);
 
@@ -363,10 +382,25 @@ internal partial class RunCommand
                 var provisioning = await ProvisionRuntimesAsync(
                     target, sourceRoot, applicationArchitecture, packageGraph, framework, cancellationToken);
 
+                if (identity is not null &&
+                    !noLaunch &&
+                    !forwardStandardInput &&
+                    target.Capabilities.PersistentStorage &&
+                    provisioning.Report?.UsedManagedDotNetRoot == true)
+                {
+                    throw ExecutionTargetException.Create(
+                        ExecutionTargetErrorCodes.RuntimeProvisionFailed,
+                        $"This framework-dependent packaged app requires the .NET runtime to be installed inside '{target.Reference.Selector}'.",
+                        userAction:
+                            "Install the required .NET Desktop Runtime in the VM (winapp does not write persistent user-scope DOTNET_ROOT_* variables on Hyper-V VMs because Windows AUMID activation does not inherit per-launch environment variables), or build as self-contained (-p:SelfContained=true).");
+                }
+
                 // Deploying stops this deployment's running instance; a DevTools run says so, as it does locally.
                 var runningBefore = inspector is null ? [] : await RunningDevToolsAppsAsync(target, deploymentId, cancellationToken);
 
-                WriteProgress(isJson, "Deploying the application into the Windows Sandbox...");
+                WriteProgress(isJson, target.Reference.Kind == ExecutionTargetRef.SandboxKind
+                    ? "Deploying the application into the Windows Sandbox..."
+                    : $"Deploying the application to {target.Reference.DisplayName ?? target.Reference.Selector}...");
 
                 var deployment = await guestApplicationRunner.DeployAsync(
                     target, deploymentId, sourceRoot, clean, cancellationToken);
@@ -401,9 +435,16 @@ internal partial class RunCommand
                     });
 
                     // Even --no-launch registers under the mutation lease.
-                    WriteProgress(isJson, "Registering the application in the Windows Sandbox...");
+                    WriteProgress(isJson, target.Reference.Kind == ExecutionTargetRef.SandboxKind
+                        ? "Registering the application in the Windows Sandbox..."
+                        : $"Registering the application on {target.Reference.DisplayName ?? target.Reference.Selector}...");
 
-                    var registration = await RegisterPackageAsync(target, deployment, clean, isJson, cancellationToken,
+                    var registration = await RegisterPackageAsync(
+                        target,
+                        deployment,
+                        clean,
+                        isJson,
+                        cancellationToken,
                         inspector?.Package?.ApplicationId);
 
                     try
@@ -479,7 +520,9 @@ internal partial class RunCommand
                 using var capturedOutput = isJson && guestProducesRunResult ? new MemoryStream() : null;
                 var request = buildRequest(deployment, ownerEnvironment);
 
-                WriteProgress(isJson, "Starting the application in the Windows Sandbox...");
+                WriteProgress(isJson, target.Reference.Kind == ExecutionTargetRef.SandboxKind
+                    ? "Starting the application in the Windows Sandbox..."
+                    : $"Starting the application on {target.Reference.DisplayName ?? target.Reference.Selector}...");
 
                 if (inspectorLaunch is not null)
                 {
@@ -527,7 +570,7 @@ internal partial class RunCommand
                 {
                     if (identity is not null && unregisterOnExit)
                     {
-                        await UnregisterDeploymentAfterExitAsync(target, identity, state);
+                        await UnregisterDeploymentAfterExitAsync(targetOrchestrator, target, identity, state);
                     }
 
                     throw;
@@ -536,7 +579,7 @@ internal partial class RunCommand
                 // Cleanup rechecks this run's revision under a fresh mutation lease.
                 if (identity is not null && unregisterOnExit)
                 {
-                    await UnregisterDeploymentAfterExitAsync(target, identity, run.State);
+                    await UnregisterDeploymentAfterExitAsync(targetOrchestrator, target, identity, run.State);
                 }
 
                 if (isJson && guestProducesRunResult && capturedOutput is not null)
@@ -655,6 +698,7 @@ internal partial class RunCommand
         /// superseded while it was waiting. Cleanup has its own deadline and preserves the app's exit code.
         /// </remarks>
         private async Task UnregisterDeploymentAfterExitAsync(
+            ExecutionTargetOrchestrator targetOrchestrator,
             PreparedTarget target,
             MsixIdentityResult identity,
             DeploymentState state)
@@ -663,7 +707,7 @@ internal partial class RunCommand
             {
                 using var cleanupTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
                 var cleanupToken = cleanupTimeout.Token;
-                using var mutationLease = executionTargetOrchestrator.AcquireMutationLease(cleanupToken);
+                using var mutationLease = targetOrchestrator.AcquireMutationLease(cleanupToken);
                 var cleanupTarget = target with { MutationLease = mutationLease };
 
                 var familyName = appLauncherService.ComputePackageFamilyName(
@@ -968,7 +1012,9 @@ internal partial class RunCommand
             // name.
             return new RunCommandResult
             {
-                Sandbox = true,
+                Sandbox = string.Equals(reference.Kind, ExecutionTargetRef.SandboxKind, StringComparison.OrdinalIgnoreCase)
+                    ? true
+                    : null,
                 ProcessScope = reference.Selector,
                 ExecutionTarget = new ExecutionTargetInfo
                 {
@@ -1018,7 +1064,9 @@ internal partial class RunCommand
                 return null;
             }
 
-            result.Sandbox = true;
+            result.Sandbox = string.Equals(executionTarget.Kind, ExecutionTargetRef.SandboxKind, StringComparison.OrdinalIgnoreCase)
+                ? true
+                : null;
             result.ExecutionTarget = executionTarget;
 
             var selector = string.Equals(executionTarget.Id, ExecutionTargetRef.DefaultId, StringComparison.Ordinal)

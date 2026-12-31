@@ -48,7 +48,8 @@ internal static class ExecutionTargetSelection
 
     private const string OnOptionDescription =
         "Run this command on the named execution target instead of this machine. " +
-        "Supported: 'sandbox' (the Windows Sandbox winapp manages) and 'local' (the default). " +
+        "Supported: 'sandbox' (the Windows Sandbox winapp manages), 'hyperv:<name-or-guid>' " +
+        "(a Hyper-V VM running 'winapp target serve'), and 'local' (the default). " +
         "There is no fallback: if the target cannot be prepared, the command fails rather than " +
         "running here.";
 
@@ -255,7 +256,28 @@ internal static class ExecutionTargetSelection
         {
             if (command is TargetCommand)
             {
-                return true;
+                // Inspect the target verb's selector argument (if any) so --expect-sandbox only
+                // applies when the target command actually targets Windows Sandbox, not hyperv:.
+                var selectorArg = parseResult.CommandResult.Command.Arguments
+                    .OfType<Argument<string>>()
+                    .FirstOrDefault(arg => string.Equals(arg.Name, "target", StringComparison.Ordinal));
+                if (selectorArg is null)
+                {
+                    return false;
+                }
+
+                string? raw;
+                try
+                {
+                    raw = parseResult.GetValue(selectorArg);
+                }
+                catch (InvalidOperationException)
+                {
+                    return false;
+                }
+
+                return ExecutionTargetSelector.TryParse(raw, out var parsed, out _) &&
+                    parsed!.Kind == ExecutionTargetRef.SandboxKind;
             }
         }
 

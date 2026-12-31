@@ -210,6 +210,9 @@ const PASSTHROUGH_COMMANDS = {
 /** Commands that read the local comment store and reject the `--on` they inherit from `devtools`. */
 const LOCAL_ONLY_COMMANDS = ['devtools comments list', 'devtools comments get'];
 
+/** Interactive secret-prompting commands omitted from generated JS wrappers so callers cannot hang. */
+const EXCLUDED_COMMANDS = new Set(['target pair']);
+
 function inheritRecursiveOptions(cmd, inherited, cmdPath) {
   if (LOCAL_ONLY_COMMANDS.includes(cmdPath.join(' '))) {
     const { '--on': _dropped, ...rest } = inherited;
@@ -233,6 +236,7 @@ function flattenCommands(node, parentPath = [], inherited = {}) {
   for (const [name, cmd] of Object.entries(subs)) {
     if (cmd.hidden) continue;
     const cmdPath = [...parentPath, name];
+    if (EXCLUDED_COMMANDS.has(cmdPath.join(' '))) continue;
 
     if (cmd.subcommands && Object.keys(cmd.subcommands).length > 0) {
       // A branch node that is itself invokable (declares positional arguments,

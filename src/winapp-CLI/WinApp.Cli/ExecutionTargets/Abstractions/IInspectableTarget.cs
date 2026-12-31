@@ -17,7 +17,9 @@ namespace WinApp.Cli.ExecutionTargets.Abstractions;
 internal sealed record TargetAttachment(
     bool Running,
     ExecutionTargetEpoch Epoch,
-    TargetConnection? Connection)
+    TargetConnection? Connection,
+    string? Status = null,
+    string? StatusDetail = null)
 {
     /// <summary>Nothing winapp manages is running.</summary>
     public static TargetAttachment NotRunning { get; } =

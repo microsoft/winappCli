@@ -13,18 +13,14 @@ using WinApp.Cli.Helpers;
 namespace WinApp.Cli.Commands;
 
 /// <summary>
-/// The <c>winapp target</c> namespace: generic escape hatches for agents and scripts.
+/// The <c>winapp target</c> namespace: commands for interacting with an execution target
+/// (<c>exec</c>, <c>push</c>, <c>pull</c>, <c>snapshot</c>, <c>screenshot</c>, <c>record</c>,
+/// <c>pair</c>, plus the hidden guest-side <c>serve</c> listener).
 /// </summary>
 /// <remarks>
-/// Deliberately limited to <c>exec</c>, <c>push</c>, and <c>pull</c>. Lifecycle, images, snapshots,
-/// ports, providers, shells, and package-manager verbs are not here — a target's lifecycle stays
-/// with that target's own tooling, and every additional verb would be a second way to do something
-/// winapp already does through its ordinary commands.
-/// <para>
-/// Each verb takes the target as its first argument rather than as <c>--on</c>. These verbs exist
-/// only to act on a target, so there is no default worth having and nothing to select against on
-/// this machine: <c>winapp target exec sandbox -- dotnet --info</c> reads as one thought.
-/// </para>
+/// Lifecycle, images, checkpoints, ports, and shells stay with the target's own tooling.
+/// Each verb takes the target as its first argument rather than as <c>--on</c>, so
+/// <c>winapp target exec sandbox -- dotnet --info</c> reads as one thought.
 /// </remarks>
 internal class TargetCommand : Command, IShortDescription
 {
@@ -38,10 +34,12 @@ internal class TargetCommand : Command, IShortDescription
         TargetPullCommand pullCommand,
         TargetSnapshotCommand snapshotCommand,
         TargetScreenshotCommand screenshotCommand,
-        TargetRecordCommand recordCommand)
+        TargetRecordCommand recordCommand,
+        TargetServeCommand serveCommand,
+        TargetPairCommand pairCommand)
         : base(
             "target",
-            "Run commands and copy files on an execution target such as the Windows Sandbox winapp manages. " +
+            "Run commands and copy files on an execution target such as the Windows Sandbox winapp manages or a paired Hyper-V VM. " +
             "Use these to prepare dependencies or diagnose an application that 'winapp run --on <target>' cannot resolve on its own.")
     {
         Subcommands.Add(execCommand);
@@ -50,6 +48,8 @@ internal class TargetCommand : Command, IShortDescription
         Subcommands.Add(snapshotCommand);
         Subcommands.Add(screenshotCommand);
         Subcommands.Add(recordCommand);
+        Subcommands.Add(serveCommand);
+        Subcommands.Add(pairCommand);
     }
 }
 
@@ -66,7 +66,7 @@ internal static class TargetVerb
     /// </remarks>
     public static Argument<string> NewSelectorArgument() => new("target")
     {
-        Description = "Execution target to act on. Currently: 'sandbox'.",
+        Description = "Execution target to act on, for example 'sandbox' or 'hyperv:<vm-name-or-guid>'.",
         Arity = ArgumentArity.ExactlyOne,
     };
 
@@ -77,7 +77,16 @@ internal static class TargetVerb
     /// The selector is malformed, names an unimplemented kind, or names the local machine, which
     /// these verbs do not act on.
     /// </exception>
-    public static ExecutionTargetRef Resolve(ExecutionTargetOrchestrator orchestrator, string? selector)
+    public static ExecutionTargetRef Resolve(ExecutionTargetOrchestrator orchestrator, string? selector) =>
+        Resolve(orchestrator, selector, out _);
+
+    /// <summary>
+    /// Resolves the selector to its canonical target reference and returns the bound orchestrator.
+    /// </summary>
+    public static ExecutionTargetRef Resolve(
+        ExecutionTargetOrchestrator orchestrator,
+        string? selector,
+        out ExecutionTargetOrchestrator resolvedOrchestrator)
     {
         ArgumentNullException.ThrowIfNull(orchestrator);
 
@@ -90,21 +99,13 @@ internal static class TargetVerb
             throw ExecutionTargetException.Create(
                 ExecutionTargetErrorCodes.TargetInvalid,
                 "'winapp target' acts on a separate execution target, not on this machine.",
-                userAction: $"Name a target such as '{ExecutionTargetRef.SandboxKind}', or run the command directly.",
+                userAction: $"Name a target such as '{ExecutionTargetRef.SandboxKind}' or '{ExecutionTargetRef.HyperVKind}:<vm-name-or-guid>', or run the command directly.",
                 example: "winapp target exec sandbox -- dotnet --info",
                 context: new Dictionary<string, string> { ["selector"] = selector ?? string.Empty });
         }
 
-        if (!orchestrator.Target.Matches(target.Kind, target.Id))
-        {
-            throw ExecutionTargetException.Create(
-                ExecutionTargetErrorCodes.TargetInvalid,
-                $"No provider in this build serves the '{target.Selector}' target.",
-                userAction: $"Use '{orchestrator.Target.Selector}'.",
-                context: new Dictionary<string, string> { ["selector"] = target.Selector });
-        }
-
-        return orchestrator.Target;
+        resolvedOrchestrator = orchestrator.ForTarget(target);
+        return resolvedOrchestrator.Target;
     }
 }
 
@@ -169,12 +170,13 @@ internal class TargetExecCommand : Command, IShortDescription
             var json = parseResult.GetValue(WinAppRootCommand.JsonOption);
 
             ExecutionTargetRef reference;
+            ExecutionTargetOrchestrator targetOrchestrator;
 
             try
             {
                 // Resolved before anything else is interpreted: an unrecognised selector must never
                 // reach the point where the remaining tokens are treated as an executable.
-                reference = TargetVerb.Resolve(orchestrator, parseResult.GetValue(SelectorArgument));
+                reference = TargetVerb.Resolve(orchestrator, parseResult.GetValue(SelectorArgument), out targetOrchestrator);
 
                 if (command.Length == 0)
                 {
@@ -194,7 +196,7 @@ internal class TargetExecCommand : Command, IShortDescription
             {
                 // Read-only from the target's point of view: running a command does not change
                 // deployment or package state, so it must not block a deployment or wait for one.
-                await using var target = await orchestrator
+                await using var target = await targetOrchestrator
                     .PrepareAsync(PrepareTargetOptions.ReadOnly, cancellationToken)
                     .ConfigureAwait(false);
 
@@ -385,11 +387,12 @@ internal static class TargetTransfer
         var json = parseResult.GetValue(WinAppRootCommand.JsonOption);
 
         ExecutionTargetRef reference;
+        ExecutionTargetOrchestrator targetOrchestrator;
         TargetTransferRequest request;
 
         try
         {
-            reference = TargetVerb.Resolve(orchestrator, parseResult.GetValue(selectorArgument));
+            reference = TargetVerb.Resolve(orchestrator, parseResult.GetValue(selectorArgument), out targetOrchestrator);
             request = TargetTransferRequest.Create(direction, hostPath, targetPath);
         }
         catch (ExecutionTargetException ex)
@@ -401,7 +404,7 @@ internal static class TargetTransfer
         {
             // Copying changes target storage, so it takes the mutation lock -- otherwise a copy
             // could interleave with a deployment writing the same managed roots.
-            await using var target = await orchestrator
+            await using var target = await targetOrchestrator
                 .PrepareAsync(
                     PrepareTargetOptions.Mutating with { RequireInteractiveDesktop = false },
                     cancellationToken)
@@ -414,9 +417,12 @@ internal static class TargetTransfer
                     TargetFileTransferService.NormalizeTargetRelative(request.TargetPath))
                 : null;
 
+            var targetLabel = reference.Kind == ExecutionTargetRef.SandboxKind
+                ? "Windows Sandbox"
+                : reference.DisplayName ?? reference.Selector;
             progress?.Report(direction == TargetTransferDirection.ToTarget
-                ? "Copying files to Windows Sandbox..."
-                : "Copying files from Windows Sandbox...");
+                ? $"Copying files to {targetLabel}..."
+                : $"Copying files from {targetLabel}...");
             var result = await TargetFileTransferService
                 .CopyAsync(target.Operations, request, cancellationToken)
                 .ConfigureAwait(false);

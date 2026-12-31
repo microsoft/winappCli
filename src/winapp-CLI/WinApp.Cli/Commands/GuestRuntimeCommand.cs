@@ -193,6 +193,7 @@ internal class GuestRuntimeCommand : Command, IShortDescription
 
             verifyWatch.Stop();
 
+            var resolvedDotNetRoot = frameworks.FirstOrDefault(framework => framework.DotNetRoot is not null)?.DotNetRoot;
             return new RuntimeProvisionReport
             {
                 PlanId = plan.PlanId,
@@ -200,7 +201,9 @@ internal class GuestRuntimeCommand : Command, IShortDescription
                 Items = items,
 
                 // Pin launch to the exact root whose complete graph was verified.
-                DotNetRoot = frameworks.FirstOrDefault(framework => framework.DotNetRoot is not null)?.DotNetRoot,
+                DotNetRoot = resolvedDotNetRoot,
+                UsedManagedDotNetRoot = resolvedDotNetRoot is not null &&
+                    string.Equals(resolvedDotNetRoot, plan.DotNetRoot, StringComparison.OrdinalIgnoreCase),
                 InstallMilliseconds = installWatch.ElapsedMilliseconds,
                 VerifyMilliseconds = verifyWatch.ElapsedMilliseconds,
             };
@@ -281,11 +284,10 @@ internal class GuestRuntimeCommand : Command, IShortDescription
                     graph is not null ? probeRoots[0] : null));
             }
 
-            // Only once the managed root really does serve the whole graph. Recording it per-user
-            // before that would point every hand-started app in the guest at a root that cannot
-            // resolve what the machine-wide installation could — breaking something that worked to
-            // help something that did not.
-            if (useManagedRoot && outcomes.TrueForAll(outcome => outcome.Status.Satisfied))
+            // Only once the managed root really does serve the whole graph — and never on
+            // persistent targets (Hyper-V VMs), where writing user-scope DOTNET_ROOT_<ARCH> would
+            // hijack unrelated .NET apps on the VM.
+            if (useManagedRoot && !plan.SkipUserDotNetDiscovery && outcomes.TrueForAll(outcome => outcome.Status.Satisfied))
             {
                 // Best-effort, and never on the critical path: the launch carries the same value in
                 // the child's own environment. This only extends it to processes winapp did not
