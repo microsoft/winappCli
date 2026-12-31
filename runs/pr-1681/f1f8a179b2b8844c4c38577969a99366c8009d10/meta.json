@@ -1,0 +1,138 @@
+{
+  "verdict": "approve recommended",
+  "blocking": 0,
+  "nonBlocking": 0,
+  "findings": [],
+  "models_used": {
+    "claude": {
+      "correctness-and-tests": "claude-opus-5.5",
+      "alternative-solution": "claude-opus-5.5",
+      "surfaces": "claude-opus-5.5",
+      "necessity": "skipped (small fix, no new user-facing surface or internal structure, first review)"
+    },
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_round": "skipped (no findings from any family)"
+  },
+  "surfaces": "security, cli-ux (ship-surfaces checked for docs that became false: none)",
+  "subagents_launched": [
+    {
+      "name": "correctness",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "alternative",
+      "model": "claude-opus-5.5",
+      "result": "0 findings"
+    },
+    {
+      "name": "surfaces",
+      "model": "claude-opus-5.5",
+      "areas": [
+        "security",
+        "cli-ux"
+      ],
+      "result": "0 findings"
+    },
+    {
+      "name": "gpt-pass",
+      "model": "gpt-6.2-sol",
+      "result": "0 findings"
+    },
+    {
+      "name": "gemini-pass",
+      "model": "gemini-4-neon",
+      "result": "0 findings"
+    }
+  ],
+  "live_test": "done",
+  "reason": "Ran the PR's main flow (set-property MinWidth Infinity) on main and the PR, portable exe and MSIX, against the winui-app sample run unpackaged; also the inspector-window path on the PR build.",
+  "video_recorded": true,
+  "msix_tested": true,
+  "videos": [
+    {
+      "file": "media/r1-before.mp4",
+      "build": "main",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 20.2,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "Portable exe on main: set-property SubmitButton MinWidth Infinity prints 'write was accepted, but the value could not be read back'; the sample app window disappears and Get-Process reports it crashed"
+    },
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 19.7,
+      "strip_check": "pass",
+      "key_moment": 3,
+      "what": "Portable exe on the PR: the same command prints 'must be a finite number of 0 or more'; the app stays open and Get-Process lists it"
+    },
+    {
+      "file": "media/r1-before-msix.mp4",
+      "build": "main",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 21.7,
+      "strip_check": "pass",
+      "key_moment": 4,
+      "what": "MSIX winapp alias on main: same steps; the app crashes"
+    },
+    {
+      "file": "media/r1-after-msix.mp4",
+      "build": "pr",
+      "install": "msix",
+      "recorder": "vm_record",
+      "seconds": 20.2,
+      "strip_check": "pass",
+      "key_moment": 3,
+      "what": "MSIX winapp alias on the PR: same steps; the value is refused and the app keeps running"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-whatchanged.png",
+      "spec": "work/whatchanged.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 1,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 4,
+    "live_test": 9,
+    "writing": 4
+  },
+  "problems_hit": [
+    "First render_evidence run failed: OCR read 'DevTools' as 'DevT001s'; fixed the regex and re-rendered",
+    "Stray Windows 'System Properties / paging file' dialogs from the runner appeared on the desktop in the first seconds of before.mp4 and before-msix.mp4; dismissed with ui invoke; they don't affect the result",
+    "Clicking the inspector with -a <pid> activated the app's main window; used list-windows and -w <inspector hwnd> instead"
+  ],
+  "assumptions": [
+    "The winui-app sample ran unpackaged and self-contained (winapp run --property WindowsPackageType=None --property WindowsAppSDKSelfContained=true) because side users can't deploy the Windows App Runtime packages; the fix is in the in-app DevTools engine and doesn't depend on packaging",
+    "Coordinates were used only inside the DevTools inspector window (MinWidth row header at 1540,590 and its number box at 1690,699), which have no AutomationId in the tested build; the toolbar was driven by AutomationId (DevToolsToolbarExpand, DevToolsToolbarPick)",
+    "The 'could not be confirmed' message for MaxWidth Infinity also appears on main, so it is pre-existing and not reported",
+    "The known gap the PR lists (large finite values such as FontSize 1000000 still crash) is out of scope by the author's statement and not reported",
+    "The inspector-window path was tested only on the PR build; the crash on main for that path is from the PR description"
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 2,
+    "findings_both": 0,
+    "findings_only_r1": 0,
+    "findings_only_r2": 0,
+    "evidence_from": 1,
+    "contradictions": [
+      "Public surface: run 1 listed a changed (non-breaking) row for set-property/inspector Infinity handling; run 2 said no public surface changes. Kept run 1's row."
+    ]
+  }
+}
