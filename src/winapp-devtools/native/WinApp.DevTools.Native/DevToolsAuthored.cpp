@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -34,13 +35,20 @@ std::atomic<unsigned long long> g_hotReloadedUnix{0};
 std::wstring g_coordinateError;
 std::map<std::wstring, std::wstring> g_coordinateExclusions;
 std::set<std::wstring> g_excludedSourcePaths;
+// A file's text without whitespace, and the part of it that was edited.
+struct EditedText
+{
+    std::wstring text;
+    size_t from = 0, to = 0;
+};
 // How a source file on disk differs from the one the app was built from: the lines it still starts and ends with.
 struct SourceEdit
 {
     bool same = false;
     size_t before = 0, after = 0;       // unchanged lines at the start and at the end
     bool afterReadsTheSame = false;     // the edit does not put the unchanged end inside a comment or CDATA, or take it out
-    std::vector<std::wstring> lines;    // the file on disk
+    size_t lineCount = 0;               // lines in the file on disk
+    EditedText builtText, text;         // the file as built, and on disk
     std::set<std::wstring> rebound;     // namespace prefixes that can mean more than one namespace; "" is the default one
 };
 struct SourceStamp { unsigned long long write = 0, size = 0; std::shared_ptr<const SourceEdit> edit; };
@@ -289,6 +297,22 @@ void CollectNamespaces(const std::wstring& markup, std::map<std::wstring, std::s
     }
 }
 
+void AppendWithoutSpace(const std::wstring& line, std::wstring* text)
+{
+    std::copy_if(line.begin(), line.end(), std::back_inserter(*text), [](wchar_t c) { return !iswspace(c); });
+}
+
+EditedText WithoutSpace(const std::vector<std::wstring>& lines, size_t from, size_t to)
+{
+    EditedText result;
+    for (size_t i = 0; i <= lines.size(); ++i) {
+        if (i == from) result.from = result.text.size();
+        if (i == to) result.to = result.text.size();
+        if (i < lines.size()) AppendWithoutSpace(lines[i], &result.text);
+    }
+    return result;
+}
+
 SourceEdit CompareWithBuild(const CoordinateFile& file, const std::vector<std::wstring>& lines, const std::wstring& hash)
 {
     SourceEdit edit;
@@ -313,42 +337,73 @@ SourceEdit CompareWithBuild(const CoordinateFile& file, const std::vector<std::w
     CollectNamespaces(MarkupOnly(lines, lines.size(), &until), &namespaces);
     for (const auto& prefix : namespaces)
         if (prefix.second.size() > 1) edit.rebound.insert(prefix.first);
-    edit.lines = lines;
+    edit.lineCount = lines.size();
+    edit.builtText = WithoutSpace(built, edit.before, built.size() - edit.after);
+    edit.text = WithoutSpace(lines, edit.before, lines.size() - edit.after);
     return edit;
 }
 
-// Whether a copy of `declaration`, however indented, is at least partly in lines `from` to `to` of `lines`.
-bool HasCopyTouching(const std::vector<std::wstring>& lines, size_t from, size_t to, const std::vector<std::wstring>& declaration)
+bool OpensElementTag(const std::wstring& l, size_t c)
 {
-    const auto trimmed = [](std::wstring_view text) {
-        const size_t start = text.find_first_not_of(L" \t");
-        return start == std::wstring_view::npos ? std::wstring_view() : text.substr(start, text.find_last_not_of(L" \t") + 1 - start);
-    };
-    const size_t reach = declaration.size() - 1;
-    const auto end = lines.begin() + (std::min)(to + reach, lines.size());
-    return std::search(lines.begin() + (from > reach ? from - reach : 0), end, declaration.begin(), declaration.end(),
-        [&](const std::wstring& a, const std::wstring& b) { return trimmed(a) == trimmed(b); }) != end;
+    if (c + 1 >= l.size()) return false;
+    const wchar_t n = l[c + 1];
+    return iswalpha(n) != 0 || n == L'_';
 }
 
+// The opening tags that start on lines `line` to `endLine`, without whitespace.
+std::vector<std::wstring> OpeningTags(const std::vector<std::wstring>& lines, size_t line, size_t endLine)
+{
+    std::vector<std::wstring> tags;
+    for (size_t i = line - 1; i < endLine; ++i) {
+        for (size_t c = 0; c < lines[i].size(); ++c) {
+            if (lines[i][c] != L'<' || !OpensElementTag(lines[i], c)) continue;
+            std::wstring tag;
+            wchar_t quote = 0;
+            bool closed = false;
+            for (size_t j = i; j < lines.size() && !closed; ++j) {
+                for (size_t at = j == i ? c : 0; at < lines[j].size() && !closed; ++at) {
+                    const wchar_t ch = lines[j][at];
+                    if (!iswspace(ch)) tag += ch;
+                    if (quote != 0) { if (ch == quote) quote = 0; }
+                    else if (ch == L'"' || ch == L'\'') quote = ch;
+                    else closed = ch == L'>';
+                }
+            }
+            tags.push_back(std::move(tag));
+        }
+    }
+    return tags;
+}
+
+// Whether a copy of `tag` is at least partly in the edited part.
+bool HasCopyTouching(const EditedText& edited, const std::wstring& tag)
+{
+    const size_t start = edited.from >= tag.size() ? edited.from - tag.size() + 1 : 0;
+    const size_t found = std::wstring_view(edited.text).substr(0, edited.to + tag.size() - 1).find(tag, start);
+    return found != std::wstring_view::npos && found < edited.to;
+}
 // Where the built lines `line` to `endLine` are on disk now, or 0 when that is not certain.
 unsigned int CurrentLine(const CoordinateFile& file, const SourceEdit& edit, unsigned int line, unsigned int endLine)
 {
     if (edit.same) return line;
     const auto& built = file.builtLines;
     if (line == 0 || endLine < line || endLine > built.size()) return 0;
-    const size_t afterStart = built.size() - edit.after, shownAfterStart = edit.lines.size() - edit.after;
+    const size_t afterStart = built.size() - edit.after, shownAfterStart = edit.lineCount - edit.after;
     const bool isBefore = endLine <= edit.before;
     if (!isBefore && (line <= afterStart || !edit.afterReadsTheSame)) return 0;
     // With a copy among the edited lines, the one that is left could be the other one.
-    const std::vector<std::wstring> declaration(built.begin() + (line - 1), built.begin() + endLine);
-    if (HasCopyTouching(built, edit.before, afterStart, declaration) ||
-        HasCopyTouching(edit.lines, edit.before, shownAfterStart, declaration)) return 0;
-    // The same tag names another type once its prefix means another namespace.
+    const auto tags = OpeningTags(built, line, endLine);
+    if (tags.empty()) return 0;
+    for (const auto& tag : tags)
+        if (HasCopyTouching(edit.builtText, tag) || HasCopyTouching(edit.text, tag)) return 0;
+    if (isBefore) return line;
+    // The same tag names another type once its prefix means another namespace. Only what is above it can change that.
     for (const auto& prefix : edit.rebound)
-        for (const auto& text : declaration)
-            if (prefix.empty() || text.find(prefix + L":") != std::wstring::npos) return 0;
-    return isBefore ? line : static_cast<unsigned int>(line - afterStart + shownAfterStart);
+        for (const auto& tag : tags)
+            if (prefix.empty() || tag.find(prefix + L":") != std::wstring::npos) return 0;
+    return static_cast<unsigned int>(line - afterStart + shownAfterStart);
 }
+
 const CachedFile& GetFile(const std::wstring& path)
 {
     {
@@ -385,13 +440,6 @@ std::wstring XmlUnescape(const std::wstring& s)
         out += s[i++];
     }
     return out;
-}
-
-bool OpensElementTag(const std::wstring& l, size_t c)
-{
-    if (c + 1 >= l.size()) return false;
-    const wchar_t n = l[c + 1];
-    return iswalpha(n) != 0 || n == L'_';
 }
 
 // Join the element's OPENING TAG, starting from the '<' that opens it and ending at its unquoted '>'.

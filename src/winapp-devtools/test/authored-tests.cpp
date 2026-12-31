@@ -947,6 +947,19 @@ static void Test_EditedSourceKeepsUntouchedDeclarations()
     write(sourcePath, join({ "<Grid>", a, "</Grid>" }));
     Check(shown(2) == 0, "a copy that differs only in indentation counts as a copy");
 
+    const std::string open = "<TextBlock>", close = "</TextBlock>";
+    build({ "<Grid>", open, "First", close + open, "Second", close, "</Grid>" }, { 2 });
+    write(sourcePath, join({ "<Grid>", open, "Second", close, "</Grid>" }));
+    Check(shown(2) == 0, "a copy that shares its line with another tag counts as a copy");
+    build({ "<Grid>", open, "First", close, "<TextBlock>Second</TextBlock>", "</Grid>" }, { 2 });
+    write(sourcePath, join({ "<Grid>", open, "Second", close, "</Grid>" }));
+    Check(shown(2) == 0, "a copy that was spread over more lines counts as a copy");
+
+    const std::string card = "<Card xmlns='using:App'>";
+    build({ "<Grid xmlns='using:Xaml'>", a, card, "</Card>", b, "</Grid>" }, { 2, 5 });
+    write(sourcePath, join({ "<Grid xmlns='using:Xaml'>", a, card, b, "</Card>", "</Grid>" }));
+    Check(shown(2) == 2 && shown(5) == 0, "an element moved into another default namespace is hidden, and one above the edit is not");
+
     // Likely source also reports its parent's line, which the caller compares with the parent's own.
     const std::string likely = "\"attribution\":\"likely\",\"evidence\":\"Compiler artifacts are missing.\",";
     DevToolsAuthoredLocation location;

@@ -890,7 +890,7 @@ public class DevToolsJsonParityTests
             .Answer("Source.get", """{"handle":"42","fileName":"ms-appx:///MainPage.xaml","lineNumber":20,"columnNumber":40,"authoredState":"stale"}""");
         var (exit, output) = await RunAsync(new DevToolsGetSourceCommand(), agent, ["42"]);
         Assert.AreEqual(0, exit);
-        Assert.Contains("MainPage.xaml: Not confirmed: MainPage.xaml changed since the app was built", output);
+        Assert.Contains("MainPage.xaml: Not confirmed: this declaration in MainPage.xaml may have changed since the app was built", output);
     }
 
     [TestMethod]
