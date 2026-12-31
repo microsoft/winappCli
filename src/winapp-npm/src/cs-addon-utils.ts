@@ -3,6 +3,7 @@ import * as fsSync from 'fs';
 import * as path from 'path';
 import { execSync } from 'child_process';
 import { checkAndInstallDotnetSdk, checkAndInstallVisualStudio } from './dependency-utils';
+import { resolvePackageManagerPath } from './jsbindings/package-manager-detector';
 
 export interface GenerateCsAddonOptions {
   name?: string;
@@ -289,13 +290,16 @@ async function installNodeApiDotnet(projectRoot: string, verbose: boolean): Prom
     console.log(`📦 Installing node-api-dotnet...`);
   }
 
-  // Get npm path - use the npm that's in the same location as the running node
+  // Get npm path - use the npm that's in the same location as the running node, else the one on a trusted PATH folder
   const nodeDir = path.dirname(process.execPath);
   const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const npmPath = path.join(nodeDir, npmCmd);
-  const npmExecutable = fsSync.existsSync(npmPath) ? `"${npmPath}"` : 'npm';
+  const npmResolved = fsSync.existsSync(npmPath) ? npmPath : resolvePackageManagerPath('npm', projectRoot);
+  if (!npmResolved) {
+    throw new Error('Failed to install node-api-dotnet: npm was not found on PATH');
+  }
 
-  const installCommand = `${npmExecutable} install node-api-dotnet`;
+  const installCommand = `"${npmResolved}" install node-api-dotnet`;
 
   try {
     execSync(installCommand, {

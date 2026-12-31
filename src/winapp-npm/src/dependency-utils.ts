@@ -49,22 +49,45 @@ function refreshPath(): void {
 }
 
 /**
- * Whether any of the given dotnet hosts lists an SDK of the requested major version. Hosts are tried in
- * order, so a runtime-only host earlier on PATH doesn't hide an SDK installed elsewhere.
+ * The first of the given dotnet hosts that lists an SDK of the requested major version. Hosts are tried
+ * in order, so a runtime-only host earlier on PATH doesn't hide an SDK installed elsewhere.
  * @param version - Major version of the .NET SDK to check for
  * @param candidates - dotnet.exe paths to try, in order
  * @param listSdks - Returns the `dotnet --list-sdks` output of a host; throws if it can't run
+ * @returns The host that has the SDK, or null if none does
  */
-export function hasDotnetSdk(version: string, candidates: string[], listSdks: (dotnet: string) => string): boolean {
-  return candidates.some((dotnet) => {
-    try {
-      return listSdks(dotnet)
-        .split('\n')
-        .some((line) => line.trim().startsWith(`${version}.0`));
-    } catch {
-      return false;
-    }
-  });
+export function findDotnetWithSdk(
+  version: string,
+  candidates: string[],
+  listSdks: (dotnet: string) => string
+): string | null {
+  return (
+    candidates.find((dotnet) => {
+      try {
+        return listSdks(dotnet)
+          .split('\n')
+          .some((line) => line.trim().startsWith(`${version}.0`));
+      } catch {
+        return false;
+      }
+    }) ?? null
+  );
+}
+
+/**
+ * The message to show when the SDK is in a different dotnet host than the one PATH starts first, which is
+ * the host `npm run build-csAddon` uses. Returns null when they are the same.
+ */
+export function dotnetPathOrderWarning(version: string, sdkHost: string, candidates: string[]): string | null {
+  const first = candidates[0];
+  if (!first || path.win32.resolve(first).toLowerCase() === path.win32.resolve(sdkHost).toLowerCase()) {
+    return null;
+  }
+  return (
+    `⚠️  The .NET ${version} SDK is in ${path.win32.dirname(sdkHost)}, but 'dotnet' on PATH starts ${first}. ` +
+    `Put ${path.win32.dirname(sdkHost)} before ${path.win32.dirname(first)} on PATH, then open a new terminal, ` +
+    `so 'npm run build-csAddon' uses that SDK.`
+  );
 }
 
 /**
@@ -76,12 +99,22 @@ async function checkDotnetSdk(version: string, verbose: boolean): Promise<boolea
   // Refresh PATH to pick up any newly installed tools
   refreshPath();
 
-  return hasDotnetSdk(version, findDotnetCandidates(), (dotnet) =>
+  const candidates = findDotnetCandidates();
+  const sdkHost = findDotnetWithSdk(version, candidates, (dotnet) =>
     execFileSync(dotnet, ['--list-sdks'], {
       encoding: 'utf8',
       stdio: verbose ? ['pipe', 'pipe', 'inherit'] : 'pipe',
     })
   );
+  if (!sdkHost) {
+    return false;
+  }
+
+  const warning = dotnetPathOrderWarning(version, sdkHost, candidates);
+  if (warning) {
+    console.warn(warning);
+  }
+  return true;
 }
 
 /**

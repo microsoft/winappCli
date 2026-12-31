@@ -9,7 +9,12 @@ import * as path from 'path';
 
 import { spawnSync } from 'child_process';
 
-import { formatWingetCommand, hasDotnetSdk, pythonVersionProbe } from '../src/dependency-utils';
+import {
+  dotnetPathOrderWarning,
+  findDotnetWithSdk,
+  formatWingetCommand,
+  pythonVersionProbe,
+} from '../src/dependency-utils';
 import {
   findCmd,
   findDotnetCandidates,
@@ -55,7 +60,7 @@ test('findDotnetCandidates lists every PATH host, then Program Files, without du
   );
 });
 
-test('hasDotnetSdk keeps checking hosts after one without the SDK', () => {
+test('findDotnetWithSdk keeps checking hosts after one without the SDK', () => {
   const sdks: Record<string, string> = {
     'C:\\x86\\dotnet\\dotnet.exe': '',
     'C:\\Program Files\\dotnet\\dotnet.exe':
@@ -68,9 +73,24 @@ test('hasDotnetSdk keeps checking hosts after one without the SDK', () => {
     return sdks[dotnet];
   };
 
-  assert.equal(hasDotnetSdk('10', ['C:\\broken\\dotnet.exe', ...Object.keys(sdks)], listSdks), true);
-  assert.equal(hasDotnetSdk('11', Object.keys(sdks), listSdks), false);
-  assert.equal(hasDotnetSdk('10', ['C:\\x86\\dotnet\\dotnet.exe'], listSdks), false);
+  assert.equal(
+    findDotnetWithSdk('10', ['C:\\broken\\dotnet.exe', ...Object.keys(sdks)], listSdks),
+    'C:\\Program Files\\dotnet\\dotnet.exe'
+  );
+  assert.equal(findDotnetWithSdk('11', Object.keys(sdks), listSdks), null);
+  assert.equal(findDotnetWithSdk('10', ['C:\\x86\\dotnet\\dotnet.exe'], listSdks), null);
+});
+
+test('dotnetPathOrderWarning asks to move the SDK host first only when PATH starts another host', () => {
+  const x86 = 'C:\\x86\\dotnet\\dotnet.exe';
+  const x64 = 'C:\\Program Files\\dotnet\\dotnet.exe';
+
+  const warning = dotnetPathOrderWarning('10', x64, [x86, x64]);
+  assert.ok(warning);
+  assert.match(warning, /Put C:\\Program Files\\dotnet before C:\\x86\\dotnet on PATH/);
+  assert.match(warning, /npm run build-csAddon/);
+  assert.equal(dotnetPathOrderWarning('10', x64, [x64, x86]), null);
+  assert.equal(dotnetPathOrderWarning('10', x64, ['C:\\PROGRAM FILES\\dotnet\\DOTNET.EXE']), null);
 });
 
 test('findPythonLaunchers includes batch launchers from trusted PATH folders only', () => {
