@@ -1,0 +1,26 @@
+{
+  "number": 1668,
+  "title": "Fix ui wait-for --value timeout message when element exists",
+  "author": "zateutsch",
+  "url": "https://github.com/microsoft/winappCli/pull/1668",
+  "headSha": "f5407a8e38b811f54db9ccedf76f5a32342fd6fe",
+  "ciMode": "full",
+  "ciReason": "run 52900889189 completed/success - CI green",
+  "open": true,
+  "draft": false,
+  "noticedAt": null,
+  "queuedAt": null,
+  "priority": false,
+  "progress": {
+    "id": "8261039096"
+  },
+  "reviews": [],
+  "attempts": {},
+  "finals": [],
+  "hidden": [],
+  "findings": [],
+  "replaceComments": [],
+  "labeled": true,
+  "statusShown": "<!-- winapp-reviewer:progress -->\n### 🤖 AI review · 🔍 Reviewing\n\nReviewing `f5407a8` (code review plus a live before → after test on a throwaway GitHub runner), started 17:32 UTC. Usually 20–40 minutes.\n\n<sub>AI review in progress · this comment is replaced by the review when it's done · maintainers decide</sub>",
+  "aiLabelKey": "reviewing"
+}
