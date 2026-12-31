@@ -435,5 +435,18 @@ Check 'surface: carried on a re-check, labeled with its commit' ($m2.body -match
 $m3 = Merge-CarriedSections ($delta + "`n#### Public surface`nNo public surface changes.`n") $m1.carry 'delta' ('b' * 40) @{ surface = @{ action = 'regenerate' } }
 Check 'surface: regenerated on a re-check replaces the old table' ($m3.body.Contains('No public surface changes.') -and -not $m3.body.Contains('| 🆕 Added |'))
 Check 'surface: an old comment without the section still passes' (-not (Get-CommentFormatError $delta))
+# 26. A re-check of a comment written before the Public surface section and the How it works now bullets existed must
+#     write them: the memory marks them for regeneration (seen on #1563, where the re-check "carried" sections that
+#     weren't there).
+$prev = @{ sha = 'c' * 40; kind = 'full'; mode = 'full'; finishedAt = '2026-12-30T00:00:00Z' }
+$oldCarry = @{ code = @(@{ md = "#### What changed in the code`n``````mermaid`nflowchart LR`n``````"; sha = 'c' * 40; kind = 'full' }) }
+$mem = New-MemoryText $prev "#### Findings`nNone blocking ✅" $null $null @() $oldCarry
+Check 'memory: missing Public surface is marked for regeneration' ($mem -match '`surface`: Public surface · \*\*missing: regenerate it\*\*') $mem
+Check 'memory: code section without bullets is marked for regeneration' ($mem -match '`code`: .*has no How it works now bullets') $mem
+$newCarry = @{ surface = @(@{ md = "#### Public surface`nNo public surface changes."; sha = 'c' * 40; kind = 'full' }); code = @(@{ md = "#### What changed in the code`n**How it works now**`n- ✏️ x"; sha = 'c' * 40; kind = 'full' }) }
+$mem = New-MemoryText $prev "#### Findings`nNone blocking ✅" $null $null @() $newCarry
+Check 'memory: current sections are carried normally' ($mem -notmatch 'missing: regenerate|has no How it works now' -and $mem -match '`surface`: Public surface \(from `ccccccc`\)') $mem
+$mem = New-MemoryText $prev "#### Findings`nNone blocking ✅" $null $null @() $null
+Check 'memory: no carried sections at all still asks for Public surface' ($mem -match 'missing: regenerate it') $mem
 if ($script:fails) { "$($script:fails) test(s) failed"; exit 1 }
 'all comment tests passed'
