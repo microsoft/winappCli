@@ -2390,23 +2390,25 @@ public class MsixServiceIdentityTests : BaseCommandTests
     }
 
     [TestMethod]
-    [DataRow(true, true, DisplayName = "MSBuild manifest, previous version installed")]
-    [DataRow(true, false, DisplayName = "MSBuild manifest, nothing installed")]
-    [DataRow(false, true, DisplayName = "Raw manifest, previous version installed")]
-    [DataRow(false, false, DisplayName = "Raw manifest, nothing installed")]
-    public async Task AddLooseLayoutIdentityAsync_RegistrationFails_SaysWhenPreviousVersionWasRemoved(bool msbuild, bool installed)
+    [DataRow(true, "TestApp", DisplayName = "MSBuild manifest, previous version installed")]
+    [DataRow(true, "OldName", DisplayName = "MSBuild manifest, previous version installed under another name")]
+    [DataRow(true, null, DisplayName = "MSBuild manifest, nothing installed")]
+    [DataRow(false, "TestApp", DisplayName = "Raw manifest, previous version installed")]
+    [DataRow(false, "OldName", DisplayName = "Raw manifest, previous version installed under another name")]
+    [DataRow(false, null, DisplayName = "Raw manifest, nothing installed")]
+    public async Task AddLooseLayoutIdentityAsync_RegistrationFails_SaysWhenPreviousVersionWasRemoved(bool msbuild, string? installedName)
     {
         const string RegistrationError = "Failed to register package: Missing framework dependency (0x80073CF3)";
         _fakeRegistration.RegisterLooseLayoutThrows = new InvalidOperationException(RegistrationError);
 
-        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => RunFailingRegistrationAsync(msbuild, installed));
+        var ex = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => RunFailingRegistrationAsync(msbuild, installedName));
 
-        var expected = installed
+        var expected = installedName is not null
             ? RegistrationError + Environment.NewLine +
                 "The previous version of the app was removed before this failed. Fix the error above and run again to reinstall it."
             : RegistrationError;
         Assert.AreEqual(expected, ex.Message);
-        Assert.HasCount(installed ? 1 : 0, _fakeRegistration.UnregisterByFullNameCalls);
+        Assert.HasCount(installedName is not null ? 1 : 0, _fakeRegistration.UnregisterByFullNameCalls);
     }
 
     [TestMethod]
@@ -2415,22 +2417,25 @@ public class MsixServiceIdentityTests : BaseCommandTests
         var canceled = new OperationCanceledException();
         _fakeRegistration.RegisterLooseLayoutThrows = canceled;
 
-        var ex = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => RunFailingRegistrationAsync(msbuild: true, installed: true));
+        var ex = await Assert.ThrowsExactlyAsync<OperationCanceledException>(() => RunFailingRegistrationAsync(msbuild: true, installedName: "TestApp"));
 
         Assert.AreSame(canceled, ex);
     }
 
-    private async Task RunFailingRegistrationAsync(bool msbuild, bool installed)
+    private async Task RunFailingRegistrationAsync(bool msbuild, string? installedName)
     {
         var srcDir = _tempDirectory.CreateSubdirectory("failing-input");
         var srcManifest = new FileInfo(Path.Join(srcDir.FullName, "Package.appxmanifest"));
         await File.WriteAllTextAsync(srcManifest.FullName, msbuild ? BuildMSBuildManifest() : BuildRawManifest(), TestContext.CancellationToken);
         await File.WriteAllTextAsync(Path.Join(srcDir.FullName, "TestApp.exe"), "not-a-real-pe", TestContext.CancellationToken);
         var output = new DirectoryInfo(Path.Join(_tempDirectory.FullName, "failing-layout"));
-        if (installed)
+        if (installedName is not null)
         {
+            output.Create();
+            await File.WriteAllTextAsync(Path.Join(output.FullName, "appxmanifest.xml"), BuildRawManifest(installedName), TestContext.CancellationToken);
+            _fakeRegistration.MatchByName = true;
             _fakeRegistration.FakeDevPackages =
-                [new DevPackageInfo("TestApp_1.0.0.0_x64__test", "TestApp", "1.0.0.0", output.FullName, IsDevelopmentMode: true, "CN=TestPublisher")];
+                [new DevPackageInfo($"{installedName}_1.0.0.0_x64__test", installedName, "1.0.0.0", output.FullName, IsDevelopmentMode: true, "CN=TestPublisher")];
         }
 
         await _msixService.AddLooseLayoutIdentityAsync(

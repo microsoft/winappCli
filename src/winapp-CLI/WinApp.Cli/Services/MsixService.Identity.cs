@@ -302,7 +302,7 @@ internal partial class MsixService
             {
                 throw new InvalidOperationException(aliasError);
             }
-            await RemoveRegistrationOfAnotherIdentityAsync(previousPackageName, identity.PackageName, identity.Publisher, outputAppXDirectory, clean, taskContext, cancellationToken);
+            var removedOldIdentity = await RemoveRegistrationOfAnotherIdentityAsync(previousPackageName, identity.PackageName, identity.Publisher, outputAppXDirectory, clean, taskContext, cancellationToken);
             if (preparedAlias?.Target?.ApplicationUserModelId is { } targetAumid)
             {
                 identity = identity with { ApplicationId = targetAumid[(targetAumid.IndexOf('!') + 1)..] };
@@ -316,7 +316,7 @@ internal partial class MsixService
                 return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
             }
 
-            await ReplaceRegistrationAsync(registrationManifest, identity, clean, taskContext, cancellationToken);
+            await ReplaceRegistrationAsync(registrationManifest, identity, removedOldIdentity, clean, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -483,7 +483,7 @@ internal partial class MsixService
             {
                 throw new InvalidOperationException(aliasError);
             }
-            await RemoveRegistrationOfAnotherIdentityAsync(previousRawPackageName, identity.PackageName, identity.Publisher, outputAppXDirectory, clean, taskContext, cancellationToken);
+            var removedOldIdentity = await RemoveRegistrationOfAnotherIdentityAsync(previousRawPackageName, identity.PackageName, identity.Publisher, outputAppXDirectory, clean, taskContext, cancellationToken);
             if (preparedAlias?.Target?.ApplicationUserModelId is { } targetAumid)
             {
                 identity = identity with { ApplicationId = targetAumid[(targetAumid.IndexOf('!') + 1)..] };
@@ -497,7 +497,7 @@ internal partial class MsixService
                 return skipResult with { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
             }
 
-            await ReplaceRegistrationAsync(copiedAppxManifestPath, identity, clean, taskContext, cancellationToken);
+            await ReplaceRegistrationAsync(copiedAppxManifestPath, identity, removedOldIdentity, clean, taskContext, cancellationToken);
 
             return new MsixIdentityResult(identity.PackageName, identity.Publisher, identity.ApplicationId) { InspectorAlias = preparedAlias, Identity = uniqueIdentity };
         }
@@ -1553,12 +1553,13 @@ internal partial class MsixService
     /// Removes the development package this layout was registered under before its identity changed.
     /// Only a registration from this exact layout is removed, so another checkout's copy is left alone.
     /// </summary>
-    private async Task RemoveRegistrationOfAnotherIdentityAsync(
+    /// <returns>True if a package was removed.</returns>
+    private async Task<bool> RemoveRegistrationOfAnotherIdentityAsync(
         string? previousName, string packageName, string publisher, DirectoryInfo layout, bool clean, TaskContext taskContext, CancellationToken cancellationToken)
     {
         if (previousName is null || string.Equals(previousName, packageName, StringComparison.OrdinalIgnoreCase))
         {
-            return;
+            return false;
         }
 
         var layoutPath = Path.TrimEndingDirectorySeparator(Path.GetFullPath(layout.FullName));
@@ -1566,11 +1567,13 @@ internal partial class MsixService
             package.IsDevelopmentMode && package.InstallLocation is { Length: > 0 } location
             && string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(location)), layoutPath, StringComparison.OrdinalIgnoreCase)
             && (package.Publisher is null || string.Equals(package.Publisher, publisher, StringComparison.OrdinalIgnoreCase)));
+        var anyRemoved = false;
         foreach (var package in registeredHere)
         {
             taskContext.AddDebugMessage($"{UiSymbols.Trash} Removing {package.FullName}, which this layout was registered as before");
-            await packageRegistrationService.UnregisterByFullNameAsync(package.FullName, preserveAppData: !clean, cancellationToken);
+            anyRemoved |= await packageRegistrationService.UnregisterByFullNameAsync(package.FullName, preserveAppData: !clean, cancellationToken);
         }
+        return anyRemoved;
     }
 
     /// <summary>
@@ -2885,10 +2888,11 @@ internal partial class MsixService
 
     /// <summary>
     /// Unregisters the existing package (preserving app data unless <paramref name="clean"/>), then
-    /// registers the new layout. If that fails, the error also says the previous version is gone.
+    /// registers the new layout. If that fails and the previous version was removed, here or already
+    /// under its old identity (<paramref name="removedOldIdentity"/>), the error also says so.
     /// </summary>
     private async Task ReplaceRegistrationAsync(
-        FileInfo manifestPath, MsixIdentityResult identity, bool clean, TaskContext taskContext, CancellationToken cancellationToken)
+        FileInfo manifestPath, MsixIdentityResult identity, bool removedOldIdentity, bool clean, TaskContext taskContext, CancellationToken cancellationToken)
     {
         var removedExisting = await UnregisterExistingPackageAsync(
             identity.PackageName,
@@ -2901,7 +2905,7 @@ internal partial class MsixService
         {
             await RegisterLooseLayoutPackageAsync(manifestPath, taskContext, cancellationToken);
         }
-        catch (InvalidOperationException ex) when (removedExisting)
+        catch (InvalidOperationException ex) when (removedExisting || removedOldIdentity)
         {
             throw new InvalidOperationException(
                 ex.Message.TrimEnd() + Environment.NewLine +
