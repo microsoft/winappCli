@@ -39,8 +39,8 @@
   "findings": [],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "⚠️ **Not reviewed: daily limit reached.** `016fc0b` will be reviewed when the limit resets (within 24 hours).",
-  "aiLabelKey": "failed",
+  "statusShown": "🔁 **Re-checking `016fc0b`** (changes since `f1f8a17`), started 21:23 UTC. This comment is replaced when it's done.",
+  "aiLabelKey": "reviewing",
   "carry": {
     "code": [
       {
