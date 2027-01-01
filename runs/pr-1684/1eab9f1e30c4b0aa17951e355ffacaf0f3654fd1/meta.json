@@ -1,0 +1,140 @@
+{
+  "kind": "delta",
+  "previous_sha": "dc873e7a9404a9b566555e8a951e0a8b3aa01ad1",
+  "verdict": "✅ No blocking findings",
+  "blocking": 0,
+  "nonBlocking": 2,
+  "previous_findings_status": [
+    {
+      "id": "F2",
+      "status": "fixed",
+      "note": "FocusAsync now asks the page to take focus; the exact repro typed the text in 22 of 22 live runs on 1eab9f1 (0 of 8 before). The remaining no-delivery-check path is tracked as new needs-check F3."
+    }
+  ],
+  "findings": [
+    {
+      "id": "F3",
+      "title": "`send-keys --target` still reports success without checking that the text arrived",
+      "severity": "needs-check",
+      "link": "https://github.com/microsoft/winappCli/blob/1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L347",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": false,
+      "blocking_rule": "none",
+      "record_n": 5.0
+    },
+    {
+      "id": "F4",
+      "title": "After `ui focus Box`, the browser window can keep the foreground when winapp runs from a background script, and later commands are refused",
+      "severity": "minor",
+      "link": "https://github.com/microsoft/winappCli/blob/1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1/src/winapp-CLI/WinApp.Cli/Commands/UiFocusCommand.cs#L197",
+      "raised_by": "claude",
+      "confirmed_by": [],
+      "reproduced_live": true,
+      "blocking_rule": "none",
+      "record_n": 6.0
+    }
+  ],
+  "sections": {
+    "surface": {
+      "action": "carry",
+      "why": "the latest commit changes no command, option, output field or other public surface (surface-diff has no changes)"
+    },
+    "user": {
+      "action": "carry",
+      "why": "the latest commit makes typing into web-page inputs reliable but doesn't change which commands work on page content"
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "FocusAsync gained a new step (asks the page to take focus)"
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "re-recorded the earlier finding's steps on the PR build (AFTER only)"
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "re-ran the earlier finding and native-control checks on 1eab9f1"
+    }
+  },
+  "models_used": {
+    "claude_correctness_and_tests": "claude-opus-5.5",
+    "gpt_family_pass": "gpt-6.2-sol",
+    "gemini_family_pass": "gemini-4-neon",
+    "cross_round": "not run (families agreed on the facts; disagreement only on severity)"
+  },
+  "surfaces": "skipped (delta touches only FocusAsync and a unit test: no commands, options, output, docs or packaging)",
+  "subagents_launched": [
+    {
+      "name": "opus-delta",
+      "model": "claude-opus-5.5",
+      "role": "Claude correctness-and-tests, delta"
+    },
+    {
+      "name": "gpt-delta",
+      "model": "gpt-6.2-sol",
+      "role": "GPT family pass, delta"
+    },
+    {
+      "name": "gemini-delta",
+      "model": "gemini-4-neon",
+      "role": "Gemini family pass, delta"
+    }
+  ],
+  "live_test": "done",
+  "reason": "AFTER only: re-ran previous F2 steps and the native-control check on the PR's portable exe",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 52.7,
+      "strip_check": "pass",
+      "key_moment": 14,
+      "what": "Visible terminal on the PR build: ui focus Box, ui send-keys hello --target Box, ui get-value Box shows starthello (page box updates), then ui focus TextInput, ui click CounterButton, ui focus Box, ui click CounterButton all succeed"
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-2.png",
+      "spec": "work/finding-2b.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 5,
+    "live_test": 20,
+    "writing": 6
+  },
+  "problems_hit": [
+    "First sample rebuild failed: my WebView2 edit needed `using System;` for awaiting IAsyncAction; fixed and relaunched",
+    "From background exec scripts the browser's top-level window kept the foreground after `ui focus Box`; recovered with a simulated Alt key + SetForegroundWindow from the side user's script (reported as minor F4)",
+    "render_evidence labelled a before-only still as 'BEFORE · main'; re-rendered with the still on the after side"
+  ],
+  "assumptions": [
+    "The sample app ran unpackaged and self-contained (a secondary-logon side user can't deploy the Windows App Runtime packages a packaged run needs); WebView2 behavior could differ in a packaged app",
+    "Added a WebView2 page (Go button, input labelled Box, event log) to the AFTER side's copy of samples\\winui-app, as the previous review did, since the checked-in sample has no web content",
+    "BEFORE not re-run and MSIX not retested: main is unchanged and the delta doesn't touch packaging",
+    "F2 marked fixed because the reported symptom (nothing typed while exit 0) no longer reproduced in 22 runs; the remaining code-only path (no delivery check) became new needs-check F3 instead of blocking, per the repo rule that a defect needing an undemonstrated unusual condition (page refusing focus) doesn't block. GPT and Gemini rated it blocking, Claude needs-check",
+    "F4 could not be attributed to this commit vs dc873e7 (no build of dc873e7 available); it did not occur from a visible terminal"
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}

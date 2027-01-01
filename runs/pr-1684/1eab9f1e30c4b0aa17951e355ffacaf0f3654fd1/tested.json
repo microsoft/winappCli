@@ -1,0 +1,20 @@
+[
+  {
+    "check": "PR build 1eab9f1: `winapp ui focus Box` then `winapp ui send-keys hello --target Box` types into the web page input (previous F2)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4, media/r1-finding-2.png: get-value Box goes start -> starthello. Scripted: 9 of 9 runs typed (focus + 8x click Go / send-keys kN --target Box), all exit 0 with the text present"
+  },
+  {
+    "check": "PR build 1eab9f1: send-keys --target Box after focus moved to a native control first (click CounterButton / focus TextInput / click Go)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "12 of 12 runs typed the text and exited 0"
+  },
+  {
+    "check": "PR build 1eab9f1: native WinUI controls still work after the page took focus (ui focus Box -> ui focus TextInput -> ui click CounterButton; send-keys --target TextInput)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "media/r1-after.mp4 (visible terminal): all commands succeed, Count increments. From a background script: refused in some runs with 'not in the foreground' (see minor finding F4)"
+  }
+]

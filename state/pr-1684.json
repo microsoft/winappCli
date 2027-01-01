@@ -46,15 +46,34 @@
       "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53055906521",
       "blocking": 1,
       "needsCheck": 0
+    },
+    {
+      "runId": "gh-53070904370",
+      "sha": "1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1",
+      "kind": "delta",
+      "mode": "full",
+      "status": "done",
+      "startedAt": "2027-01-01T01:43:03.1084804Z",
+      "finishedAt": "2027-01-01T02:09:08.6314627Z",
+      "runDir": null,
+      "prevSha": "dc873e7a9404a9b566555e8a951e0a8b3aa01ad1",
+      "supersededBy": null,
+      "detail": "",
+      "commentId": "8270814550",
+      "runUrl": "https://github.com/microsoft/winappCli/actions/runs/53070904370",
+      "blocking": 0,
+      "needsCheck": 1
     }
   ],
   "attempts": {},
   "finals": [
     "8265476595",
-    "8268646764"
+    "8268646764",
+    "8270814550"
   ],
   "hidden": [
-    "8265476595"
+    "8265476595",
+    "8268646764"
   ],
   "findings": [
     {
@@ -82,8 +101,8 @@
       "runId": "gh-53033891405",
       "commentId": null,
       "repo": null,
-      "status": "open",
-      "fixedIn": null
+      "status": "fixed",
+      "fixedIn": "1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1"
     },
     {
       "n": 3.0,
@@ -112,30 +131,65 @@
       "repo": null,
       "status": "fixed",
       "fixedIn": "dc873e7a9404a9b566555e8a951e0a8b3aa01ad1"
+    },
+    {
+      "n": 5.0,
+      "title": "`send-keys --target` still reports success without checking that the text arrived",
+      "severity": "needs-check",
+      "rule": "none",
+      "family": "gpt",
+      "link": "https://github.com/microsoft/winappCli/blob/1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L347",
+      "sha": "1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1",
+      "runId": "gh-53070904370",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
+    },
+    {
+      "n": 6.0,
+      "title": "After `ui focus Box`, the browser window can keep the foreground when winapp runs from a background script, and later commands are refused",
+      "severity": "minor",
+      "rule": "none",
+      "family": "claude",
+      "link": "https://github.com/microsoft/winappCli/blob/1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1/src/winapp-CLI/WinApp.Cli/Commands/UiFocusCommand.cs#L197",
+      "sha": "1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1",
+      "runId": "gh-53070904370",
+      "commentId": null,
+      "repo": null,
+      "status": "open",
+      "fixedIn": null
     }
   ],
   "replaceComments": [],
   "labeled": true,
-  "statusShown": "🔁 **Re-checking `1eab9f1`** (changes since `dc873e7`), started 01:42 UTC. This comment is replaced when it's done.",
-  "aiLabelKey": "reviewing",
+  "statusShown": "",
+  "aiLabelKey": "human-check",
   "carry": {
-    "videos": [
+    "code": [
       {
-        "sha": "dc873e7a9404a9b566555e8a951e0a8b3aa01ad1",
-        "md": "#### Before → after · recorded live\n<sub>PR build `dc873e7`, portable exe, the previous finding's steps typed in a terminal: click Go, focus Box (works now), send-keys hello --target Box (says \"Posted\", box stays empty), get-value Box (empty)</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR build in a terminal: click Go, focus Box (works), send-keys hello --target Box prints Posted and exits 0, get-value Box shows the box is empty; repeated with 'world'.](https://github.com/microsoft/winappCli/blob/a10269909ef720ea004d6ded7f194d53b945f6b7/pr-1684/dc873e7-53055906521/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/a10269909ef720ea004d6ded7f194d53b945f6b7/pr-1684/dc873e7-53055906521/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 57 s)](https://github.com/microsoft/winappCli/blob/a10269909ef720ea004d6ded7f194d53b945f6b7/pr-1684/dc873e7-53055906521/r1-after.mp4?raw=true)</sub>",
+        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"ui click / focus / send-keys\"] --> b_svc[\"UiAutomationService<br/>finds the element\"]\n    b_svc --> b_win[\"Nearest window<br/>(browser's page window)\"]\n    b_win --> b_chk[\"Process check<br/>another process → refuse\"]\n    b_chk --> b_guard[\"ForegroundGuard<br/>only target or its root\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ ui focus / send-keys<br/>wait for and check the keyboard window\"]:::chg --> a_svc[\"✏️ UiAutomationService<br/>walks up to the app window\"]:::chg\n    a_svc --> a_el[\"🆕 UiElement.KeyboardWindowHandle<br/>browser window that takes keys\"]:::new\n    a_svc --> a_focus[\"✏️ FocusAsync<br/>SetFocus + asks the page to take focus\"]:::chg\n    a_cmd --> a_err[\"🆕 focus_not_acquired error<br/>when no window holds focus\"]:::new\n    a_cmd --> a_guard[\"✏️ ForegroundGuard<br/>accepts windows under the same root\"]:::chg\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n```\n\n**How it works now**\n- ✏️ `UiAutomationService` (window resolution): stopped at the first window, which belongs to the browser's process, and refused → keeps walking up to the app window that shows the page. It still refuses if no window on the way up belongs to the app.\n- 🆕 `UiElement.KeyboardWindowHandle`: records the browser window that takes keyboard focus for such elements (not in `--json`; `hwnd` in `--json` is now the app's window).\n- ✏️ `UiAutomationService.FocusAsync`: `SetFocus` only → `SetFocus`, then, for content that another process hosts, asks the page to take focus (`LegacyIAccessible` `Select(TAKEFOCUS)`). Failures are ignored.\n- ✏️ `UiFocusCommand` / `UiSendKeysCommand`: checked the app window → wait up to 500 ms for the browser window to come forward and check that window. 🆕 `send-keys` fails with `focus_not_acquired` when no window holds focus.\n- ✏️ `ForegroundGuard`: accepted only the target or its root → also accepts any window under the same root (a dialog is its own root, so it is still refused).\n\n<details><summary><b>How it flows</b> · ✏️ the element resolves to the app window · 🆕 the page is asked to take focus · 🆕 winapp waits for the browser window and refuses when nothing has focus</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp ui send-keys --target Box\n  participant S as UiAutomationService\n  participant P as Web page (browser process)\n  U->>W: send-keys hello --target Box\n  W->>S: find \"Box\"\n  S->>S: nearest window belongs to the browser process\n  S-->>W: refuse: window belongs to a different process\n  W-->>U: ❌ error, nothing typed\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as User\n  participant W as winapp ui send-keys --target Box\n  participant S as UiAutomationService\n  participant P as Web page (browser process)\n  U->>W: send-keys hello --target Box\n  W->>S: find \"Box\"\n  S->>S: ✏️ walk up to the app window, 🆕 remember the browser window as KeyboardWindowHandle\n  W->>S: FocusAsync(Box)\n  S->>P: SetFocus, then 🆕 ask the page to take focus\n  W->>W: 🆕 wait for the browser window to come forward, refuse if no window has focus\n  W->>P: post \"hello\" to the browser window\n  W-->>U: ☑ Posted 1 key action(s)\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nA web page inside a WinUI app is drawn by a separate browser process, in a window that process owns. winapp saw that window, decided it belonged to some other app, and refused to click or type, which is a safety check. This PR teaches winapp to look further up and find the app window that shows the page, so the same commands now work. Typing needed one more step: the browser only accepts keys when the page itself has focus. So when winapp focuses a text box on the page, it now also asks the page to take focus.\n</details>",
+        "sha": "1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1",
+        "kind": "delta"
+      }
+    ],
+    "surface": [
+      {
+        "sha": "8caaefccb2afa7c1d64fc1e62f94e48ba0d32576",
+        "md": "#### Public surface\n| | What | Breaking? |\n|---|---|---|\n| 🆕 Added | NuGet `Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation`: `UiElement.KeyboardWindowHandle`, the browser window that takes keyboard input for web-page content | no |\n| ✏️ Changed | `winapp ui` `--json` `hwnd` for elements inside a WebView2 page: the browser's window → the app's own window | no |\n| ✏️ Changed | Skill `winapp-ui-automation` and `docs/guides/ui-automation.md`: no longer tell you to use `--at` coordinates for WebView2 content | no |",
+        "kind": "full"
+      }
+    ],
+    "tested": [
+      {
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `ui focus Box`, then `ui send-keys hello --target Box` types into the web page input (earlier finding) | ✅ 9 of 9, plus the recorded run | – |\n| `send-keys --target Box` after focus was first moved to a native control | ✅ 12 of 12 | – |\n| Native WinUI controls still work after the page took focus (`ui focus TextInput`, `ui click CounterButton`) | ✅ from a visible terminal; ❌ refused in some runs from a background script (minor finding) | – |\n\n<sub>The MSIX wasn't retested: this PR's latest commit doesn't touch packaging or install. The sample app ran unpackaged, with a `WebView2` page added for the test.</sub>",
+        "sha": "1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1",
         "kind": "delta"
       },
       {
         "sha": "8caaefccb2afa7c1d64fc1e62f94e48ba0d32576",
-        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe from a terminal: ui click Go, ui focus Box, ui send-keys hello --target Box, ui get-value Box on the WebView2 page; click, focus and send-keys refused with 'belongs to a different process'](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 44 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe, same steps: click works (page logs 'clicked Go'), focus fails with 'No interactive desktop', send-keys says posted but the box stays empty](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 41 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias, same steps: all three refused with 'belongs to a different process'](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 41 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias, same steps: click works, focus fails with 'No interactive desktop', send-keys says posted but the box stays empty](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 44 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
+        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `main`: click, focus and send-keys on web-page content are refused (\"different process\") | ✅ | ✅ |\n| PR: `ui click Go` clicks a button inside the WebView2 page | ✅ | ✅ |\n| PR: `ui focus Box` focuses an input inside the page | ❌ | ❌ |\n| PR: `ui send-keys hello --target Box` types into the page input | ❌ | ❌ |\n| PR: native controls still work after the page took focus (`ui focus TextInput`, `ui click CounterButton`) | ✅ | – |",
         "kind": "full"
-      }
-    ],
-    "code": [
-      {
-        "sha": "dc873e7a9404a9b566555e8a951e0a8b3aa01ad1",
-        "md": "#### What changed in the code\n<sub>🆕 new · ✏️ changed · 🗑️ removed · no tag = unchanged</sub>\n\n```mermaid\nflowchart LR\n  subgraph BEFORE[\"Before · main\"]\n    direction TB\n    b_cmd[\"ui click / focus / send-keys\"] --> b_find[\"UiAutomationService<br/>finds the page element\"]\n    b_find --> b_res[\"ResolveTopLevelWindowHandle<br/>stops at the first window up\"]\n    b_res --> b_hwnd[\"Browser window<br/>(msedgewebview2 process)\"]\n    b_hwnd --> b_chk[\"Target check<br/>'belongs to a different process'\"]\n    b_chk --> b_out[\"Refused\"]\n  end\n  subgraph AFTER[\"After · this PR\"]\n    direction TB\n    a_cmd[\"✏️ ui click / focus / send-keys<br/>use the keyboard window for focus and keys\"] --> a_find[\"UiAutomationService<br/>finds the page element\"]\n    a_find --> a_res[\"✏️ ResolveWindows + 🆕 SelectAppWindow<br/>keeps walking up to the app's window\"]\n    a_res --> a_el[\"✏️ UiElement<br/>WindowHandle = app window<br/>🆕 KeyboardWindowHandle = browser window\"]\n    a_el --> a_wait[\"🆕 WaitForForegroundAsync<br/>up to 500 ms for the browser window\"]\n    a_wait --> a_guard[\"✏️ ForegroundGuard<br/>also accepts a child of the same top-level window\"]\n    a_guard --> a_sk[\"✏️ send-keys post-message<br/>🆕 fails if no window has keyboard focus\"]\n  end\n  BEFORE ~~~ AFTER\n  classDef new stroke:#2da44e,stroke-width:3px\n  classDef chg stroke:#d4a72c,stroke-width:3px\n  classDef del stroke:#cf222e,stroke-width:2px,stroke-dasharray:6 4\n  class a_wait new\n  class a_cmd,a_res,a_el,a_guard,a_sk chg\n```\n\n**How it works now**\n- ✏️ `UiAutomationService.ResolveWindows`: stopped at the first window above the element (the browser's) → keeps walking up until a window belongs to the app (or is owned by one), using 🆕 `SelectAppWindow`. If none does, it still returns the browser window, so the target check still refuses.\n- 🆕 `UiElement.KeyboardWindowHandle`: the browser window that takes the keyboard when page content is focused. It is left out of `--json`. `hwnd` in `--json` is now the app window.\n- ✏️ `ui focus` / `ui send-keys --target`: after focusing, 🆕 `WaitForForegroundAsync` waits up to 500 ms for the browser window to come to the front, then checks the foreground against that window instead of the app window.\n- ✏️ `ForegroundGuard.ForegroundBelongsTo`: accepted only the target's top-level window → also accepts any window under that same top-level window. A dialog is its own top-level window, so it is still refused.\n- 🆕 `ui send-keys` (post-message): fails with `focus_not_acquired` when the browser window has no focused child. It still posts and exits 0 when it finds one (see the finding).\n\n<details><summary><b>How it flows</b> · ✏️ find walks up to the app window · 🆕 wait for the browser window · 🆕 fail when nothing is focused</summary>\n\n**Before · main**\n\n```mermaid\nsequenceDiagram\n  participant U as winapp ui send-keys --target Box\n  participant S as UiAutomationService\n  participant W as Windows\n  participant P as Browser window (msedgewebview2)\n  U->>S: find \"Box\"\n  S->>W: nearest window above the element\n  W-->>S: browser window (other process)\n  S-->>U: element, hwnd = browser window\n  U->>U: target check: different process\n  U-->>U: refused, exit 1\n```\n\n**After · this PR**\n\n```mermaid\nsequenceDiagram\n  participant U as winapp ui send-keys --target Box\n  participant S as UiAutomationService\n  participant W as Windows\n  participant P as Browser window (msedgewebview2)\n  U->>S: find \"Box\"\n  S->>W: ✏️ walk up until a window belongs to the app\n  S-->>U: ✏️ hwnd = app window, 🆕 keyboard window = browser window\n  U->>S: focus \"Box\"\n  U->>W: 🆕 wait up to 500 ms for the browser window to be in front\n  U->>W: ✏️ focused child of the browser window?\n  alt 🆕 none\n    U-->>U: 🆕 \"did not take keyboard focus\", exit 1\n  else found\n    U->>P: post the keys, exit 0 (page may still drop them)\n  end\n```\n</details>\n\n<details><summary><b>💡 Explain it simply</b></summary>\n\nA WebView2 page inside a WinUI app is drawn by a separate browser process, in a window that belongs to that browser, not to the app. winapp used to find the button on the page, see that its window belonged to \"someone else\", and refuse to touch it. Now winapp keeps looking upward until it reaches the app's own window, so clicks go through. For typing, it also remembers the browser window, because that's the one that gets the keyboard. Clicking and focusing now work. Typing with `send-keys` still sometimes doesn't arrive, and the command doesn't always notice.\n</details>",
-        "kind": "delta"
       }
     ],
     "user": [
@@ -145,22 +199,15 @@
         "kind": "full"
       }
     ],
-    "tested": [
+    "videos": [
       {
-        "sha": "dc873e7a9404a9b566555e8a951e0a8b3aa01ad1",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| PR build: `winapp ui focus Box -a winui-app` focuses an input inside the page | ✅ | – |\n| PR build: `winapp ui send-keys hello --target Box -a winui-app` types into the page input, or fails | ❌ | – |\n| PR build: native WinUI controls still work after the page took focus (`ui focus TextInput`, `ui click CounterButton`) | ✅ | – |\n\n<sub>MSIX not re-tested: the new commits don't touch packaging or install. Unpackaged sample app (a side user can't deploy the packaged runtime).</sub>",
+        "md": "#### Before → after · recorded live\n<sub>The earlier finding's steps on this PR (`1eab9f1`), portable exe, in a visible terminal. `main` is unchanged since the last review, which recorded it.</sub>\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: Visible terminal on the PR build: ui focus Box, ui send-keys hello --target Box, ui get-value Box shows starthello (page box updates), then ui focus TextInput, ui click CounterButton, ui focus Box, ui click CounterButton all succeed](https://github.com/microsoft/winappCli/blob/3fa76a2ffae7d901b12d53b6b0360e8f8fcb7a41/pr-1684/1eab9f1-53070904370/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/3fa76a2ffae7d901b12d53b6b0360e8f8fcb7a41/pr-1684/1eab9f1-53070904370/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 53 s)](https://github.com/microsoft/winappCli/blob/3fa76a2ffae7d901b12d53b6b0360e8f8fcb7a41/pr-1684/1eab9f1-53070904370/r1-after.mp4?raw=true)</sub>",
+        "sha": "1eab9f1e30c4b0aa17951e355ffacaf0f3654fd1",
         "kind": "delta"
       },
       {
         "sha": "8caaefccb2afa7c1d64fc1e62f94e48ba0d32576",
-        "md": "#### Tested live (things CI doesn't check)\n| | Portable exe | MSIX install |\n|---|---|---|\n| `main`: click, focus and send-keys on web-page content are refused (\"different process\") | ✅ | ✅ |\n| PR: `ui click Go` clicks a button inside the WebView2 page | ✅ | ✅ |\n| PR: `ui focus Box` focuses an input inside the page | ❌ | ❌ |\n| PR: `ui send-keys hello --target Box` types into the page input | ❌ | ❌ |\n| PR: native controls still work after the page took focus (`ui focus TextInput`, `ui click CounterButton`) | ✅ | – |",
-        "kind": "full"
-      }
-    ],
-    "surface": [
-      {
-        "sha": "8caaefccb2afa7c1d64fc1e62f94e48ba0d32576",
-        "md": "#### Public surface\n| | What | Breaking? |\n|---|---|---|\n| 🆕 Added | NuGet `Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation`: `UiElement.KeyboardWindowHandle`, the browser window that takes keyboard input for web-page content | no |\n| ✏️ Changed | `winapp ui` `--json` `hwnd` for elements inside a WebView2 page: the browser's window → the app's own window | no |\n| ✏️ Changed | Skill `winapp-ui-automation` and `docs/guides/ui-automation.md`: no longer tell you to use `--at` coordinates for WebView2 content | no |",
+        "md": "#### Before → after · recorded live\n<sub>Same steps on `main` and on this PR, portable exe</sub>\n\n**Before · main · portable exe**\n\n[![Before · main · portable exe: main portable exe from a terminal: ui click Go, ui focus Box, ui send-keys hello --target Box, ui get-value Box on the WebView2 page; click, focus and send-keys refused with 'belongs to a different process'](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 44 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before.mp4?raw=true)</sub>\n\n\n**After · this PR · portable exe**\n\n[![After · this PR · portable exe: PR portable exe, same steps: click works (page logs 'clicked Go'), focus fails with 'No interactive desktop', send-keys says posted but the box stays empty](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 41 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after.mp4?raw=true)</sub>\n\n\n<details><summary>Same steps with the MSIX install</summary>\n\n**Before · main · MSIX install**\n\n[![Before · main · MSIX install: main MSIX alias, same steps: all three refused with 'belongs to a different process'](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 41 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-before-msix.mp4?raw=true)</sub>\n\n\n**After · this PR · MSIX install**\n\n[![After · this PR · MSIX install: PR MSIX alias, same steps: click works, focus fails with 'No interactive desktop', send-keys says posted but the box stays empty](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after-msix.preview.webp?raw=true)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after-msix.mp4?raw=true)\n<sub>▶ [Full recording (MP4, 44 s)](https://github.com/microsoft/winappCli/blob/ecfb43243cb561b072bf23e3813a638def9a98d0/pr-1684/8caaefc-53033891405/r1-after-msix.mp4?raw=true)</sub>\n\n</details>",
         "kind": "full"
       }
     ]
