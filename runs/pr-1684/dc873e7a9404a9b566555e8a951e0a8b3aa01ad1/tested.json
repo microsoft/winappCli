@@ -1,0 +1,20 @@
+[
+  {
+    "check": "PR build dc873e7: `winapp ui focus Box -a winui-app` focuses an input inside the WebView2 page (previous F2, focus half)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "3 of 3 runs from a visible terminal printed 'Focused txt-box-…' and exited 0; 10 of 10 in a scripted loop exited 0; the page logged 'focused Box'. media/r1-after.mp4, media/r1-after-term.png"
+  },
+  {
+    "check": "PR build dc873e7: `winapp ui send-keys hello -a winui-app --target Box` types into the page input, or fails (previous F2, send-keys half)",
+    "exe": "fail",
+    "msix": "n/a",
+    "evidence": "Terminal runs: 1 typed 'hello', 1 failed with the new 'did not take keyboard focus' error, 1 printed 'Posted 1 key action(s)' with exit 0 and typed nothing. Loop of 8 (click Go, send-keys --target Box --json, get-value): 6 reported success (hwnd = Chrome_RenderWidgetHostHWND in msedgewebview2), 2 failed honestly, 0 typed. media/r1-after.mp4 (~38 s), media/r1-finding-2.png"
+  },
+  {
+    "check": "PR build dc873e7: native WinUI controls still work after the page took focus (`ui focus TextInput`, `ui click CounterButton`)",
+    "exe": "pass",
+    "msix": "n/a",
+    "evidence": "After `ui click Go`: focus TextInput exit 0 'Focused txt-textinput-…'; click CounterButton exit 0; CounterDisplay 'Count: 1'"
+  }
+]

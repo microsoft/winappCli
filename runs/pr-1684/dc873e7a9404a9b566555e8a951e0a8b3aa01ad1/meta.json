@@ -1,0 +1,136 @@
+{
+  "kind": "delta",
+  "previous_sha": "8caaefccb2afa7c1d64fc1e62f94e48ba0d32576",
+  "verdict": "⚠️ 1 blocking finding",
+  "blocking": 1,
+  "nonBlocking": 0,
+  "findings": [
+    {
+      "id": "F1",
+      "previous_id": "F2",
+      "title": "`ui send-keys --target` on a web-page input still says it worked when nothing was typed",
+      "severity": "blocking",
+      "link": "https://github.com/microsoft/winappCli/blob/dc873e7a9404a9b566555e8a951e0a8b3aa01ad1/src/winapp-CLI/WinApp.Cli/Commands/UiSendKeysCommand.cs#L344",
+      "raised_by": "gpt",
+      "confirmed_by": [
+        "claude",
+        "gemini"
+      ],
+      "reproduced_live": true,
+      "blocking_rule": "reproduced-live",
+      "record_n": 2
+    }
+  ],
+  "previous_findings_status": [
+    {
+      "id": "F1",
+      "status": "fixed",
+      "note": "Window walk uses the test hooks; validate-tests (UIAutomation) is green."
+    },
+    {
+      "id": "F2",
+      "status": "open",
+      "note": "ui focus on page input now works; send-keys --target still exits 0 with nothing typed (6 of 8 loop runs, and the recorded run)."
+    },
+    {
+      "id": "F3",
+      "status": "fixed",
+      "note": "Second-window search path now calls SetResolvedWindowHandle (UiAutomationService.cs:2050), constrained path too."
+    },
+    {
+      "id": "F4",
+      "status": "fixed",
+      "note": "SKILL.md:381 now says use set-value or send-keys --target for web inputs, then get-value."
+    }
+  ],
+  "sections": {
+    "surface": {
+      "action": "carry",
+      "why": "This push adds no commands, options or JSON fields; focus_not_acquired already exists on main."
+    },
+    "user": {
+      "action": "carry",
+      "why": "This push didn't change what users see beyond the fixes shown in the findings table."
+    },
+    "code": {
+      "action": "regenerate",
+      "why": "This push adds the foreground wait, the same-root foreground rule and the send-keys focus check."
+    },
+    "videos": {
+      "action": "regenerate",
+      "why": "Re-recorded AFTER only for the focus/send-keys steps this push claims to fix."
+    },
+    "tested": {
+      "action": "regenerate",
+      "why": "Live re-test of the previous finding on the PR build."
+    }
+  },
+  "models_used": {
+    "claude": "claude-opus-5.5",
+    "gpt": "gpt-6.2-sol",
+    "gemini": "gemini-4-neon",
+    "cross_round": {
+      "claude": "claude-opus-5.5",
+      "gpt": "gpt-6.2-sol",
+      "gemini": "gemini-4-neon"
+    }
+  },
+  "subagents_launched": 6,
+  "live_test": "done",
+  "reason": "AFTER-only re-test of the previous focus/send-keys finding on a WinUI sample with a WebView2 page added.",
+  "video_recorded": true,
+  "msix_tested": false,
+  "videos": [
+    {
+      "file": "media/r1-after.mp4",
+      "build": "pr",
+      "install": "exe",
+      "recorder": "vm_record",
+      "seconds": 56.7,
+      "strip_check": "pass",
+      "key_moment": 40,
+      "what": "PR build in a terminal: click Go, focus Box (works), send-keys hello --target Box prints Posted and exits 0, get-value Box shows the box is empty; repeated with 'world'."
+    }
+  ],
+  "recording_gaps": [],
+  "ci_approval": "n/a",
+  "ci_approval_reasons": [],
+  "annotations": [
+    {
+      "file": "media/r1-finding-2.png",
+      "spec": "work/finding-2b.json",
+      "status": "ok"
+    }
+  ],
+  "surface": {
+    "source": "cli-schema",
+    "rows": 0,
+    "breaking": 0
+  },
+  "minutes_by_phase": {
+    "review": 15,
+    "live test": 55,
+    "writing": 15
+  },
+  "problems_hit": [
+    "rvtools exec timed out a few times while loop scripts drove the desktop; recovered after waiting",
+    "recorder starts late; waited ~4 s before steps",
+    "the term-run terminal once covered the app, so a physical click landed in the console; moved the app window",
+    "sample edit first failed to build (CS4036, missing using System)",
+    "first render_evidence spec's OCR regex didn't match; second spec worked",
+    "first two recordings didn't show the false success (one failed honestly); re-recorded"
+  ],
+  "assumptions": [
+    "Stock winui-app sample has no WebView2, so a WebView2 page (Go button, Box input, event log) was added in the AFTER work copy only",
+    "App ran unpackaged (side users can't deploy the packaged runtime)",
+    "MSIX not tested: the new commits don't touch packaging",
+    "BEFORE not re-run, per delta rules",
+    "Delta rules: one reviewer per family, no extra specialists (surfaces etc.)",
+    "The result is timing-dependent: one terminal dry run did type 'hello'; the loop and recorded runs typed nothing"
+  ],
+  "run_prompt_template_sha256": "689D74E093F9D3619CCF24B72D7EAC3856C2E01E4B15375F4D6CFC2113256177",
+  "merge": {
+    "runs": 1,
+    "note": "only one review run finished"
+  }
+}
