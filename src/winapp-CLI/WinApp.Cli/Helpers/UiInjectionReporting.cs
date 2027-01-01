@@ -62,6 +62,22 @@ internal static class UiInjectionReporting
         }
     }
 
+    /// <summary>
+    /// Gives <paramref name="hwnd"/> a moment to come to the front. Focusing content that another
+    /// process hosts moves the foreground to that process's window, and until that finishes Windows can
+    /// report the old window or none at all. Callers still check the foreground afterwards.
+    /// </summary>
+    public static async Task WaitForForegroundAsync(
+        this IForegroundGuard guard, long hwnd, IPollDelay pollDelay, CancellationToken cancellationToken)
+    {
+        const int TimeoutMs = 500;
+        const int IntervalMs = 50;
+        for (var waited = 0; waited < TimeoutMs && guard.CheckForeground(hwnd) != ForegroundCheck.Proceed; waited += IntervalMs)
+        {
+            await pollDelay.DelayAsync(IntervalMs, cancellationToken);
+        }
+    }
+
     private static string ForegroundNotTargetMessage(long targetHwnd, string action)
     {
         if (action == "focus")

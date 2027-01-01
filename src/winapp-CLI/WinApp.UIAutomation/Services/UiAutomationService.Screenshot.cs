@@ -76,7 +76,7 @@ internal sealed partial class UiAutomationService
         var captureHwnd = hwnd;
         if (cropElement is not null && !captureScreen)
         {
-            captureHwnd = ResolveScreenshotCaptureWindow(cropElement, hwnd);
+            captureHwnd = ResolveScreenshotCaptureWindow(cropElement, uiTarget.ProcessId, hwnd);
         }
 
         // Get window dimensions
@@ -384,12 +384,13 @@ internal sealed partial class UiAutomationService
     /// </summary>
     private global::Windows.Win32.Foundation.HWND ResolveScreenshotCaptureWindow(
         IUIAutomationElement element,
+        int processId,
         global::Windows.Win32.Foundation.HWND sessionHwnd)
     {
         nint elementHwnd;
         try
         {
-            elementHwnd = ResolveElementCaptureWindow(element);
+            elementHwnd = ResolveElementCaptureWindow(element, processId);
         }
         catch (System.Runtime.InteropServices.COMException ex)
         {

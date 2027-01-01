@@ -18,7 +18,7 @@ namespace Microsoft.Windows.SDK.BuildTools.WinApp.UIAutomation;
 /// on whatever window is in the foreground / under the cursor. If <c>SetForegroundWindow</c> silently
 /// failed (focus-stealing prevention, a UAC prompt, another app grabbing focus, or the session being
 /// locked) the input would hit the wrong window or be dropped. This check is strict on purpose: it
-/// accepts only the target itself or its top-level root, because a dialog sitting in front would
+/// accepts only windows under the target's own top-level root, because a dialog sitting in front would
 /// swallow the keystrokes meant for the window behind it.
 /// </para>
 /// <para>
@@ -85,7 +85,7 @@ public static class ForegroundGuard
 
     /// <summary>
     /// Returns <see langword="true"/> when the current foreground window is <paramref name="targetHwnd"/>
-    /// or the top-level root window that owns it. A <paramref name="targetHwnd"/> of 0 (no resolvable
+    /// or belongs to the same top-level root window. A <paramref name="targetHwnd"/> of 0 (no resolvable
     /// window) is treated as "can't verify" and returns <see langword="false"/>.
     /// </summary>
     public static bool ForegroundBelongsTo(long targetHwnd)
@@ -117,12 +117,19 @@ public static class ForegroundGuard
 
         // The resolved element HWND is frequently a child / host window (a WinUI 3 input-site bridge,
         // a control HWND); the window that actually holds the foreground is its top-level root. Accept
-        // only when the target's root window IS the foreground window. Compare by window ancestry, not
+        // only when both have the same root window. Compare by window ancestry, not
         // by owning process: a PID match would also accept a *different* top-level window of the same
         // process (common in multi-window apps) that merely happens to be foreground, which would let
         // the injection land on the wrong window.
         targetRoot = s_getRootAncestor(target);
-        return !targetRoot.Value.IsNull && targetRoot.Value == foreground;
+        if (targetRoot.Value.IsNull)
+        {
+            return false;
+        }
+
+        // Focusing web content can make Windows report a child window of the page's top-level window
+        // as the foreground window. A dialog is its own root, so it is still refused.
+        return targetRoot.Value == foreground || targetRoot.Value == s_getRootAncestor(foreground);
     }
 
     /// <summary>

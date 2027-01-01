@@ -92,6 +92,13 @@ public sealed class UiElement
     public long? WindowHandle { get; set; }
 
     /// <summary>
+    /// The window that comes to the front when this element takes keyboard focus, when that is not
+    /// <see cref="WindowHandle"/>: content that another process shows inside the app's window.
+    /// </summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public long? KeyboardWindowHandle { get; set; }
+
+    /// <summary>
     /// Nearest ancestor that supports an invoke pattern (InvokePattern, TogglePattern, etc.).
     /// Populated during search when the matched element itself is not invokable.
     /// </summary>

@@ -30,7 +30,7 @@ public class ForegroundGuardTests
         ForegroundGuard.s_getRootAncestor = _ => HWND.Null;
         Assert.IsFalse(ForegroundGuard.ForegroundBelongsTo(10));
 
-        ForegroundGuard.s_getRootAncestor = _ => new HWND(30);
+        ForegroundGuard.s_getRootAncestor = hwnd => (nint)hwnd == 10 ? new HWND(30) : hwnd;
         Assert.IsFalse(ForegroundGuard.ForegroundBelongsTo(10));
     }
 
@@ -48,6 +48,18 @@ public class ForegroundGuardTests
         };
 
         Assert.IsTrue(ForegroundGuard.ForegroundBelongsTo(10));
+    }
+
+    [TestMethod]
+    [DataRow(5L, true, DisplayName = "Child of the target's top-level window")]
+    [DataRow(20L, false, DisplayName = "Dialog with its own root")]
+    public void ForegroundBelongsTo_ChildWindowInFront_AcceptsOnlyTheTargetsRoot(long foregroundRoot, bool expected)
+    {
+        ForegroundGuard.s_getForegroundWindow = () => new HWND(20);
+        ForegroundGuard.s_getRootAncestor = hwnd => new HWND((nint)hwnd == 20 ? (nint)foregroundRoot : 5);
+
+        Assert.AreEqual(expected, ForegroundGuard.ForegroundBelongsTo(5));
+        Assert.AreEqual(expected, ForegroundGuard.ForegroundBelongsTo(10));
     }
 
     [TestMethod]
@@ -90,7 +102,7 @@ public class ForegroundGuardTests
     public void CheckForeground_ReportsForegroundNotTarget()
     {
         ForegroundGuard.s_getForegroundWindow = () => new HWND(20);
-        ForegroundGuard.s_getRootAncestor = _ => new HWND(30);
+        ForegroundGuard.s_getRootAncestor = hwnd => (nint)hwnd == 10 ? new HWND(30) : hwnd;
 
         Assert.AreEqual(ForegroundCheck.ForegroundNotTarget, ForegroundGuard.CheckForeground(10));
     }
@@ -149,7 +161,7 @@ public class ForegroundGuardTests
             ForegroundGuard.s_getRootAncestor = hwnd =>
             {
                 calls.Add($"root:{(nint)hwnd}");
-                return new HWND((nint)rootHwnd);
+                return (nint)hwnd == 10 ? new HWND((nint)rootHwnd) : hwnd;
             };
             ForegroundGuard.s_getProcessIdForWindow = hwnd =>
             {

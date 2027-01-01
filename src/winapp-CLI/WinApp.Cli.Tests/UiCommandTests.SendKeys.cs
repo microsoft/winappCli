@@ -88,6 +88,48 @@ public partial class UiCommandTests
     }
 
     [TestMethod]
+    [DataRow("post-message", 5252)]
+    [DataRow("send-input", 5151)]
+    public async Task SendKeys_TargetInAnotherProcessWindow_WaitsForTheWindowThatTakesFocus(string via, long expectedHwnd)
+    {
+        _fakeUia.FindSingleResult = new UiElement
+        {
+            Id = "e0", Type = "Edit", Selector = "box", WindowHandle = 4242, KeyboardWindowHandle = 5151
+        };
+        _fakeSystemQuery.RootWindowByHwnd[5252] = 5151;
+        long foreground = 4242;
+        _fakeUia.OnFocus = () => foreground = 0;
+        _fakePollDelay.OnDelay = () =>
+        {
+            foreground = 5151;
+            _fakeSystemQuery.FocusedWindowByHwnd[5151] = 5252;
+        };
+        _fakeForeground.CheckResult = hwnd => hwnd == foreground ? ForegroundCheck.Proceed : ForegroundCheck.ForegroundNotTarget;
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
+            ["hello", "-a", "TestApp", "--target", "box", "--via", via, "--json"]);
+
+        Assert.AreEqual(0, exitCode);
+        Assert.AreEqual(expectedHwnd, _fakeKeyboard.SendCalls.Single().Hwnd);
+    }
+
+    [TestMethod]
+    public async Task SendKeys_TargetInAnotherProcessWindow_NothingFocused_FailsWithoutPosting()
+    {
+        _fakeUia.FindSingleResult = new UiElement
+        {
+            Id = "e0", Type = "Edit", Selector = "box", WindowHandle = 4242, KeyboardWindowHandle = 5151
+        };
+
+        var exitCode = await ParseAndInvokeWithCaptureAsync(GetRequiredService<UiSendKeysCommand>(),
+            ["hello", "-a", "TestApp", "--target", "box"]);
+
+        Assert.AreEqual(1, exitCode);
+        Assert.IsEmpty(_fakeKeyboard.SendCalls);
+        Assert.Contains("did not take keyboard focus", ConsoleStdErr.ToString());
+    }
+
+    [TestMethod]
     public async Task SendKeys_TargetNotFound_ReturnsError()
     {
         _fakeUia.FindSingleResult = null;

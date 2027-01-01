@@ -271,7 +271,7 @@ winapp ui hover btn-info-a1b2 -a myapp --dwell-time 1200; winapp ui screenshot -
 ```
 
 ### Click or hover a screen point
-When the press needs a point rather than an element's center (inside a WebView2 page, or one part of a large control), pass `--at x,y` with screen coordinates from `ui inspect` instead of a selector. `--at` can't be combined with a selector.
+When the press needs a point rather than an element's center (one part of a large control, such as a spot in a drawing canvas), pass `--at x,y` with screen coordinates from `ui inspect` instead of a selector. `--at` can't be combined with a selector.
 ```powershell
 winapp ui click --at 1520,780 -a myapp            # add --right or --double as needed
 winapp ui click itm-row7-c1d2 -a myapp --modifiers ctrl   # hold ctrl/shift/alt during the click (multi-select, range select)
@@ -378,7 +378,7 @@ apps, such as Calculator, hide their UI until restored), run
 screenshot as a focus workaround. If activation is refused, inspect for a blocking
 dialog and ask the user to activate the intended window; do not retry in a loop
 or switch to the local desktop. See the [focus reference](https://github.com/microsoft/winappcli/blob/main/docs/ui-automation.md#focus)
-for failure codes and recovery.
+for failure codes and recovery. For a text box in a web page, skip `focus`: use `set-value` or `send-keys "text" --target <selector>`, then check with `get-value`.
 
 `set-value` writes programmatically (no keystrokes, no foreground) via a fallback chain: ValuePattern → RangeValuePattern (numeric) → LegacyIAccessible `put_accValue` for TextPattern-only edit controls.
 ```powershell

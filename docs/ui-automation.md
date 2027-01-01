@@ -854,7 +854,7 @@ winapp ui click --at 1520,780 -a myapp                  # click a screen point i
 ```
 
 **Options:**
-- `--at <x,y>` — Click this screen point (same space `winapp ui inspect` reports) instead of an element's center. Use it inside a WebView2 page, or to press one part of a control, such as the header line of an expanded tree row. It can't be combined with a selector or with `--root`/`--type`/`--class-name`. A point outside the target window still gets clicked, with a warning (`warnings[]` in `--json`).
+- `--at <x,y>` — Click this screen point (same space `winapp ui inspect` reports) instead of an element's center. Use it to press one part of a control, such as a spot in a drawing canvas or the header line of an expanded tree row. It can't be combined with a selector or with `--root`/`--type`/`--class-name`. A point outside the target window still gets clicked, with a warning (`warnings[]` in `--json`).
 - `--double` / `--right` — Double-click or right-click. Both work with `--at`.
 - `--modifiers <keys>` — Hold `ctrl`, `shift`, and/or `alt` during the click, for example `--modifiers ctrl` to add to a selection or `--modifiers shift` to select a range. Combine keys with `,` or `+` (`ctrl+shift`). The keys are released when the click finishes. Works with `--double`, `--right`, and `--at`.
 

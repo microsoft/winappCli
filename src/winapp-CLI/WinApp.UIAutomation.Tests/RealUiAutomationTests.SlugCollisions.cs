@@ -358,6 +358,40 @@ public partial class RealUiAutomationTests
         Assert.AreEqual(0, svc.SerializedElementResolutionCount);
     }
 
+    [TestMethod]
+    [DataRow(false)]
+    [DataRow(true)]
+    public async Task ContentKeptInAnotherProcessWindow_ReportsBothWindows(bool inSecondAppWindow)
+    {
+        using var tree = new SlugCollisionTree { FirstWindow = 99 };
+        if (inSecondAppWindow) { tree.ConfigureAppWindows(mainMatch: false, collision: false); }
+
+        var selected = await NewService().FindSingleElementAsync(
+            inSecondAppWindow ? tree.AppTarget : tree.Target,
+            new UiSelector { Slug = tree.Slug, ClassName = inSecondAppWindow ? null : "First" }, default);
+
+        Assert.IsNotNull(selected);
+        Assert.AreEqual(42L, selected.WindowHandle, "The app window shows the content and takes clicks.");
+        Assert.AreEqual(99L, selected.KeyboardWindowHandle, "The other process's window takes the keyboard.");
+    }
+
+    [TestMethod]
+    [DataRow(99, false, "SetFocus,Select(1)", DisplayName = "Web page content takes page focus too")]
+    [DataRow(99, true, "SetFocus,Select(1)", DisplayName = "A page that refuses keeps the first focus")]
+    [DataRow(42, false, "SetFocus", DisplayName = "App content is only focused")]
+    public async Task FocusAsync_AsksOnlyAWebPageToTakeFocus(int elementWindow, bool refuses, string expected)
+    {
+        using var tree = new SlugCollisionTree { FirstWindow = elementWindow, RefusesPageFocus = refuses };
+        var svc = NewService();
+        var selected = await svc.FindSingleElementAsync(tree.Target,
+            new UiSelector { Slug = tree.Slug, ClassName = "First" }, default);
+        Assert.IsNotNull(selected);
+
+        await svc.FocusAsync(tree.Target, selected, default);
+
+        Assert.AreEqual(expected, string.Join(',', tree.FocusCalls));
+    }
+
     private sealed unsafe class SlugCollisionTree : IDisposable
     {
         private static readonly Type ElementProxyType = CreateElementProxyType();
@@ -372,6 +406,9 @@ public partial class RealUiAutomationTests
         public int Invocations { get; private set; }
         public int Comparisons { get; private set; }
         public List<nint> BoundHandles { get; } = [];
+        public nint FirstWindow { get; set; } = 42;
+        public bool RefusesPageFocus { get; set; }
+        public List<string> FocusCalls { get; } = [];
         public UiTarget AppTarget { get; } = new()
         {
             ProcessId = Environment.ProcessId, ProcessName = "fake", WindowHandle = 42,
@@ -455,8 +492,9 @@ public partial class RealUiAutomationTests
                 "get_CurrentBoundingRectangle" => new RECT(),
                 "get_CurrentIsEnabled" => new BOOL(true),
                 "get_CurrentIsOffscreen" => new BOOL(false),
-                "get_CurrentNativeWindowHandle" => new HWND(42),
+                "get_CurrentNativeWindowHandle" => new HWND(className == "First" ? FirstWindow : 42),
                 "GetCurrentPattern" => ReadPattern((UIA_PATTERN_ID)args![0]!),
+                "SetFocus" => RecordFocus("SetFocus"),
                 _ => ThrowCom(),
             });
             var element = (IUIAutomationElement)Activator.CreateInstance(ElementProxyType)!;
@@ -503,9 +541,23 @@ public partial class RealUiAutomationTests
         private object? ReadPattern(UIA_PATTERN_ID pattern)
         {
             PatternReads++;
+            if (pattern == UIA_PATTERN_ID.UIA_LegacyIAccessiblePatternId)
+            {
+                return ComProxy<IUIAutomationLegacyIAccessiblePattern>((method, args) =>
+                {
+                    RecordFocus($"{method.Name}({args![0]})");
+                    return RefusesPageFocus ? throw new NotImplementedException() : null;
+                });
+            }
             return pattern == UIA_PATTERN_ID.UIA_InvokePatternId
                 ? ComProxy<IUIAutomationInvokePattern>((_, _) => { Invocations++; return null; })
                 : null;
+        }
+
+        private object? RecordFocus(string call)
+        {
+            FocusCalls.Add(call);
+            return null;
         }
 
         public void Dispose()
