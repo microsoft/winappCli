@@ -1150,6 +1150,24 @@ internal sealed partial class UiAutomationService : IUiAutomation
 
         ct.ThrowIfCancellationRequested();
         comElement.SetFocus();
+
+        if (element.KeyboardWindowHandle is not null)
+        {
+            // SetFocus on web content also moves window focus to the browser, which can leave the page
+            // itself without focus, so it drops typed keys. Asking the page to take focus gives it back.
+            const int SelFlagTakeFocus = 1;
+            try
+            {
+                (comElement.GetCurrentPattern(UIA_PATTERN_ID.UIA_LegacyIAccessiblePatternId)
+                    as IUIAutomationLegacyIAccessiblePattern)?.Select(SelFlagTakeFocus);
+            }
+            catch (Exception ex)
+            {
+                // Interop reports provider failures as many exception types. SetFocus already worked.
+                _logger.LogDebug("Element {ElementId} refused the page focus request: {Error}", element.Id, ex.Message);
+            }
+        }
+
         return Task.CompletedTask;
     }
 
